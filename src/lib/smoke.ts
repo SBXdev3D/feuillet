@@ -2,10 +2,13 @@
 // the debug backend reports FEUILLET_SMOKE (see smoke_mode):
 //   FEUILLET_SMOKE=viewer        search, selection, tiles, page jumps
 //   FEUILLET_SMOKE=edit:<path>   every annotation tool, undo/redo, Save As to <path>
+//   FEUILLET_SMOKE=forms:<path>  fill a form, rotate, insert, reorder and delete
+//                                pages, undo, Save As to <path>
 // Each step logs a line; screenshots are taken from outside on a timer.
 
 import { tick } from "svelte";
-import { editApi } from "./api";
+import { editApi, formApi } from "./api";
+import { forms, pages } from "./pages.svelte";
 import { editor } from "./editor.svelte";
 import { session } from "./stores.svelte";
 import { viewer } from "./viewer.svelte";
@@ -15,6 +18,7 @@ type Log = (level: string, value: unknown) => void;
 
 export async function runSmoke(mode: string, log: Log) {
   if (mode.startsWith("edit")) return runEdit(mode.slice("edit:".length), log);
+  if (mode.startsWith("forms")) return runForms(mode.slice("forms:".length), log);
   return runViewer(log);
 }
 
@@ -193,6 +197,89 @@ async function runEdit(savePath: string, log: Log) {
       step(`saved as ${info.fileName}; dirty=${session.dirty}`);
     }
     await wait(2500); // screenshot: sidebar and title
+    step("done");
+  } catch (err) {
+    step(`FAILED: ${err instanceof Error ? err.stack : String(err)}`);
+  }
+}
+
+/** Drags across the thumbnails with pointer events, from one page to before another. */
+async function dragThumb(from: number, before: number) {
+  const list = document.querySelector<HTMLElement>(".thumbs")!;
+  const src = list.querySelector<HTMLElement>(`[data-index="${from}"]`)!;
+  const dst = list.querySelector<HTMLElement>(`[data-index="${before}"]`)!;
+  const a = src.getBoundingClientRect();
+  const b = dst.getBoundingClientRect();
+  const opts = (x: number, y: number) => ({ bubbles: true, pointerId: 7, button: 0, clientX: x, clientY: y });
+  src.dispatchEvent(new PointerEvent("pointerdown", opts(a.x + 20, a.y + 20)));
+  for (let i = 1; i <= 6; i++) {
+    const y = a.y + 20 + ((b.y + 4 - (a.y + 20)) * i) / 6;
+    list.dispatchEvent(new PointerEvent("pointermove", opts(b.x + 20, y)));
+    await wait(30);
+  }
+  list.dispatchEvent(new PointerEvent("pointerup", opts(b.x + 20, b.y + 4)));
+  await editor.settle();
+}
+
+async function runForms(savePath: string, log: Log) {
+  const step = (msg: string) => log("smoke", `${(performance.now() / 1000).toFixed(1)}s ${msg}`);
+  const values = async () =>
+    (await formApi.fields(viewer.doc!.id)).fields.map((f) => `${f.name}=${f.value ?? "-"}`).join(" ");
+  const widths = () => viewer.doc!.pages.map((p) => Math.round(p.width)).join(",");
+  try {
+    while (!viewer.doc) await wait(100);
+    await wait(2000);
+    step(`opened ${viewer.doc.pageCount} pages; ${forms.fields.length} fields: ${await values()}`);
+
+    // 1. Fill the form through the overlay controls.
+    const input = document.querySelector<HTMLInputElement>('.form-layer input[aria-label="name"]')!;
+    input.focus();
+    input.value = "Grace Hopper";
+    input.blur();
+    document.querySelector<HTMLButtonElement>('.form-layer [role="checkbox"]')!.click();
+    await editor.settle();
+    document.querySelector<HTMLButtonElement>('.form-layer [role="radio"][aria-label="size: L"]')!.click();
+    await editor.settle();
+    const select = document.querySelector<HTMLSelectElement>(".form-layer select")!;
+    select.value = "Blue";
+    select.dispatchEvent(new Event("change", { bubbles: true }));
+    await editor.settle();
+    await wait(1500);
+    step(`filled: ${await values()}; dirty=${session.dirty}`);
+    await wait(2500); // screenshot: filled form
+
+    // 2. Page operations from the thumbnails.
+    const thumbs = () => document.querySelectorAll<HTMLButtonElement>(".thumb");
+    thumbs()[1]!.click();
+    document.querySelector<HTMLButtonElement>('[aria-label="Rotate right"]')!.click();
+    await editor.settle();
+    step(`rotated page 2: ${widths()}`);
+    document.querySelector<HTMLButtonElement>('[aria-label="Insert blank page"]')!.click();
+    await editor.settle();
+    await tick();
+    step(`inserted blank: ${viewer.doc.pageCount} pages; ${widths()}; picked ${[...pages.selected]}`);
+    await dragThumb(2, 0);
+    await tick();
+    step(`dragged page 3 to the front: ${widths()}; picked ${[...pages.selected]}`);
+    await wait(2500); // screenshot: thumbnails after reorder
+    thumbs()[0]!.click();
+    thumbs()[0]!.dispatchEvent(new KeyboardEvent("keydown", { key: "Delete", bubbles: true }));
+    await editor.settle();
+    await tick();
+    step(`deleted page 1: ${viewer.doc.pageCount} pages; ${widths()}`);
+
+    // 3. Undo the page operations; the form keeps its values.
+    for (let i = 0; i < 4; i++) editor.undo();
+    await editor.settle();
+    await tick();
+    step(`after 4 undos: ${viewer.doc.pageCount} pages; ${widths()}; ${await values()}`);
+
+    if (savePath) {
+      const info = await editApi.saveAs(viewer.doc.id, savePath);
+      await session.refreshInfo();
+      step(`saved as ${info.fileName}; dirty=${session.dirty}`);
+    }
+    await wait(2500); // screenshot: final
     step("done");
   } catch (err) {
     step(`FAILED: ${err instanceof Error ? err.stack : String(err)}`);

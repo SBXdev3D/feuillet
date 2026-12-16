@@ -250,3 +250,60 @@ export const editApi = {
   save: (doc: DocId) => invoke<DocState>("save", { doc }),
   saveAs: (doc: DocId, path: string) => invoke<DocInfo>("save_as", { doc, path }),
 };
+
+// ---- Forms and page operations ---------------------------------------------------
+
+export type FieldKind = "text" | "checkbox" | "radio" | "comboBox" | "listBox" | "button" | "signature" | "unknown";
+
+export interface Widget {
+  page: number;
+  index: number;
+  rect: Rect;
+  exportValue: string | null;
+  checked: boolean;
+}
+
+export interface FormField {
+  name: string;
+  kind: FieldKind;
+  value: string | null;
+  options: string[];
+  readOnly: boolean;
+  required: boolean;
+  multiline: boolean;
+  password: boolean;
+  editable: boolean;
+  widgets: Widget[];
+}
+
+export interface FormFields {
+  fields: FormField[];
+  /** Geometry of the pages that have fields, keyed by page index. */
+  pages: Record<string, PageGeometry>;
+}
+
+export type FieldValue =
+  | { kind: "text"; text: string }
+  | { kind: "checked"; checked: boolean }
+  | { kind: "choice"; value: string };
+
+export interface BlankPage {
+  width: number;
+  height: number;
+}
+
+export const formApi = {
+  fields: (doc: DocId) => invoke<FormFields>("form_fields", { doc }),
+  setField: (doc: DocId, name: string, value: FieldValue) => invoke<Edited<null>>("set_field", { doc, name, value }),
+};
+
+export const pageApi = {
+  rotate: (doc: DocId, pages: number[], degrees: number) => invoke<DocState>("rotate_pages", { doc, pages, degrees }),
+  remove: (doc: DocId, pages: number[]) => invoke<DocState>("delete_pages", { doc, pages }),
+  insertBlank: (doc: DocId, at: number, size: BlankPage | null = null) =>
+    invoke<DocState>("insert_blank", { doc, at, size }),
+  reorder: (doc: DocId, order: number[]) => invoke<DocState>("reorder_pages", { doc, order }),
+  merge: (doc: DocId, path: string, at: number, password: string | null = null) =>
+    invoke<DocState>("merge", { doc, path, at, password }),
+  extract: (doc: DocId, pages: number[], path: string) => invoke<null>("extract", { doc, pages, path }),
+};

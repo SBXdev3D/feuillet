@@ -115,6 +115,10 @@ impl Drop for Annot<'_> {
 }
 
 impl<'a> Annot<'a> {
+    pub(crate) fn raw(&self) -> FPDF_ANNOTATION {
+        self.h
+    }
+
     pub(crate) fn subtype(&self) -> u32 {
         unsafe { self.b.FPDFAnnot_GetSubtype(self.h) as u32 }
     }
@@ -252,6 +256,24 @@ impl Drop for TextObject<'_> {
             unsafe { self.b.FPDFPageObj_Destroy(self.h) }
         }
     }
+}
+
+/// Reads a UTF-16LE string from a PDFium "call twice" API: `get(buffer, len)`
+/// returns the byte length including the terminator.
+pub(crate) fn read_utf16(mut get: impl FnMut(*mut u16, std::ffi::c_ulong) -> std::ffi::c_ulong) -> String {
+    let len = get(std::ptr::null_mut(), 0);
+    if len <= 2 {
+        return String::new();
+    }
+    let mut buf = vec![0u16; len as usize / 2];
+    get(buf.as_mut_ptr(), len);
+    let end = buf.iter().position(|&c| c == 0).unwrap_or(buf.len());
+    String::from_utf16_lossy(&buf[..end])
+}
+
+/// A NUL-terminated UTF-16 copy of `s`, for FPDF_WIDESTRING arguments.
+pub(crate) fn wide(s: &str) -> Vec<u16> {
+    s.encode_utf16().chain(std::iter::once(0)).collect()
 }
 
 /// The current time as a PDF date string, in UTC.

@@ -62,6 +62,10 @@ pub struct PdfBuilder {
     user_password: Option<&'static str>,
     /// Raw annotation dictionaries per page, as written by another app.
     annots: Vec<Vec<String>>,
+    /// Free-standing objects, referenced from other strings as `@n@` tokens.
+    extra: Vec<String>,
+    /// Tokens of the terminal form fields listed in /AcroForm /Fields.
+    fields: Vec<String>,
 }
 
 impl PdfBuilder {
@@ -99,6 +103,40 @@ impl PdfBuilder {
         self.annots.resize(self.pages.len(), Vec::new());
         self.annots[page].push(dict.to_string());
         self
+    }
+    /// Reserves an object and returns its token (`@n@`), which becomes an
+    /// indirect reference wherever it appears in another object or annotation.
+    pub fn reserve(&mut self) -> String {
+        self.extra.push(String::new());
+        format!("@{}@", self.extra.len() - 1)
+    }
+    pub fn define(&mut self, token: &str, body: &str) {
+        let n: usize = token.trim_matches('@').parse().expect("a token from reserve()");
+        self.extra[n] = body.to_string();
+    }
+    /// Adds an object and returns its token.
+    pub fn object(&mut self, body: &str) -> String {
+        let t = self.reserve();
+        self.define(&t, body);
+        t
+    }
+    /// Adds a content stream object (for appearance streams) and returns its token.
+    pub fn form_xobject(&mut self, bbox: [f32; 4], content: &str) -> String {
+        let [a, b, c, d] = bbox;
+        self.object(&format!(
+            "<< /Type /XObject /Subtype /Form /BBox [{a} {b} {c} {d}] /Length {} >>\nstream\n{content}\nendstream",
+            content.len()
+        ))
+    }
+    /// Lists a field (by token) in /AcroForm /Fields.
+    pub fn field(&mut self, token: &str) {
+        self.fields.push(token.to_string());
+    }
+    /// Puts a widget annotation (by token) on the last page.
+    pub fn widget(&mut self, token: &str) {
+        let page = self.pages.len().checked_sub(1).expect("add a page first");
+        self.annots.resize(self.pages.len(), Vec::new());
+        self.annots[page].push(format!("\u{0}{token}"));
     }
     pub fn info(mut self, key: &'static str, value: &'static str) -> Self {
         self.info.push((key, value));
@@ -154,6 +192,9 @@ impl PdfBuilder {
                 let refs: Vec<String> = annots
                     .iter()
                     .map(|dict| {
+                        if let Some(token) = dict.strip_prefix('\u{0}') {
+                            return token.to_string();
+                        }
                         let a = alloc(&mut objs);
                         objs[a - 1] = dict.clone();
                         format!("{a} 0 R")
@@ -177,7 +218,27 @@ impl PdfBuilder {
                 format!("<< /Type /Outlines /First {first} 0 R /Last {last} 0 R /Count {count} >>");
             catalog_extra = format!(" /Outlines {root} 0 R");
         }
+        if !self.fields.is_empty() {
+            let helv = alloc(&mut objs);
+            objs[helv - 1] =
+                "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>".into();
+            catalog_extra.push_str(&format!(
+                " /AcroForm << /Fields [{}] /DR << /Font << /Helv {helv} 0 R >> >> /DA (/Helv 0 Tf 0 g) >>",
+                self.fields.join(" ")
+            ));
+        }
         objs[catalog - 1] = format!("<< /Type /Catalog /Pages {pages_root} 0 R{catalog_extra} >>");
+
+        // Free-standing objects, then turn every token into a reference.
+        let extra_ids: Vec<usize> = self.extra.iter().map(|_| alloc(&mut objs)).collect();
+        for (body, &id) in self.extra.iter().zip(&extra_ids) {
+            objs[id - 1] = body.clone();
+        }
+        for body in objs.iter_mut() {
+            for (n, id) in extra_ids.iter().enumerate().rev() {
+                *body = body.replace(&format!("@{n}@"), &format!("{id} 0 R"));
+            }
+        }
 
         let mut trailer_extra = String::new();
         if !self.info.is_empty() {
