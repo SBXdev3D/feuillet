@@ -4,10 +4,14 @@
 //   FEUILLET_SMOKE=edit:<path>   every annotation tool, undo/redo, Save As to <path>
 //   FEUILLET_SMOKE=forms:<path>  fill a form, rotate, insert, reorder and delete
 //                                pages, undo, Save As to <path>
+//   FEUILLET_SMOKE=content:<path>  edit and add text, place pic.png from <path>'s
+//                                folder, move it, white out, redact, command
+//                                palette, Save As to <path>
 // Each step logs a line; screenshots are taken from outside on a timer.
 
 import { tick } from "svelte";
-import { editApi, formApi } from "./api";
+import { contentApi, editApi, formApi } from "./api";
+import { content } from "./content.svelte";
 import { forms, pages } from "./pages.svelte";
 import { editor } from "./editor.svelte";
 import { session } from "./stores.svelte";
@@ -19,6 +23,7 @@ type Log = (level: string, value: unknown) => void;
 export async function runSmoke(mode: string, log: Log) {
   if (mode.startsWith("edit")) return runEdit(mode.slice("edit:".length), log);
   if (mode.startsWith("forms")) return runForms(mode.slice("forms:".length), log);
+  if (mode.startsWith("content")) return runContent(mode.slice("content:".length), log);
   return runViewer(log);
 }
 
@@ -280,6 +285,89 @@ async function runForms(savePath: string, log: Log) {
       step(`saved as ${info.fileName}; dirty=${session.dirty}`);
     }
     await wait(2500); // screenshot: final
+    step("done");
+  } catch (err) {
+    step(`FAILED: ${err instanceof Error ? err.stack : String(err)}`);
+  }
+}
+
+async function runContent(savePath: string, log: Log) {
+  const step = (msg: string) => log("smoke", `${(performance.now() / 1000).toFixed(1)}s ${msg}`);
+  const objects = async () => (await contentApi.objects(viewer.doc!.id, 0)).objects;
+  const texts = async () => (await objects()).filter((o) => o.kind === "text").map((o) => o.text);
+  try {
+    while (!viewer.doc) await wait(100);
+    await wait(2000);
+    step(`opened; page 1 has ${(await objects()).length} objects`);
+
+    // 1. Edit a text run in place.
+    editor.setTool("edit");
+    await wait(800);
+    const run = document.querySelector<HTMLElement>('[data-page="1"] .content-layer .obj.text')!;
+    const before = run.title;
+    run.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0, pointerId: 1 }));
+    await tick();
+    await wait(100);
+    const input = document.querySelector<HTMLInputElement>(".run-edit")!;
+    step(`editing "${input.value}" (${before})`);
+    input.value = "Edited by Feuillet";
+    input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    await editor.settle();
+    step(`after edit: ${(await texts()).slice(0, 3).join(" | ")}`);
+
+    // 2. Add text on empty space.
+    await wait(500);
+    await gesture(0, [[40, 30]]);
+    await typeInto("Added to the page itself");
+    await editor.settle();
+    step(`added: ${(await texts()).filter((t) => t?.includes("Added")).join(",")}`);
+
+    // 3. Place an image, then move and resize it.
+    const dir = savePath.slice(0, savePath.lastIndexOf("/"));
+    const rect = { left: 300, bottom: 300, right: 500, top: 450 };
+    await editor.run(async (doc) => editor.apply((await contentApi.addImage(doc, 0, `${dir}/pic.png`, rect)).state));
+    await wait(800);
+    const img = document.querySelector<HTMLElement>('[data-page="1"] .content-layer .obj.image')!;
+    const box = img.getBoundingClientRect();
+    const layerBox = img.parentElement!.getBoundingClientRect();
+    const [x, y] = [box.left - layerBox.left + 20, box.top - layerBox.top + 20];
+    await gesture(0, [[x, y], [x + 60, y + 40], [x + 120, y + 80]]);
+    await editor.settle();
+    const image = (await objects()).find((o) => o.kind === "image");
+    step(`image at ${JSON.stringify(image?.rect)} ${image?.pixels}`);
+    await wait(2500); // screenshot: edited text, added text, image
+
+    // 4. White out and redact.
+    editor.setTool("whiteout");
+    await gesture(0, [[60, 300], [400, 340]]);
+    editor.setTool("redact");
+    await gesture(0, [[60, 200], [500, 260]]);
+    await editor.settle();
+    step(`notice: ${editor.notice}; error: ${editor.error}`);
+    await wait(2500); // screenshot: redaction
+
+    // 5. Command palette: rotate the page, then undo it.
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "k", metaKey: true, ctrlKey: true, bubbles: true }));
+    await tick();
+    const field = document.querySelector<HTMLInputElement>(".palette input")!;
+    field.value = "rotate right";
+    field.dispatchEvent(new Event("input", { bubbles: true }));
+    await tick();
+    const first = document.querySelector(".palette li.active")?.textContent?.trim();
+    field.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    await wait(300);
+    await editor.settle();
+    step(`palette ran "${first}": page 1 is ${Math.round(viewer.doc.pages[0]!.width)} wide`);
+    editor.undo();
+    await editor.settle();
+    content.selected = null;
+
+    if (savePath) {
+      const info = await editApi.saveAs(viewer.doc.id, savePath);
+      await session.refreshInfo();
+      step(`saved as ${info.fileName}; dirty=${session.dirty}`);
+    }
+    await wait(2000);
     step("done");
   } catch (err) {
     step(`FAILED: ${err instanceof Error ? err.stack : String(err)}`);

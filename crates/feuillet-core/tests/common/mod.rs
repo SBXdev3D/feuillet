@@ -50,13 +50,19 @@ impl Bookmark {
 }
 
 /// Builds a small but valid PDF.
+/// x, y, size, matrix scale, text.
+type PlacedText = (f32, f32, f32, f32, String);
+
 #[derive(Default)]
 pub struct PdfBuilder {
     version: Option<&'static str>,
     /// (width, height, /Rotate)
     pages: Vec<(f32, f32, i32)>,
-    /// Text drawn on each page: (x, y, font size, text) in PDF space.
-    texts: Vec<Vec<(f32, f32, f32, String)>>,
+    /// Text drawn on each page, in PDF space.
+    texts: Vec<Vec<PlacedText>>,
+    /// Raw content operators per page, drawn before the text. They may use
+    /// the colour space /CS0, a CalRGB space (not a Device space).
+    raw: Vec<String>,
     info: Vec<(&'static str, &'static str)>,
     outline: Vec<Bookmark>,
     user_password: Option<&'static str>,
@@ -92,7 +98,23 @@ impl PdfBuilder {
     pub fn text(mut self, x: f32, y: f32, size: f32, text: &str) -> Self {
         let page = self.pages.len().checked_sub(1).expect("add a page first");
         self.texts.resize(self.pages.len(), Vec::new());
-        self.texts[page].push((x, y, size, text.to_string()));
+        self.texts[page].push((x, y, size, 1.0, text.to_string()));
+        self
+    }
+    /// Like `text`, but at size `size` scaled by `scale` through the text
+    /// matrix (as many producers write it).
+    pub fn scaled_text(mut self, x: f32, y: f32, size: f32, scale: f32, text: &str) -> Self {
+        let page = self.pages.len().checked_sub(1).expect("add a page first");
+        self.texts.resize(self.pages.len(), Vec::new());
+        self.texts[page].push((x, y, size, scale, text.to_string()));
+        self
+    }
+    /// Appends raw content operators to the last page (see `raw`).
+    pub fn raw_content(mut self, ops: &str) -> Self {
+        let page = self.pages.len().checked_sub(1).expect("add a page first");
+        self.raw.resize(self.pages.len(), String::new());
+        self.raw[page].push_str(ops);
+        self.raw[page].push('\n');
         self
     }
     /// Adds a raw annotation dictionary to the last page, for example
@@ -178,15 +200,23 @@ impl PdfBuilder {
         for (i, (&(w, h, rotate), &id)) in self.pages.iter().zip(&page_ids).enumerate() {
             let mut extra = String::new();
             let mut resources = "<< >>".to_string();
-            if let Some(lines) = self.texts.get(i).filter(|l| !l.is_empty()) {
-                let body: String = lines
+            let raw = self.raw.get(i).cloned().unwrap_or_default();
+            let lines = self.texts.get(i).cloned().unwrap_or_default();
+            if !lines.is_empty() || !raw.is_empty() {
+                let text: String = lines
                     .iter()
-                    .map(|(x, y, size, t)| format!("BT /F1 {size} Tf {x} {y} Td ({}) Tj ET\n", escape(t)))
+                    .map(|(x, y, size, k, t)| {
+                        format!("BT /F1 {size} Tf {k} 0 0 {k} {x} {y} Tm ({}) Tj ET\n", escape(t))
+                    })
                     .collect();
+                let body = format!("{raw}{text}");
                 let stream = alloc(&mut objs);
                 objs[stream - 1] = format!("<< /Length {} >>\nstream\n{body}endstream", body.len());
                 extra = format!(" /Contents {stream} 0 R");
-                resources = format!("<< /Font << /F1 {} 0 R >> >>", font.unwrap());
+                let fonts = font.map(|f| format!("/Font << /F1 {f} 0 R >>")).unwrap_or_default();
+                resources = format!(
+                    "<< {fonts} /ColorSpace << /CS0 [/CalRGB << /WhitePoint [0.9505 1 1.089] >>] >> >>"
+                );
             }
             if let Some(annots) = self.annots.get(i).filter(|a| !a.is_empty()) {
                 let refs: Vec<String> = annots

@@ -93,7 +93,7 @@ Every annotation Feuillet creates stores the spec it was built from under a priv
 | Edit existing text | Content | Click a text run, change its string in place; same font and position |
 | Insert image | Content | PNG/JPEG decoded, placed as an image object, resizable |
 | Whiteout | Content | White filled rectangle drawn over an area |
-| Redact | Content | Text objects in the area are removed and a black box drawn; images fully inside are removed |
+| Redact | Content | Characters whose centre is in the area are removed (the rest of each run is redrawn in the same font and place); images, drawings and annotations in the area are removed, then a black box is drawn. The saved result is checked, and the redaction is refused if any text would survive |
 | Fill forms | Form | Text, checkbox, radio and choice fields set through PDFium's form-fill API (focus and type, click, select), so PDFium updates values, appearances and radio groups |
 | Rotate, delete, insert blank page | Pages | Direct PDFium page operations |
 | Reorder pages | Pages | Drag thumbnails; the page order is rebuilt in one step |
@@ -123,7 +123,7 @@ The UI talks to the core through typed Tauri commands. Every edit command return
 | Document | `open(path, password?)`, `close(doc)`, `save(doc)`, `save_as(doc, path)`, `info(doc)`, `outline(doc)` |
 | Text | `page_text(doc, page)`, `search(doc, query, options)` |
 | Annotations | `list_annots(doc, page)`, `all_annots(doc)`, `add_annot(doc, page, spec)`, `update_annot(doc, page, index, edit)`, `delete_annot(doc, page, index)`. A spec is one of markup, note, text box, ink, shape or arrow; an edit replaces the spec, moves by an offset, or sets the text |
-| Content | `add_text(doc, page, x, y, text, size, color)`, `list_text_runs`, `edit_text_run`, `add_image(doc, page, path, rect)`, `whiteout(doc, page, rect)`, `redact(doc, page, rect)` |
+| Content | `content_objects(doc, page)`, `add_text(doc, page, at, text, size, color)`, `edit_text(doc, page, index, text, replace_font)`, `move_object(doc, page, index, rect)`, `delete_object`, `add_image(doc, page, path, rect)`, `whiteout(doc, page, rect)`, `redact(doc, page, rect)` |
 | Forms | `form_fields(doc)`, `set_field(doc, name, value)` |
 | Pages | `rotate_pages(doc, pages, degrees)`, `delete_pages(doc, pages)`, `insert_blank(doc, at, size?)`, `reorder_pages(doc, order)`, `merge(doc, path, at, password?)`, `extract(doc, pages, path)` |
 | History | `undo(doc)`, `redo(doc)` |
@@ -151,7 +151,7 @@ The page is the interface. Everything else stays quiet, thin and out of the way.
 **Keyboard first**
 
 - Ctrl/⌘+K opens a command palette with every action.
-- Single-letter tool keys: V select, H highlight, T text, D draw, R redact.
+- Single-letter tool keys: V select, H highlight, D draw, T text box, N note, E edit content, I image, R redact.
 - Ctrl/⌘+Z / Shift+Z for undo and redo; Ctrl/⌘+F to search; Ctrl/⌘ with + or − to zoom.
 
 ## Project structure
@@ -184,6 +184,7 @@ CI builds signed installers for each platform on every tag: `.msi`/`.exe`, `.dmg
 | Text editing limited by embedded font subsets | Some edits can't keep the original font | Offer replacement in a system font; say so clearly in the UI |
 | No paragraph reflow | Longer replacement text overflows its line | v1 edits one line at a time; reflow is a later research item |
 | Redaction misses text drawn as vector paths or inside images | Hidden content may remain | Warn on redact; a later option rasterises the redacted page |
+| PDFium's content writer drops colours outside the Device colour spaces (they turn black) | Pages look wrong after a content edit | Before rewriting a page, every object's colour is set again as DeviceRGB; a test covers it |
 | PDFium is single-threaded | Long renders block edits | Render jobs are cancellable and small; edits jump the queue |
 | Snapshot undo on very large files | Memory use and lag | Inverse-operation undo for files over \~50 MB |
 | Linux webview (WebKitGTK) is slower than Chromium | Choppier scrolling on Linux | Tiles stay small; test on Ubuntu and Fedora in CI |

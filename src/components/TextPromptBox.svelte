@@ -7,7 +7,7 @@
 
   // The text box tool types straight onto the page, at the size and colour it
   // will have; notes and comments get a small card.
-  const inline = $derived(prompt.mode === "text");
+  const inline = $derived(prompt.mode === "text" || prompt.mode === "pageText");
   let value = $state("");
   let area: HTMLTextAreaElement;
   let done = false;

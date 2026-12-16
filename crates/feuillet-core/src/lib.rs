@@ -5,10 +5,12 @@
 //! call its methods from any thread.
 
 mod annotate;
+mod content;
 mod document;
 mod engine;
 mod error;
 mod ffi;
+mod fonts;
 mod forms;
 mod geometry;
 mod history;
@@ -18,6 +20,7 @@ mod search;
 mod text;
 
 pub use annotate::{AnnotEdit, AnnotSpec, Annotation, MarkupStyle, PageAnnotations, ShapeKind};
+pub use content::{ContentObject, ObjectKind, PageContent, RedactReport};
 pub use document::{DocInfo, Metadata, OutlineItem, PageSize, parse_pdf_date};
 pub use engine::{DocId, Engine};
 pub use error::{Error, Result};

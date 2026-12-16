@@ -56,6 +56,7 @@ export type ErrorKind =
   | "unknownDocument"
   | "pageOutOfRange"
   | "invalidRequest"
+  | "missingGlyphs"
   | "cancelled"
   | "io"
   | "pdfium";
@@ -306,4 +307,46 @@ export const pageApi = {
   merge: (doc: DocId, path: string, at: number, password: string | null = null) =>
     invoke<DocState>("merge", { doc, path, at, password }),
   extract: (doc: DocId, pages: number[], path: string) => invoke<null>("extract", { doc, pages, path }),
+};
+
+// ---- Content editing ------------------------------------------------------------
+
+export interface ContentObject {
+  /** Index in the page's object list; changes after edits. */
+  index: number;
+  kind: "text" | "image";
+  rect: Rect;
+  text: string | null;
+  font: string | null;
+  size: number | null;
+  color: Color | null;
+  pixels: [number, number] | null;
+}
+
+export interface PageContent {
+  page: number;
+  geometry: PageGeometry;
+  objects: ContentObject[];
+}
+
+export interface RedactReport {
+  characters: number;
+  objects: number;
+  annotations: number;
+  imagesCovered: number;
+}
+
+export const contentApi = {
+  objects: (doc: DocId, page: number) => invoke<PageContent>("content_objects", { doc, page }),
+  addText: (doc: DocId, page: number, at: Point, text: string, size: number, color: Color) =>
+    invoke<Edited<Rect>>("add_text", { doc, page, at, text, size, color }),
+  editText: (doc: DocId, page: number, index: number, text: string, replaceFont: boolean) =>
+    invoke<Edited<null>>("edit_text", { doc, page, index, text, replaceFont }),
+  move: (doc: DocId, page: number, index: number, rect: Rect) =>
+    invoke<Edited<null>>("move_object", { doc, page, index, rect }),
+  remove: (doc: DocId, page: number, index: number) => invoke<Edited<null>>("delete_object", { doc, page, index }),
+  addImage: (doc: DocId, page: number, path: string, rect: Rect) =>
+    invoke<Edited<Rect>>("add_image", { doc, page, path, rect }),
+  whiteout: (doc: DocId, page: number, rect: Rect) => invoke<Edited<null>>("whiteout", { doc, page, rect }),
+  redact: (doc: DocId, page: number, rect: Rect) => invoke<Edited<RedactReport>>("redact", { doc, page, rect }),
 };

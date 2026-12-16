@@ -4,7 +4,36 @@ A calm, open-source PDF reader and editor for Windows, macOS and Linux.
 
 A Rust core (`feuillet-core`) owns every PDF operation through [PDFium](https://pdfium.googlesource.com/pdfium/). A light Svelte UI runs inside a [Tauri 2](https://tauri.app) window. See [docs/architecture.md](docs/architecture.md) for the full design and roadmap.
 
-> **Status:** Phase 4 (Forms and pages) of five. Feuillet opens PDFs, including password-protected ones, with fast scrolling and zoom, selectable text, search, thumbnails and the outline. You can highlight, underline and strike out text, add notes and text boxes, draw freehand, rectangles, ellipses and arrows, then move, restyle or delete them. Undo, redo, Save and Save As work, and closing with unsaved changes asks first. Form fields can be filled in place. From the thumbnails you can rotate, delete, insert blank pages, drag pages into a new order, insert pages from another PDF and save chosen pages as a new file; all of it undoes. Content editing comes in Phase 5.
+> **Status:** 1.0. All five roadmap phases are done.
+
+## What it does
+
+- **Read.** Open PDFs, including password-protected ones. Scrolling and zoom are fast, with sharp tiles up to 1600 %. Text is selectable, and there is search, thumbnails and the outline.
+- **Annotate.**
+  - Highlight, underline, strike out or squiggle text.
+  - Add notes and text boxes.
+  - Draw freehand, rectangles, ellipses and arrows.
+  - Move, restyle and delete annotations, including ones made in other apps.
+- **Fill forms.** Text fields, checkboxes, radio buttons and choice lists can be filled in place.
+- **Organise pages.** From the thumbnails:
+  - rotate, delete or insert blank pages
+  - drag pages into a new order
+  - insert pages from another PDF
+  - save chosen pages as a new file
+- **Edit content.**
+  - Change a line of existing text in place. If its embedded font lacks a character, Feuillet offers to redraw the line in a system font.
+  - Add text that is part of the page, not an annotation. Text outside WinAnsi, such as Greek, Cyrillic or CJK, uses an installed font that has those characters, embedded in the file.
+  - Place, move and resize images (PNG, JPEG, GIF or WebP).
+  - White out an area.
+  - Redact an area: the text underneath is removed character by character, along with images and drawings entirely inside the area and annotations over it. Then a black box is drawn. Before applying a redaction, Feuillet checks the saved result and refuses if any text would survive.
+- **Undo and save.** Every change is one undo step. Saving is atomic, and closing with unsaved changes asks first.
+- **Command palette.** ⌘/Ctrl+K reaches every action by name.
+
+### Known limits
+
+- Redaction covers, but cannot remove, vector drawings and images that reach outside the area, and it cannot remove text inside pictures. The notice after redacting says when that happened. Form field values are not redacted.
+- Editing page content rewrites the page's content stream. Colours are kept by converting them to RGB, so ICC profiles on that page are flattened. Marked content, such as tagged-PDF structure on the page, is not kept.
+- A system font added for new text is embedded whole, which can add several megabytes for CJK fonts.
 
 ## Keyboard
 
@@ -16,8 +45,10 @@ A Rust core (`feuillet-core`) owns every PDF operation through [PDFium](https://
 | ⌘/Ctrl+0 | Actual size; ⌘/Ctrl+9 fits the width |
 | ⌘/Ctrl+S, ⇧⌘/Ctrl+S | Save, Save As |
 | ⌘/Ctrl+Z, ⇧⌘/Ctrl+Z | Undo, redo (Ctrl+Y also redoes on Windows and Linux) |
+| ⌘/Ctrl+K | Command palette |
 | V, H, D, T, N | Select, Markup, Draw, Text box, Note |
-| Delete or Backspace | Delete the selected annotation; double-click one to edit its text |
+| E, I, R | Edit content, Image, Redact (Redact and White out share R) |
+| Delete or Backspace | Delete the selected annotation or image; double-click an annotation to edit its text |
 | Delete in thumbnails | Delete the picked pages; ⌘A picks every page, ⌘-click and Shift-click pick several |
 | Tab in a form | Move to the next field; Return commits a text field, Esc reverts it |
 | Esc | Clear the selection, then go back to Select |
@@ -55,7 +86,7 @@ npm run check                          # svelte-check + TypeScript
 
 The core tests generate their own PDFs, including encrypted ones, so the repo ships no sample files. Set `FEUILLET_PDFIUM` to use a PDFium library somewhere other than `vendor/pdfium/`.
 
-For a scripted UI walk-through in a debug build, run the app with `FEUILLET_SMOKE=viewer` (search, selection, 600 % tiles, page jumps) `FEUILLET_SMOKE=edit:/tmp/out.pdf` (every annotation tool, undo and redo, then Save As to that path) or `FEUILLET_SMOKE=forms:/tmp/out.pdf` on a form (fills every field, then rotates, inserts, drags and deletes pages, undoes, and saves). Each step logs a `feuillet ui [smoke]` line to the terminal.
+For a scripted UI walk-through in a debug build, run the app with `FEUILLET_SMOKE=viewer` (search, selection, 600 % tiles, page jumps) `FEUILLET_SMOKE=edit:/tmp/out.pdf` (every annotation tool, undo and redo, then Save As to that path) `FEUILLET_SMOKE=forms:/tmp/out.pdf` on a form (fills every field, then rotates, inserts, drags and deletes pages, undoes, and saves) or `FEUILLET_SMOKE=content:/tmp/out.pdf` (edits and adds text, places `pic.png` from the same folder, moves it, whites out, redacts, runs a command from the palette, and saves). Each step logs a `feuillet ui [smoke]` line to the terminal.
 
 ## Building installers
 
