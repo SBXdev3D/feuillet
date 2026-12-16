@@ -55,6 +55,8 @@ pub struct PdfBuilder {
     version: Option<&'static str>,
     /// (width, height, /Rotate)
     pages: Vec<(f32, f32, i32)>,
+    /// Text drawn on each page: (x, y, font size, text) in PDF space.
+    texts: Vec<Vec<(f32, f32, f32, String)>>,
     info: Vec<(&'static str, &'static str)>,
     outline: Vec<Bookmark>,
     user_password: Option<&'static str>,
@@ -78,6 +80,13 @@ impl PdfBuilder {
     }
     pub fn pages(mut self, n: usize, width: f32, height: f32) -> Self {
         self.pages.extend(std::iter::repeat_n((width, height, 0), n));
+        self
+    }
+    /// Draws `text` in Helvetica on the last page added; (x, y) is the baseline start.
+    pub fn text(mut self, x: f32, y: f32, size: f32, text: &str) -> Self {
+        let page = self.pages.len().checked_sub(1).expect("add a page first");
+        self.texts.resize(self.pages.len(), Vec::new());
+        self.texts[page].push((x, y, size, text.to_string()));
         self
     }
     pub fn info(mut self, key: &'static str, value: &'static str) -> Self {
@@ -110,9 +119,27 @@ impl PdfBuilder {
         let pages_root = alloc(&mut objs);
         let page_ids: Vec<usize> = self.pages.iter().map(|_| alloc(&mut objs)).collect();
 
-        for (&(w, h, rotate), &id) in self.pages.iter().zip(&page_ids) {
+        let font = (!self.texts.is_empty()).then(|| {
+            let id = alloc(&mut objs);
+            objs[id - 1] =
+                "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>".into();
+            id
+        });
+        for (i, (&(w, h, rotate), &id)) in self.pages.iter().zip(&page_ids).enumerate() {
+            let mut extra = String::new();
+            let mut resources = "<< >>".to_string();
+            if let Some(lines) = self.texts.get(i).filter(|l| !l.is_empty()) {
+                let body: String = lines
+                    .iter()
+                    .map(|(x, y, size, t)| format!("BT /F1 {size} Tf {x} {y} Td ({}) Tj ET\n", escape(t)))
+                    .collect();
+                let stream = alloc(&mut objs);
+                objs[stream - 1] = format!("<< /Length {} >>\nstream\n{body}endstream", body.len());
+                extra = format!(" /Contents {stream} 0 R");
+                resources = format!("<< /Font << /F1 {} 0 R >> >>", font.unwrap());
+            }
             objs[id - 1] = format!(
-                "<< /Type /Page /Parent {pages_root} 0 R /MediaBox [0 0 {w} {h}] /Rotate {rotate} /Resources << >> >>"
+                "<< /Type /Page /Parent {pages_root} 0 R /MediaBox [0 0 {w} {h}] /Rotate {rotate} /Resources {resources}{extra} >>"
             );
         }
         let kids: Vec<String> = page_ids.iter().map(|id| format!("{id} 0 R")).collect();

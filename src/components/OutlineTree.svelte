@@ -1,8 +1,15 @@
 <script lang="ts">
   import type { OutlineItem } from "../lib/api";
+  import { viewer } from "../lib/viewer.svelte";
   import OutlineTree from "./OutlineTree.svelte";
 
   let { items, depth = 0 }: { items: OutlineItem[]; depth?: number } = $props();
+
+  function go(e: MouseEvent, item: OutlineItem) {
+    // On a parent row, clicking the title navigates; the chevron toggles.
+    e.preventDefault();
+    if (item.page !== null) viewer.goToPage(item.page);
+  }
 </script>
 
 <ul class:nested={depth > 0}>
@@ -11,16 +18,18 @@
       {#if item.children.length}
         <details open={depth === 0}>
           <summary>
-            <span class="title">{item.title || "Untitled"}</span>
-            {#if item.page !== null}<span class="page">{item.page + 1}</span>{/if}
+            <button class="title" disabled={item.page === null} onclick={(e) => go(e, item)}>
+              <span class="text">{item.title || "Untitled"}</span>
+              {#if item.page !== null}<span class="page">{item.page + 1}</span>{/if}
+            </button>
           </summary>
           <OutlineTree items={item.children} depth={depth + 1} />
         </details>
       {:else}
-        <div class="row">
-          <span class="title">{item.title || "Untitled"}</span>
+        <button class="title leaf" disabled={item.page === null} onclick={(e) => go(e, item)}>
+          <span class="text">{item.title || "Untitled"}</span>
           {#if item.page !== null}<span class="page">{item.page + 1}</span>{/if}
-        </div>
+        </button>
       {/if}
     </li>
   {/each}
@@ -35,19 +44,12 @@
   ul.nested {
     padding-left: 14px;
   }
-  summary,
-  .row {
-    display: flex;
-    align-items: baseline;
-    gap: 8px;
-    padding: 3px 8px 3px 4px;
-    border-radius: var(--radius);
-  }
-  .row {
-    padding-left: 18px;
-  }
   summary {
+    display: flex;
+    align-items: center;
     list-style: none;
+    border-radius: var(--radius);
+    padding-left: 4px;
   }
   summary::-webkit-details-marker {
     display: none;
@@ -57,7 +59,6 @@
     flex: none;
     width: 10px;
     height: 10px;
-    align-self: center;
     background: currentColor;
     opacity: 0.45;
     clip-path: polygon(30% 15%, 75% 50%, 30% 85%);
@@ -66,11 +67,23 @@
   details[open] > summary::before {
     transform: rotate(90deg);
   }
-  summary:hover,
-  .row:hover {
-    background: var(--surface-hover);
-  }
   .title {
+    flex: 1;
+    width: 100%;
+    min-width: 0;
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    padding: 3px 8px 3px 4px;
+    text-align: left;
+  }
+  .title.leaf {
+    padding-left: 18px;
+  }
+  .title:disabled {
+    opacity: 1;
+  }
+  .text {
     flex: 1;
     min-width: 0;
     overflow: hidden;

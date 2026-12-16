@@ -32,6 +32,15 @@ pub enum Error {
     #[error("no open document has id {0}")]
     UnknownDocument(DocId),
 
+    #[error("page {page} does not exist (the document has {count} pages)")]
+    PageOutOfRange { page: u32, count: u32 },
+
+    #[error("invalid request: {0}")]
+    InvalidRequest(String),
+
+    #[error("cancelled because the page is no longer shown")]
+    Cancelled,
+
     #[error("{0}")]
     Io(#[from] std::io::Error),
 
@@ -51,6 +60,9 @@ impl Error {
             Error::WrongPassword => "wrongPassword",
             Error::InvalidPdf => "invalidPdf",
             Error::UnknownDocument(_) => "unknownDocument",
+            Error::PageOutOfRange { .. } => "pageOutOfRange",
+            Error::InvalidRequest(_) => "invalidRequest",
+            Error::Cancelled => "cancelled",
             Error::Io(_) => "io",
             Error::Pdfium(_) => "pdfium",
         }

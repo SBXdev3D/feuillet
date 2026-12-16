@@ -2,7 +2,7 @@
   import type { DocInfo } from "../lib/api";
   import { formatDate, pageSizeSummary } from "../lib/format";
 
-  let { doc }: { doc: DocInfo } = $props();
+  let { doc, onClose }: { doc: DocInfo; onClose: () => void } = $props();
 
   const sizes = $derived(pageSizeSummary(doc.pages));
   const rows = $derived(
@@ -23,7 +23,11 @@
   );
 </script>
 
-<article class="sheet">
+<svelte:window onkeydown={(e) => e.key === "Escape" && onClose()} />
+
+<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+<div class="scrim" onclick={(e) => e.target === e.currentTarget && onClose()}>
+<div class="sheet" role="dialog" aria-modal="true" aria-label="Document info" tabindex="-1">
   <h1>{doc.metadata.title ?? doc.fileName ?? "Untitled"}</h1>
   <p class="lede">
     {doc.pageCount}
@@ -40,18 +44,29 @@
     {/each}
   </dl>
 
-  <p class="note">Page display arrives in the next build.</p>
-</article>
+  <div class="actions"><button onclick={onClose}>Done</button></div>
+</div>
+</div>
 
 <style>
+  .scrim {
+    position: fixed;
+    inset: 0;
+    z-index: 10;
+    display: grid;
+    place-items: center;
+    padding: 24px;
+    background: rgba(0, 0, 0, 0.18);
+  }
   .sheet {
-    width: min(640px, 100%);
-    margin: 48px auto;
+    width: min(560px, 100%);
+    max-height: 100%;
+    overflow: auto;
     padding: 40px 44px;
     background: var(--surface);
     border: 1px solid var(--line);
     border-radius: var(--radius);
-    box-shadow: var(--shadow);
+    box-shadow: 0 12px 40px rgba(0, 0, 0, 0.18);
   }
   h1 {
     margin: 0 0 4px;
@@ -83,9 +98,9 @@
     font-size: 12px;
     color: var(--muted);
   }
-  .note {
-    margin: 28px 0 0;
-    font-size: 12px;
-    color: var(--muted);
+  .actions {
+    display: flex;
+    justify-content: flex-end;
+    margin-top: 24px;
   }
 </style>

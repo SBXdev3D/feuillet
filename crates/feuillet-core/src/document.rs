@@ -95,7 +95,9 @@ impl Engine {
 
     /// Closes a document and frees its memory. Unsaved changes are lost.
     pub fn close(&self, id: DocId) -> Result<()> {
-        self.call(move |ws| ws.docs.remove(&id).map(drop).ok_or(Error::UnknownDocument(id)))
+        self.call(move |ws| ws.docs.remove(&id).map(drop).ok_or(Error::UnknownDocument(id)))?;
+        self.forget(id);
+        Ok(())
     }
 
     pub fn info(&self, id: DocId) -> Result<DocInfo> {

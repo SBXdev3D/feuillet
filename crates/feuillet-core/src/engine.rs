@@ -1,40 +1,49 @@
 //! The engine thread.
 //!
 //! PDFium is not thread-safe, so one dedicated thread owns it and every open
-//! document. Other threads send it jobs through a queue and wait for the reply.
-//! Jobs run strictly in order.
+//! document. Other threads queue jobs and wait for the reply.
+//!
+//! The queue has three lanes, served in this order:
+//! 1. **commands**: opening, edits, text, search. These jump ahead of rendering.
+//! 2. **previews**: low-resolution page images, so every visible page shows quickly.
+//! 3. **renders**: sharp page images and tiles.
+//!
+//! Render jobs are tagged with their page. The UI says which pages it still
+//! wants ([`Engine::set_wanted_pages`]); queued renders for other pages are
+//! dropped and their callers get [`Error::Cancelled`].
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::mpsc;
+use std::sync::{Arc, Condvar, Mutex, mpsc};
 use std::thread::JoinHandle;
 
 use pdfium_render::prelude::{PdfDocument, Pdfium};
 
 use crate::error::{Error, Result};
+use crate::render::TileCache;
 
 /// Identifies an open document for the lifetime of the engine.
 pub type DocId = u32;
 
-/// A unit of work run on the engine thread.
-type Job = Box<dyn for<'p> FnOnce(&mut Workspace<'p>) + Send + 'static>;
+/// A unit of work for the engine thread. It receives `None` when it was
+/// cancelled before it could run, and must then reply with an error.
+type Job = Box<dyn for<'p> FnOnce(Option<&mut Workspace<'p>>) + Send + 'static>;
 
 /// PDFium's bindings are a process-wide global, so only one engine may ever run.
 static STARTED: AtomicBool = AtomicBool::new(false);
 
-/// Handle to the engine thread. Cheap to share behind an `Arc`; every method
-/// blocks the calling thread until the engine replies.
+/// Handle to the engine thread. Share it behind an `Arc`; every method blocks
+/// the calling thread until the engine replies.
 pub struct Engine {
-    queue: mpsc::Sender<Job>,
+    queue: Arc<Queue>,
     thread: Mutex<Option<JoinHandle<()>>>,
+    pub(crate) tiles: Mutex<TileCache>,
 }
 
 /// Everything the engine thread owns. Only reachable from inside a job.
 pub(crate) struct Workspace<'p> {
-    #[allow(dead_code)] // used from Phase 2 on (rendering, new documents)
     pub(crate) pdfium: &'p Pdfium,
     pub(crate) docs: HashMap<DocId, OpenDocument<'p>>,
     next_id: DocId,
@@ -59,6 +68,104 @@ impl<'p> Workspace<'p> {
     }
 }
 
+/// Which lane a render job goes in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum RenderLane {
+    Preview,
+    Sharp,
+}
+
+struct RenderJob {
+    doc: DocId,
+    page: u32,
+    job: Job,
+}
+
+#[derive(Default)]
+struct Lanes {
+    commands: VecDeque<Job>,
+    previews: VecDeque<RenderJob>,
+    renders: VecDeque<RenderJob>,
+    /// Pages the UI still wants rendered, per document. No entry: all pages.
+    wanted: HashMap<DocId, HashSet<u32>>,
+    closed: bool,
+}
+
+impl Lanes {
+    fn is_wanted(&self, doc: DocId, page: u32) -> bool {
+        self.wanted.get(&doc).is_none_or(|pages| pages.contains(&page))
+    }
+
+    /// Removes queued renders that are no longer wanted.
+    fn take_unwanted(&mut self) -> Vec<Job> {
+        let mut dropped = Vec::new();
+        for lane in [&mut self.previews, &mut self.renders] {
+            let mut kept = VecDeque::with_capacity(lane.len());
+            for job in lane.drain(..) {
+                let wanted = self.wanted.get(&job.doc).is_none_or(|pages| pages.contains(&job.page));
+                if wanted {
+                    kept.push_back(job);
+                } else {
+                    dropped.push(job.job);
+                }
+            }
+            *lane = kept;
+        }
+        dropped
+    }
+}
+
+struct Queue {
+    lanes: Mutex<Lanes>,
+    ready: Condvar,
+}
+
+impl Queue {
+    fn lock(&self) -> std::sync::MutexGuard<'_, Lanes> {
+        // A job never panics while holding this lock, so poisoning can't leave
+        // the queue in a half-updated state.
+        self.lanes.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    fn push(&self, f: impl FnOnce(&mut Lanes)) -> Result<()> {
+        let mut lanes = self.lock();
+        if lanes.closed {
+            return Err(Error::EngineStopped);
+        }
+        f(&mut lanes);
+        drop(lanes);
+        self.ready.notify_one();
+        Ok(())
+    }
+
+    /// Blocks until there is a job to run; `None` once the queue is closed.
+    fn next(&self) -> Option<Job> {
+        let mut lanes = self.lock();
+        loop {
+            if lanes.closed {
+                return None;
+            }
+            if let Some(job) = lanes.commands.pop_front() {
+                return Some(job);
+            }
+            for lane in [RenderLane::Preview, RenderLane::Sharp] {
+                loop {
+                    let next = match lane {
+                        RenderLane::Preview => lanes.previews.pop_front(),
+                        RenderLane::Sharp => lanes.renders.pop_front(),
+                    };
+                    let Some(job) = next else { break };
+                    if lanes.is_wanted(job.doc, job.page) {
+                        return Some(job.job);
+                    }
+                    (job.job)(None);
+                }
+            }
+            lanes = self.ready.wait(lanes).unwrap_or_else(|e| e.into_inner());
+        }
+    }
+}
+
 impl Engine {
     /// Loads the PDFium shared library at `library` and starts the engine thread.
     ///
@@ -69,9 +176,10 @@ impl Engine {
         }
 
         let library = library.as_ref().to_path_buf();
-        let (queue, jobs) = mpsc::channel::<Job>();
+        let queue = Arc::new(Queue { lanes: Mutex::new(Lanes::default()), ready: Condvar::new() });
         let (ready_tx, ready_rx) = mpsc::sync_channel::<Result<()>>(1);
 
+        let thread_queue = Arc::clone(&queue);
         let thread = std::thread::Builder::new().name("feuillet-engine".into()).spawn(move || {
             let bindings = match Pdfium::bind_to_library(&library) {
                 Ok(bindings) => bindings,
@@ -87,18 +195,21 @@ impl Engine {
             let _ = ready_tx.send(Ok(()));
 
             let mut ws = Workspace { pdfium: &pdfium, docs: HashMap::new(), next_id: 0 };
-            // Ends when every Engine handle is gone and the queue closes.
-            for job in jobs {
+            while let Some(job) = thread_queue.next() {
                 // A panicking job drops its reply sender, so the caller gets
                 // `JobFailed`; the engine itself keeps running.
-                let _ = catch_unwind(AssertUnwindSafe(|| job(&mut ws)));
+                let _ = catch_unwind(AssertUnwindSafe(|| job(Some(&mut ws))));
             }
             // Documents must close before PDFium shuts down.
             ws.docs.clear();
         })?;
 
         match ready_rx.recv() {
-            Ok(Ok(())) => Ok(Engine { queue, thread: Mutex::new(Some(thread)) }),
+            Ok(Ok(())) => Ok(Engine {
+                queue,
+                thread: Mutex::new(Some(thread)),
+                tiles: Mutex::new(TileCache::new(crate::render::DEFAULT_CACHE_BYTES)),
+            }),
             Ok(Err(err)) => {
                 let _ = thread.join();
                 Err(err)
@@ -107,26 +218,98 @@ impl Engine {
         }
     }
 
-    /// Runs `f` on the engine thread and waits for its result.
+    /// Runs `f` on the engine thread, ahead of any queued rendering, and waits
+    /// for its result.
     pub(crate) fn call<R, F>(&self, f: F) -> Result<R>
     where
         R: Send + 'static,
         F: for<'p> FnOnce(&mut Workspace<'p>) -> Result<R> + Send + 'static,
     {
-        let (reply_tx, reply_rx) = mpsc::sync_channel::<Result<R>>(1);
-        let job: Job = Box::new(move |ws| {
-            let _ = reply_tx.send(f(ws));
-        });
-        self.queue.send(job).map_err(|_| Error::EngineStopped)?;
-        reply_rx.recv().map_err(|_| Error::JobFailed)?
+        let (job, reply) = make_job(f);
+        self.queue.push(|lanes| lanes.commands.push_back(job))?;
+        reply.recv().map_err(|_| Error::JobFailed)?
     }
+
+    /// Queues a render of one page in the given lane and waits for it. Returns
+    /// [`Error::Cancelled`] if the page stops being wanted before it runs.
+    pub(crate) fn call_render<R, F>(&self, doc: DocId, page: u32, lane: RenderLane, f: F) -> Result<R>
+    where
+        R: Send + 'static,
+        F: for<'p> FnOnce(&mut Workspace<'p>) -> Result<R> + Send + 'static,
+    {
+        let (job, reply) = make_job(f);
+        let mut cancelled = None;
+        self.queue.push(|lanes| {
+            if !lanes.is_wanted(doc, page) {
+                cancelled = Some(job);
+                return;
+            }
+            let job = RenderJob { doc, page, job };
+            match lane {
+                RenderLane::Preview => lanes.previews.push_back(job),
+                RenderLane::Sharp => lanes.renders.push_back(job),
+            }
+        })?;
+        if let Some(job) = cancelled {
+            job(None);
+        }
+        reply.recv().map_err(|_| Error::JobFailed)?
+    }
+
+    /// Tells the engine which pages of `doc` the UI is showing. Queued renders
+    /// of any other page are cancelled. `None` means every page is wanted.
+    pub fn set_wanted_pages(&self, doc: DocId, pages: Option<HashSet<u32>>) {
+        let dropped = {
+            let mut lanes = self.queue.lock();
+            match pages {
+                Some(pages) => lanes.wanted.insert(doc, pages),
+                None => lanes.wanted.remove(&doc),
+            };
+            lanes.take_unwanted()
+        };
+        for job in dropped {
+            job(None);
+        }
+    }
+
+    /// Forgets a closed document's queue state and cached images.
+    pub(crate) fn forget(&self, doc: DocId) {
+        self.set_wanted_pages(doc, Some(HashSet::new()));
+        self.queue.lock().wanted.remove(&doc);
+        self.tiles.lock().unwrap_or_else(|e| e.into_inner()).remove_doc(doc);
+    }
+}
+
+/// Wraps `f` as a job and returns the receiver for its result.
+fn make_job<R, F>(f: F) -> (Job, mpsc::Receiver<Result<R>>)
+where
+    R: Send + 'static,
+    F: for<'p> FnOnce(&mut Workspace<'p>) -> Result<R> + Send + 'static,
+{
+    let (tx, rx) = mpsc::sync_channel::<Result<R>>(1);
+    let job: Job = Box::new(move |ws| {
+        let _ = tx.send(match ws {
+            Some(ws) => f(ws),
+            None => Err(Error::Cancelled),
+        });
+    });
+    (job, rx)
 }
 
 impl Drop for Engine {
     fn drop(&mut self) {
-        // Close the queue by swapping in a dead sender, then wait for the thread.
-        let (dead, _) = mpsc::channel();
-        drop(std::mem::replace(&mut self.queue, dead));
+        let pending = {
+            let mut lanes = self.queue.lock();
+            lanes.closed = true;
+            let mut pending: Vec<Job> = lanes.commands.drain(..).collect();
+            pending.extend(lanes.previews.drain(..).map(|j| j.job));
+            pending.extend(lanes.renders.drain(..).map(|j| j.job));
+            pending
+        };
+        self.queue.ready.notify_all();
+        for job in pending {
+            job(None);
+        }
         if let Some(thread) = self.thread.lock().ok().and_then(|mut t| t.take()) {
             let _ = thread.join();
         }

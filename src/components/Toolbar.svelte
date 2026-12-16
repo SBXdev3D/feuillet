@@ -1,8 +1,38 @@
 <script lang="ts">
   import { session } from "../lib/stores.svelte";
+  import { viewer, MIN_ZOOM, MAX_ZOOM } from "../lib/viewer.svelte";
   import { modKey } from "../lib/format";
 
-  let { sidebarOpen = $bindable(true) }: { sidebarOpen?: boolean } = $props();
+  let {
+    sidebarOpen = $bindable(true),
+    onInfo,
+  }: { sidebarOpen?: boolean; onInfo: () => void } = $props();
+
+  const doc = $derived(session.doc);
+  const percent = $derived(Math.round(viewer.zoom * 100));
+
+  // Page number box: shows the current page, accepts a page to jump to.
+  let pageInput = $state("");
+  let editingPage = $state(false);
+  $effect(() => {
+    if (!editingPage) pageInput = String(viewer.currentPage + 1);
+  });
+
+  function commitPage() {
+    const n = Number.parseInt(pageInput, 10);
+    if (doc && Number.isFinite(n)) viewer.goToPage(Math.min(doc.pageCount, Math.max(1, n)) - 1);
+    editingPage = false;
+    viewer.scroller?.focus({ preventScroll: true });
+  }
+
+  const presets = [0.5, 0.75, 1, 1.25, 1.5, 2, 3, 4];
+
+  function onZoomSelect(e: Event) {
+    const value = (e.currentTarget as HTMLSelectElement).value;
+    if (value === "auto" || value === "fit-width" || value === "fit-page") viewer.setMode(value);
+    else if (value !== "current") viewer.setZoom(Number(value));
+    viewer.scroller?.focus({ preventScroll: true });
+  }
 </script>
 
 <header class="toolbar">
@@ -12,7 +42,7 @@
       title="Toggle sidebar"
       aria-label="Toggle sidebar"
       aria-pressed={sidebarOpen}
-      disabled={!session.doc}
+      disabled={!doc}
       onclick={() => (sidebarOpen = !sidebarOpen)}
     >
       <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
@@ -20,14 +50,92 @@
         <line x1="6" y1="2.5" x2="6" y2="13.5" stroke="currentColor" />
       </svg>
     </button>
-    {#if session.doc}
-      <span class="name" title={session.doc.path ?? ""}>{session.doc.fileName ?? "Untitled"}</span>
-      <span class="meta">{session.doc.pageCount} {session.doc.pageCount === 1 ? "page" : "pages"}</span>
+    {#if doc}
+      <span class="name" title={doc.path ?? ""}>{doc.fileName ?? "Untitled"}</span>
     {/if}
   </div>
 
+  {#if doc}
+    <div class="center">
+      <div class="pages">
+        <input
+          class="page-input"
+          aria-label="Page number"
+          inputmode="numeric"
+          bind:value={pageInput}
+          onfocus={(e) => {
+            editingPage = true;
+            e.currentTarget.select();
+          }}
+          onblur={commitPage}
+          onkeydown={(e) => {
+            if (e.key === "Enter") e.currentTarget.blur();
+            if (e.key === "Escape") {
+              editingPage = false;
+              e.currentTarget.blur();
+            }
+          }}
+        />
+        <span class="of">/ {doc.pageCount}</span>
+      </div>
+
+      <span class="sep"></span>
+
+      <div class="zoom">
+        <button
+          class="icon"
+          title="Zoom out ({modKey}−)"
+          aria-label="Zoom out"
+          disabled={viewer.zoom <= MIN_ZOOM}
+          onclick={() => viewer.zoomStep(-1)}
+        >
+          <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M3.5 8h9" stroke="currentColor" stroke-width="1.3" /></svg>
+        </button>
+        <select aria-label="Zoom" onchange={onZoomSelect} value={viewer.mode === "custom" ? "current" : viewer.mode}>
+          <option value="current" hidden>{percent}%</option>
+          <option value="auto">{viewer.mode === "auto" ? `${percent}%` : "Automatic"}</option>
+          <option value="fit-width">{viewer.mode === "fit-width" ? `${percent}%` : "Fit width"}</option>
+          <option value="fit-page">{viewer.mode === "fit-page" ? `${percent}%` : "Fit page"}</option>
+          <hr />
+          {#each presets as p (p)}
+            <option value={p}>{p * 100}%</option>
+          {/each}
+        </select>
+        <button
+          class="icon"
+          title="Zoom in ({modKey}+)"
+          aria-label="Zoom in"
+          disabled={viewer.zoom >= MAX_ZOOM}
+          onclick={() => viewer.zoomStep(1)}
+        >
+          <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M3.5 8h9M8 3.5v9" stroke="currentColor" stroke-width="1.3" /></svg>
+        </button>
+      </div>
+    </div>
+  {/if}
+
   <div class="right">
-    {#if session.doc}
+    {#if doc}
+      <button
+        class="icon"
+        title="Find ({modKey}F)"
+        aria-label="Find"
+        aria-pressed={viewer.search.open}
+        onclick={() => (viewer.search.open ? viewer.closeSearch() : viewer.openSearch())}
+      >
+        <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true">
+          <circle cx="7" cy="7" r="4.5" fill="none" stroke="currentColor" />
+          <line x1="10.5" y1="10.5" x2="14" y2="14" stroke="currentColor" stroke-linecap="round" />
+        </svg>
+      </button>
+      <button class="icon" title="Document info" aria-label="Document info" onclick={onInfo}>
+        <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true">
+          <circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" />
+          <path d="M8 7.2v4" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" />
+          <circle cx="8" cy="5" r="0.8" fill="currentColor" />
+        </svg>
+      </button>
+      <span class="sep"></span>
       <button onclick={() => session.close()}>Close</button>
     {/if}
     <button onclick={() => session.chooseFile()} disabled={session.busy} title="Open ({modKey}O)">Open…</button>
@@ -38,20 +146,32 @@
   .toolbar {
     height: var(--bar);
     flex: none;
-    display: flex;
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
     align-items: center;
-    justify-content: space-between;
     gap: 12px;
     padding: 0 8px;
     background: var(--surface);
     border-bottom: 1px solid var(--line);
   }
   .left,
-  .right {
+  .right,
+  .center,
+  .pages,
+  .zoom {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: 6px;
     min-width: 0;
+  }
+  .right {
+    justify-content: flex-end;
+  }
+  .center {
+    gap: 10px;
+  }
+  .zoom {
+    gap: 2px;
   }
   .icon {
     padding: 5px;
@@ -59,6 +179,7 @@
     place-items: center;
     color: var(--muted);
   }
+  .icon:hover:not(:disabled),
   .icon[aria-pressed="true"] {
     color: var(--text);
   }
@@ -68,8 +189,34 @@
     overflow: hidden;
     text-overflow: ellipsis;
   }
-  .meta {
+  .page-input {
+    width: 44px;
+    padding: 3px 6px;
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+  }
+  .of {
     color: var(--muted);
     white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+  }
+  .sep {
+    width: 1px;
+    height: 18px;
+    background: var(--line);
+  }
+  select {
+    font: inherit;
+    color: inherit;
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: var(--radius);
+    padding: 3px 4px;
+    min-width: 64px;
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+  }
+  select:hover {
+    background: var(--surface-hover);
   }
 </style>
