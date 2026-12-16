@@ -1,0 +1,194 @@
+# Feuillet PDF – Architecture
+
+Dec 16, 2026 · @Stéphane
+
+## Overview
+
+Feuillet is an open-source PDF reader and editor for Windows, macOS and Linux. It is built from one codebase: a Rust core that owns every PDF operation, and a light web UI shown through Tauri 2.
+
+**Goals**
+
+- Open a 500-page PDF in under 1 second and scroll at 60 fps.
+- Installer under 15 MB on every platform.
+- Real editing, not just viewing: annotations, text, images, forms, redaction and page operations.
+- A calm interface: white canvas, thin lines, nothing in the way of the page.
+
+**Out of scope for v1:** digital signing, OCR, PDF/A conversion, full paragraph reflow.
+
+**License:** Apache-2.0. Every dependency is permissive (PDFium is BSD/Apache), so the project can stay open and still allow a commercial edition later.
+
+## Tech stack
+
+PDFium handles both reading and writing in v1, so one engine covers all edits and saves.
+
+| Layer | Choice | License | Why |
+| --- | --- | --- | --- |
+| App shell | Tauri 2 | MIT / Apache-2.0 | Native window on Win/Mac/Linux, \~10 MB installers |
+| UI | Svelte 5 + TypeScript + Vite | MIT | Small bundle, fast updates, no virtual DOM |
+| Core | Rust (crate `feuillet-core`) | Apache-2.0 | Memory-safe, fast, testable without the UI |
+| PDF engine | PDFium via `pdfium-render` 0.9 | BSD / Apache-2.0 | Chrome's engine: render, text, annotations, forms, page objects, save |
+| Low-level writer (later) | `lopdf` | MIT | Repair, object-level fixes PDFium can't do |
+| Fonts | `fontdb` | MIT | Finds system fonts for new text, including CJK |
+| Images | `image` crate | MIT / Apache-2.0 | Decode inserted images, encode page tiles |
+| Cache | `lru` | MIT | Rendered tile cache |
+
+PDFium ships as a prebuilt shared library (about 5–6 MB per platform) bundled next to the app binary.
+
+## System architecture
+
+*Diagram: The Rust core owns every PDF operation; the UI only draws (System architecture · 4 layers)*
+
+The UI never touches a PDF directly. Edits go down as commands, and pages come back as images through the feuillet:// protocol.
+
+## Core modules
+
+All PDF work happens in `feuillet-core` on one dedicated engine thread, because PDFium is not thread-safe. Other threads send it jobs through a queue and wait for the reply.
+
+| Module | Responsibility |
+| --- | --- |
+| `engine` | Owns PDFium and all open documents; runs jobs in order; drops render jobs for pages that scrolled away |
+| `document` | Open (from bytes, with password), metadata, page sizes, outline, revision counter |
+| `render` | Page or tile to bitmap at a given zoom, with annotations and form data drawn |
+| `text` | Text runs with positions for the selection layer; text inside a rectangle |
+| `search` | Find text across pages; returns page index and highlight rectangles |
+| `annotate` | Create, list, edit, delete annotations |
+| `content` | Page objects: add text, add image, edit a text run, delete objects, redact |
+| `forms` | List fields; set text, checkbox, choice values |
+| `pages` | Rotate, delete, insert blank, reorder, merge, extract |
+| `history` | Undo/redo snapshots and dirty state |
+| `fonts` | Pick a system font that covers the characters typed |
+
+The core has no Tauri dependency. It can be tested from plain Rust tests or reused in a CLI later.
+
+## Rendering pipeline
+
+Pages reach the UI as image tiles at a URL rather than as data over IPC. The webview then loads, caches and decodes them like ordinary images.
+
+1. The viewer lists every page as an empty box sized from the page dimensions, so the scrollbar is right from the start.
+2. An IntersectionObserver reports which pages are visible, plus one page of margin above and below.
+3. For each visible page the UI sets an `<img>` source to `feuillet://doc/{id}/page/{n}?scale={s}&rev={r}`.
+4. The protocol handler checks the LRU tile cache (about 256 MB) and returns the tile at once if it is there.
+5. Otherwise it queues a render job. A low-resolution pass (scale 0.5) comes first, then the sharp tile at the real zoom.
+6. The engine renders with PDFium and encodes the tile as PNG with fast compression, then the cache stores it.
+7. Each edit increases the document's `rev`, which changes the URL, so edited pages reload and untouched pages stay cached.
+
+Above 400% zoom, pages split into 512 px tiles so the app never renders a huge bitmap. A transparent text layer from `text` sits over each page image, so selection, copy and search highlights work like a web page.
+
+On Windows the URL form is `http://feuillet.localhost/...`, while macOS and Linux use `feuillet://localhost/...`. One helper in the UI hides the difference.
+
+## Editing features
+
+Editing works at two levels. Annotations sit on top of the page and can be moved or removed later. Content edits change what is drawn on the page itself.
+
+| Feature | Level | How it works |
+| --- | --- | --- |
+| Highlight, underline, strike-out | Annotation | Selected text rectangles become the annotation's quad points |
+| Sticky note | Annotation | Text annotation at the clicked point |
+| Text box | Annotation | Free-text annotation; size and colour editable |
+| Freehand drawing | Annotation | Ink annotation; pointer strokes become path objects inside it |
+| Rectangle, ellipse, arrow | Annotation | Square, circle and line annotations |
+| Add text | Content | New text object, font from `fonts` (Helvetica for Latin, a system CJK font when needed) |
+| Edit existing text | Content | Click a text run, change its string in place; same font and position |
+| Insert image | Content | PNG/JPEG decoded, placed as an image object, resizable |
+| Whiteout | Content | White filled rectangle drawn over an area |
+| Redact | Content | Text objects in the area are removed and a black box drawn; images fully inside are removed |
+| Fill forms | Form | Text, checkbox, radio and choice fields set through PDFium's form API |
+| Rotate, delete, insert blank page | Pages | Direct PDFium page operations |
+| Reorder pages | Pages | Drag thumbnails; the page order is rebuilt in one step |
+| Merge, extract | Pages | Copy page ranges between documents |
+
+"Edit existing text" only works when the embedded font contains the new characters. Many PDFs embed only the glyphs they use. When a glyph is missing, Feuillet offers to replace the run with new text in a system font.
+
+## Undo/redo and saving
+
+Undo uses whole-document snapshots in v1. This is the simplest approach that is always correct.
+
+- Before each edit, the engine saves the document to bytes and pushes them onto the undo stack (30 steps by default).
+- Undo reloads the previous bytes, redo the next, and both bump `rev` so the view refreshes.
+- Documents are always opened from bytes in memory, never streamed from disk. Saving over the original file is then safe.
+- **Save** writes to a temporary file in the same folder, then renames it over the original, so a crash never leaves a half-written PDF.
+- **Save as** and **Export pages** write new files.
+- The window title shows a dot while there are unsaved changes, and closing asks first.
+
+For files over about 50 MB, snapshots get expensive. Later, each edit can record its own inverse instead, and snapshots become the fallback.
+
+## Command API
+
+The UI talks to the core through typed Tauri commands. Every edit command returns the new `rev` and the pages it changed. All coordinates are PDF points, with the origin at the bottom left of the page.
+
+| Group | Commands |
+| --- | --- |
+| Document | `open(path, password?)`, `close(doc)`, `save(doc)`, `save_as(doc, path)`, `info(doc)`, `outline(doc)` |
+| Text | `page_text(doc, page)`, `search(doc, query, options)` |
+| Annotations | `list_annots(doc, page)`, `add_markup(doc, page, kind, rects, color)`, `add_note`, `add_text_box`, `add_ink(doc, page, strokes, color, width)`, `add_shape`, `update_annot`, `delete_annot` |
+| Content | `add_text(doc, page, x, y, text, size, color)`, `list_text_runs`, `edit_text_run`, `add_image(doc, page, path, rect)`, `whiteout(doc, page, rect)`, `redact(doc, page, rect)` |
+| Forms | `list_fields(doc)`, `set_field(doc, field, value)` |
+| Pages | `rotate(doc, pages, degrees)`, `delete_pages`, `insert_blank(doc, at)`, `reorder(doc, order)`, `merge(doc, path, at)`, `extract(doc, pages, path)` |
+| History | `undo(doc)`, `redo(doc)` |
+
+Page images do not use commands. They come through the `feuillet://` protocol described above.
+
+## Interface design
+
+The page is the interface. Everything else stays quiet, thin and out of the way.
+
+**Layout**
+
+- Top bar, 44 px: file name, page number and zoom, then the tool groups (Select, Markup, Draw, Text, Image, Redact, Forms) and Save.
+- Left sidebar, collapsible: Thumbnails, Outline, Annotations. Thumbnails can be dragged to reorder.
+- Centre: pages on a light grey canvas, one column, 16 px apart.
+- A contextual bar appears under the top bar only while a tool is active (colour, stroke width, font size).
+
+**Visual rules**
+
+- White surfaces, 1 px hairline dividers, one accent colour for selection and focus.
+- Corner radius 4–6 px; no pill-shaped buttons or tags. Buttons are icon-only or plain text.
+- System fonts (Segoe UI, SF Pro, Cantarell/Inter) at 13 px.
+- Light and dark themes from the start, following the OS setting.
+
+**Keyboard first**
+
+- Ctrl/⌘+K opens a command palette with every action.
+- Single-letter tool keys: V select, H highlight, T text, D draw, R redact.
+- Ctrl/⌘+Z / Shift+Z for undo and redo; Ctrl/⌘+F to search; Ctrl/⌘ with + or − to zoom.
+
+## Project structure
+
+One repository holds a Cargo workspace and the UI package.
+
+```text
+feuillet/
+  Cargo.toml              workspace
+  crates/feuillet-core/   PDF logic, no Tauri
+    src/engine.rs  document.rs  render.rs  text.rs  search.rs
+    src/annotate.rs  content.rs  forms.rs  pages.rs  history.rs  fonts.rs
+    tests/                sample PDFs + integration tests
+  src-tauri/              app shell
+    src/main.rs  commands.rs  protocol.rs  state.rs
+    tauri.conf.json  capabilities/
+  src/                    Svelte UI
+    lib/api.ts  lib/stores.ts
+    components/  Toolbar  Sidebar  Viewer  Page  TextLayer  AnnotLayer  CommandPalette
+  scripts/fetch-pdfium.*  downloads PDFium binaries per platform
+  .github/workflows/      build + release for Win, macOS (arm64/x64), Linux
+```
+
+CI builds signed installers for each platform on every tag: `.msi`/`.exe`, `.dmg`, and `.AppImage`/`.deb`.
+
+## Risks and known limits
+
+| Risk | Impact | Mitigation |
+| --- | --- | --- |
+| Text editing limited by embedded font subsets | Some edits can't keep the original font | Offer replacement in a system font; say so clearly in the UI |
+| No paragraph reflow | Longer replacement text overflows its line | v1 edits one line at a time; reflow is a later research item |
+| Redaction misses text drawn as vector paths or inside images | Hidden content may remain | Warn on redact; a later option rasterises the redacted page |
+| PDFium is single-threaded | Long renders block edits | Render jobs are cancellable and small; edits jump the queue |
+| Snapshot undo on very large files | Memory use and lag | Inverse-operation undo for files over \~50 MB |
+| Linux webview (WebKitGTK) is slower than Chromium | Choppier scrolling on Linux | Tiles stay small; test on Ubuntu and Fedora in CI |
+| Malformed PDFs | Open failures | Fall back to `lopdf`/qpdf repair, then retry |
+
+## Roadmap
+
+*Diagram: v1.0 ships after five phases, viewing first and content editing last (Roadmap · 5 phases to v1.0)*
+
+Each phase ends with a usable build. Digital signatures, OCR and paragraph reflow come after v1.0.
