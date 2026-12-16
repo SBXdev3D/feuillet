@@ -7,6 +7,7 @@
   import { session, setTitle } from "./lib/stores.svelte";
   import { viewer } from "./lib/viewer.svelte";
   import { editor } from "./lib/editor.svelte";
+  import { forms } from "./lib/pages.svelte";
   import { isMac, modKey } from "./lib/format";
   import Toolbar from "./components/Toolbar.svelte";
   import ContextBar from "./components/ContextBar.svelte";
@@ -20,6 +21,12 @@
   let dragging = $state(false);
   let infoOpen = $state(false);
   let searchBar: SearchBar | undefined = $state();
+
+  // Form fields follow every edit, undo and redo.
+  $effect(() => {
+    const doc = session.doc?.id ?? -1;
+    void forms.load(doc, editor.version);
+  });
 
   $effect(() => {
     viewer.setDoc(session.doc);

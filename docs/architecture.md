@@ -94,7 +94,7 @@ Every annotation Feuillet creates stores the spec it was built from under a priv
 | Insert image | Content | PNG/JPEG decoded, placed as an image object, resizable |
 | Whiteout | Content | White filled rectangle drawn over an area |
 | Redact | Content | Text objects in the area are removed and a black box drawn; images fully inside are removed |
-| Fill forms | Form | Text, checkbox, radio and choice fields set through PDFium's form API |
+| Fill forms | Form | Text, checkbox, radio and choice fields set through PDFium's form-fill API (focus and type, click, select), so PDFium updates values, appearances and radio groups |
 | Rotate, delete, insert blank page | Pages | Direct PDFium page operations |
 | Reorder pages | Pages | Drag thumbnails; the page order is rebuilt in one step |
 | Merge, extract | Pages | Copy page ranges between documents |
@@ -124,8 +124,8 @@ The UI talks to the core through typed Tauri commands. Every edit command return
 | Text | `page_text(doc, page)`, `search(doc, query, options)` |
 | Annotations | `list_annots(doc, page)`, `all_annots(doc)`, `add_annot(doc, page, spec)`, `update_annot(doc, page, index, edit)`, `delete_annot(doc, page, index)`. A spec is one of markup, note, text box, ink, shape or arrow; an edit replaces the spec, moves by an offset, or sets the text |
 | Content | `add_text(doc, page, x, y, text, size, color)`, `list_text_runs`, `edit_text_run`, `add_image(doc, page, path, rect)`, `whiteout(doc, page, rect)`, `redact(doc, page, rect)` |
-| Forms | `list_fields(doc)`, `set_field(doc, field, value)` |
-| Pages | `rotate(doc, pages, degrees)`, `delete_pages`, `insert_blank(doc, at)`, `reorder(doc, order)`, `merge(doc, path, at)`, `extract(doc, pages, path)` |
+| Forms | `form_fields(doc)`, `set_field(doc, name, value)` |
+| Pages | `rotate_pages(doc, pages, degrees)`, `delete_pages(doc, pages)`, `insert_blank(doc, at, size?)`, `reorder_pages(doc, order)`, `merge(doc, path, at, password?)`, `extract(doc, pages, path)` |
 | History | `undo(doc)`, `redo(doc)` |
 
 Page images do not use commands. They come through the `feuillet://` protocol described above.

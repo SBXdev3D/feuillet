@@ -151,7 +151,7 @@ class Editor {
   // ---- Editing ----------------------------------------------------------------
 
   /** Runs edits one after another; errors show in the banner. */
-  private run<T>(f: (doc: number) => Promise<T>): Promise<T | undefined> {
+  run<T>(f: (doc: number) => Promise<T>): Promise<T | undefined> {
     const doc = this.docId;
     const next = this.queue.then(async () => {
       if (doc < 0 || doc !== this.docId) return undefined;

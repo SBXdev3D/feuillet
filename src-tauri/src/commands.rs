@@ -2,8 +2,8 @@
 //! which waits on the engine, so the async runtime never stalls.
 
 use feuillet_core::{
-    AnnotEdit, AnnotSpec, DocId, DocInfo, DocState, Edited, Engine, Error, OutlineItem, PageAnnotations,
-    PageText, SearchOptions, SearchResults,
+    AnnotEdit, AnnotSpec, BlankPage, DocId, DocInfo, DocState, Edited, Engine, Error, FieldValue, FormFields,
+    OutlineItem, PageAnnotations, PageText, SearchOptions, SearchResults,
 };
 use std::sync::Arc;
 use tauri::State;
@@ -162,4 +162,78 @@ pub fn smoke_mode() -> Option<String> {
         return None;
     }
     std::env::var("FEUILLET_SMOKE").ok()
+}
+
+#[tauri::command]
+pub async fn form_fields(state: State<'_, AppState>, doc: DocId) -> Result<FormFields, Error> {
+    on_engine(state, move |e| e.form_fields(doc)).await
+}
+
+#[tauri::command]
+pub async fn set_field(
+    state: State<'_, AppState>,
+    doc: DocId,
+    name: String,
+    value: FieldValue,
+) -> Result<Edited<()>, Error> {
+    on_engine(state, move |e| e.set_field(doc, name, value)).await
+}
+
+#[tauri::command]
+pub async fn rotate_pages(
+    state: State<'_, AppState>,
+    doc: DocId,
+    pages: Vec<u32>,
+    degrees: i32,
+) -> Result<DocState, Error> {
+    on_engine(state, move |e| e.rotate_pages(doc, pages, degrees)).await
+}
+
+#[tauri::command]
+pub async fn delete_pages(
+    state: State<'_, AppState>,
+    doc: DocId,
+    pages: Vec<u32>,
+) -> Result<DocState, Error> {
+    on_engine(state, move |e| e.delete_pages(doc, pages)).await
+}
+
+#[tauri::command]
+pub async fn insert_blank(
+    state: State<'_, AppState>,
+    doc: DocId,
+    at: u32,
+    size: Option<BlankPage>,
+) -> Result<DocState, Error> {
+    on_engine(state, move |e| e.insert_blank(doc, at, size)).await
+}
+
+#[tauri::command]
+pub async fn reorder_pages(
+    state: State<'_, AppState>,
+    doc: DocId,
+    order: Vec<u32>,
+) -> Result<DocState, Error> {
+    on_engine(state, move |e| e.reorder_pages(doc, order)).await
+}
+
+#[tauri::command]
+pub async fn merge(
+    state: State<'_, AppState>,
+    doc: DocId,
+    path: String,
+    at: u32,
+    password: Option<String>,
+) -> Result<DocState, Error> {
+    on_engine(state, move |e| e.merge(doc, path, at, password)).await
+}
+
+#[tauri::command]
+pub async fn extract(
+    state: State<'_, AppState>,
+    doc: DocId,
+    pages: Vec<u32>,
+    path: String,
+) -> Result<(), Error> {
+    on_engine(state, move |e| e.extract(doc, pages, path)).await
 }

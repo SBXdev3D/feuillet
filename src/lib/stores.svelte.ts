@@ -4,6 +4,7 @@ import { message, open as openDialog, save as saveDialog } from "@tauri-apps/plu
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { api, editApi, errorMessage, isCoreError, type DocInfo, type OutlineItem } from "./api";
 import { editor } from "./editor.svelte";
+import { forms, pages } from "./pages.svelte";
 import { viewer } from "./viewer.svelte";
 
 export interface PasswordPrompt {
@@ -48,6 +49,8 @@ class Session {
       this.outline = outline;
       this.password = null;
       editor.reset(stateOf(doc), doc.id);
+      forms.reset();
+      pages.reset();
     } catch (err) {
       if (isCoreError(err) && (err.kind === "passwordRequired" || err.kind === "wrongPassword")) {
         this.password = { path, fileName: baseName(path), retry: err.kind === "wrongPassword" };
@@ -144,6 +147,8 @@ class Session {
     this.doc = null;
     this.outline = [];
     editor.reset(null, -1);
+    forms.reset();
+    pages.reset();
     try {
       await api.close(current.id);
     } catch (err) {

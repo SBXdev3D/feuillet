@@ -4,7 +4,7 @@ A calm, open-source PDF reader and editor for Windows, macOS and Linux.
 
 A Rust core (`feuillet-core`) owns every PDF operation through [PDFium](https://pdfium.googlesource.com/pdfium/). A light Svelte UI runs inside a [Tauri 2](https://tauri.app) window. See [docs/architecture.md](docs/architecture.md) for the full design and roadmap.
 
-> **Status:** Phase 3 (Annotations) of five. Feuillet opens PDFs, including password-protected ones, with fast scrolling and zoom, selectable text, search, thumbnails and the outline. You can highlight, underline and strike out text, add notes and text boxes, draw freehand, rectangles, ellipses and arrows, then move, restyle or delete them. Undo, redo, Save and Save As work, and closing with unsaved changes asks first. Forms and page operations come in Phase 4.
+> **Status:** Phase 4 (Forms and pages) of five. Feuillet opens PDFs, including password-protected ones, with fast scrolling and zoom, selectable text, search, thumbnails and the outline. You can highlight, underline and strike out text, add notes and text boxes, draw freehand, rectangles, ellipses and arrows, then move, restyle or delete them. Undo, redo, Save and Save As work, and closing with unsaved changes asks first. Form fields can be filled in place. From the thumbnails you can rotate, delete, insert blank pages, drag pages into a new order, insert pages from another PDF and save chosen pages as a new file; all of it undoes. Content editing comes in Phase 5.
 
 ## Keyboard
 
@@ -18,6 +18,8 @@ A Rust core (`feuillet-core`) owns every PDF operation through [PDFium](https://
 | ⌘/Ctrl+Z, ⇧⌘/Ctrl+Z | Undo, redo (Ctrl+Y also redoes on Windows and Linux) |
 | V, H, D, T, N | Select, Markup, Draw, Text box, Note |
 | Delete or Backspace | Delete the selected annotation; double-click one to edit its text |
+| Delete in thumbnails | Delete the picked pages; ⌘A picks every page, ⌘-click and Shift-click pick several |
+| Tab in a form | Move to the next field; Return commits a text field, Esc reverts it |
 | Esc | Clear the selection, then go back to Select |
 
 ## Prerequisites
@@ -53,7 +55,7 @@ npm run check                          # svelte-check + TypeScript
 
 The core tests generate their own PDFs, including encrypted ones, so the repo ships no sample files. Set `FEUILLET_PDFIUM` to use a PDFium library somewhere other than `vendor/pdfium/`.
 
-For a scripted UI walk-through in a debug build, run the app with `FEUILLET_SMOKE=viewer` (search, selection, 600 % tiles, page jumps) or `FEUILLET_SMOKE=edit:/tmp/out.pdf` (every annotation tool, undo and redo, then Save As to that path). Each step logs a `feuillet ui [smoke]` line to the terminal.
+For a scripted UI walk-through in a debug build, run the app with `FEUILLET_SMOKE=viewer` (search, selection, 600 % tiles, page jumps) `FEUILLET_SMOKE=edit:/tmp/out.pdf` (every annotation tool, undo and redo, then Save As to that path) or `FEUILLET_SMOKE=forms:/tmp/out.pdf` on a form (fills every field, then rotates, inserts, drags and deletes pages, undoes, and saves). Each step logs a `feuillet ui [smoke]` line to the terminal.
 
 ## Building installers
 
