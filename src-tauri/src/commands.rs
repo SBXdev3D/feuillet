@@ -2,8 +2,9 @@
 //! which waits on the engine, so the async runtime never stalls.
 
 use feuillet_core::{
-    AnnotEdit, AnnotSpec, BlankPage, DocId, DocInfo, DocState, Edited, Engine, Error, FieldValue, FormFields,
-    OutlineItem, PageAnnotations, PageText, SearchOptions, SearchResults,
+    AnnotEdit, AnnotSpec, BlankPage, Color, DocId, DocInfo, DocState, Edited, Engine, Error, FieldValue,
+    FormFields, OutlineItem, PageAnnotations, PageContent, PageText, Point, Rect, RedactReport,
+    SearchOptions, SearchResults,
 };
 use std::sync::Arc;
 use tauri::State;
@@ -236,4 +237,91 @@ pub async fn extract(
     path: String,
 ) -> Result<(), Error> {
     on_engine(state, move |e| e.extract(doc, pages, path)).await
+}
+
+#[tauri::command]
+pub async fn content_objects(
+    state: State<'_, AppState>,
+    doc: DocId,
+    page: u32,
+) -> Result<PageContent, Error> {
+    on_engine(state, move |e| e.content_objects(doc, page)).await
+}
+
+#[tauri::command]
+#[allow(clippy::too_many_arguments)]
+pub async fn add_text(
+    state: State<'_, AppState>,
+    doc: DocId,
+    page: u32,
+    at: Point,
+    text: String,
+    size: f32,
+    color: Color,
+) -> Result<Edited<Rect>, Error> {
+    on_engine(state, move |e| e.add_text(doc, page, at, text, size, color)).await
+}
+
+#[tauri::command]
+pub async fn edit_text(
+    state: State<'_, AppState>,
+    doc: DocId,
+    page: u32,
+    index: u32,
+    text: String,
+    replace_font: bool,
+) -> Result<Edited<()>, Error> {
+    on_engine(state, move |e| e.edit_text(doc, page, index, text, replace_font)).await
+}
+
+#[tauri::command]
+pub async fn move_object(
+    state: State<'_, AppState>,
+    doc: DocId,
+    page: u32,
+    index: u32,
+    rect: Rect,
+) -> Result<Edited<()>, Error> {
+    on_engine(state, move |e| e.move_object(doc, page, index, rect)).await
+}
+
+#[tauri::command]
+pub async fn delete_object(
+    state: State<'_, AppState>,
+    doc: DocId,
+    page: u32,
+    index: u32,
+) -> Result<Edited<()>, Error> {
+    on_engine(state, move |e| e.delete_object(doc, page, index)).await
+}
+
+#[tauri::command]
+pub async fn add_image(
+    state: State<'_, AppState>,
+    doc: DocId,
+    page: u32,
+    path: String,
+    rect: Rect,
+) -> Result<Edited<Rect>, Error> {
+    on_engine(state, move |e| e.add_image(doc, page, path, rect)).await
+}
+
+#[tauri::command]
+pub async fn whiteout(
+    state: State<'_, AppState>,
+    doc: DocId,
+    page: u32,
+    rect: Rect,
+) -> Result<Edited<()>, Error> {
+    on_engine(state, move |e| e.whiteout(doc, page, rect)).await
+}
+
+#[tauri::command]
+pub async fn redact(
+    state: State<'_, AppState>,
+    doc: DocId,
+    page: u32,
+    rect: Rect,
+) -> Result<Edited<RedactReport>, Error> {
+    on_engine(state, move |e| e.redact(doc, page, rect)).await
 }

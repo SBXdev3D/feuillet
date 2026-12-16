@@ -86,6 +86,113 @@ impl<'a> RawPage<'a> {
         Ok(())
     }
 
+    /// Loads the font `choice` names into the document. The standard font needs
+    /// no loading.
+    pub(crate) fn font(&self, choice: &crate::fonts::FontChoice) -> Result<Font<'a>> {
+        match choice {
+            crate::fonts::FontChoice::Standard => Ok(Font { b: self.b, h: None }),
+            crate::fonts::FontChoice::System { family, data } => {
+                let h = unsafe {
+                    self.b.FPDFText_LoadFont(
+                        self.doc,
+                        data.as_ptr(),
+                        data.len() as u32,
+                        FPDF_FONT_TRUETYPE as i32,
+                        1,
+                    )
+                };
+                if h.is_null() {
+                    return Err(Error::Pdfium(format!("could not load the font {family}")));
+                }
+                Ok(Font { b: self.b, h: Some(h) })
+            }
+        }
+    }
+
+    /// A new text object in `font`.
+    pub(crate) fn new_text_in(
+        &self,
+        font: &Font<'_>,
+        size: f32,
+        text: &str,
+        color: Color,
+    ) -> Result<TextObject<'a>> {
+        let Some(h) = font.h else { return self.new_text(crate::fonts::STANDARD_FONT, size, text, color) };
+        self.text_with_handle(h, size, text, color)
+    }
+
+    /// A new text object in a font the document already has.
+    pub(crate) fn text_with_handle(
+        &self,
+        font: FPDF_FONT,
+        size: f32,
+        text: &str,
+        color: Color,
+    ) -> Result<TextObject<'a>> {
+        let h = unsafe { self.b.FPDFPageObj_CreateTextObj(self.doc, font, size) };
+        if h.is_null() {
+            return Err(Error::Pdfium("could not create text".into()));
+        }
+        let obj = TextObject { b: self.b, h, owned: true };
+        let wide = wide(text);
+        unsafe {
+            self.b.FPDFText_SetText(h, wide.as_ptr());
+            self.b.FPDFPageObj_SetFillColor(h, color.r as u32, color.g as u32, color.b as u32, 255);
+        }
+        Ok(obj)
+    }
+
+    /// Adds `obj` to the page, on top or at `index`.
+    pub(crate) fn insert(&self, mut obj: TextObject<'_>, index: Option<usize>) -> Result<()> {
+        let ok = unsafe {
+            match index {
+                Some(i) => self.b.FPDFPage_InsertObjectAtIndex(self.page, obj.h, i),
+                None => {
+                    self.b.FPDFPage_InsertObject(self.page, obj.h);
+                    1
+                }
+            }
+        };
+        if ok == 0 {
+            return Err(Error::Pdfium("could not add to the page".into()));
+        }
+        obj.owned = false;
+        Ok(())
+    }
+
+    /// Re-sets every top-level object's fill and stroke colour as DeviceRGB.
+    /// PDFium's content writer drops colours in other spaces (ICCBased,
+    /// CalRGB, Separation…) and the object turns black, so call this before
+    /// `generate_content` whenever existing objects were changed or removed.
+    /// Reading the colour converts it to RGB, so the page looks the same.
+    pub(crate) fn normalize_colors(&self) {
+        let b = self.b;
+        let n = unsafe { b.FPDFPage_CountObjects(self.page) }.max(0);
+        for i in 0..n {
+            let obj = unsafe { b.FPDFPage_GetObject(self.page, i) };
+            if obj.is_null() {
+                continue;
+            }
+            let (mut r, mut g, mut bl, mut a) = (0, 0, 0, 0);
+            unsafe {
+                if b.FPDFPageObj_GetFillColor(obj, &mut r, &mut g, &mut bl, &mut a) != 0 {
+                    b.FPDFPageObj_SetFillColor(obj, r, g, bl, a);
+                }
+                if b.FPDFPageObj_GetStrokeColor(obj, &mut r, &mut g, &mut bl, &mut a) != 0 {
+                    b.FPDFPageObj_SetStrokeColor(obj, r, g, bl, a);
+                }
+            }
+        }
+    }
+
+    /// Writes the page's objects back into its content stream.
+    pub(crate) fn generate_content(&self) -> Result<()> {
+        if unsafe { self.b.FPDFPage_GenerateContent(self.page) } == 0 {
+            return Err(Error::Pdfium("could not write the page content".into()));
+        }
+        Ok(())
+    }
+
     /// A new text object in one of the 14 standard fonts. It belongs to the
     /// caller until it is handed to a page or an annotation.
     pub(crate) fn new_text(&self, font: &str, size: f32, text: &str, color: Color) -> Result<TextObject<'a>> {
@@ -225,6 +332,36 @@ impl<'a> Annot<'a> {
 
     fn check(&self, ok: FPDF_BOOL, what: &str) -> Result<()> {
         if ok == 0 { Err(Error::Pdfium(format!("could not {what}"))) } else { Ok(()) }
+    }
+}
+
+/// A font loaded into the document (`None`: the standard Helvetica). The
+/// document keeps what it needs once text uses it.
+pub(crate) struct Font<'a> {
+    b: &'a dyn PdfiumLibraryBindings,
+    h: Option<FPDF_FONT>,
+}
+
+impl Drop for Font<'_> {
+    fn drop(&mut self) {
+        if let Some(h) = self.h {
+            unsafe { self.b.FPDFFont_Close(h) }
+        }
+    }
+}
+
+/// A page object handle that is not on a page yet (text, image or path).
+/// Destroyed on drop unless it was handed over.
+pub(crate) type PageObject<'a> = TextObject<'a>;
+
+impl<'a> TextObject<'a> {
+    /// Wraps a new, unowned-by-page object.
+    pub(crate) fn adopt(b: &'a dyn PdfiumLibraryBindings, h: FPDF_PAGEOBJECT) -> TextObject<'a> {
+        TextObject { b, h, owned: true }
+    }
+
+    pub(crate) fn raw(&self) -> FPDF_PAGEOBJECT {
+        self.h
     }
 }
 

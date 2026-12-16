@@ -3,6 +3,7 @@
 
 import { SvelteMap } from "svelte/reactivity";
 import {
+  contentApi,
   editApi,
   errorMessage,
   type AnnotEdit,
@@ -20,10 +21,15 @@ import { viewer } from "./viewer.svelte";
 
 export type MarkupTool = MarkupStyle;
 export type DrawTool = "ink" | "square" | "circle" | "arrow";
-export type Tool = "select" | MarkupTool | DrawTool | "text" | "note";
+export type RedactTool = "redact" | "whiteout";
+/** Content tools change what the page draws, not annotations on top of it. */
+export type ContentTool = "edit" | "image" | RedactTool;
+export type Tool = "select" | MarkupTool | DrawTool | "text" | "note" | ContentTool;
 
 export const MARKUP_TOOLS: MarkupTool[] = ["highlight", "underline", "strikeOut", "squiggly"];
 export const DRAW_TOOLS: DrawTool[] = ["ink", "square", "circle", "arrow"];
+export const REDACT_TOOLS: RedactTool[] = ["redact", "whiteout"];
+export const CONTENT_TOOLS: ContentTool[] = ["edit", "image", "redact", "whiteout"];
 
 export const TOOL_LABELS: Record<Tool, string> = {
   select: "Select",
@@ -37,6 +43,10 @@ export const TOOL_LABELS: Record<Tool, string> = {
   arrow: "Arrow",
   text: "Text box",
   note: "Note",
+  edit: "Edit content",
+  image: "Image",
+  redact: "Redact",
+  whiteout: "White out",
 };
 
 export const PALETTE: Color[] = ["#ffd400", "#ff8a3d", "#e5484d", "#30a46c", "#3e63dd", "#8e4ec6", "#1c1c1c"];
@@ -45,13 +55,17 @@ export const FONT_SIZES = [9, 10, 12, 14, 18, 24, 32, 48];
 
 export const isMarkupTool = (t: Tool): t is MarkupTool => (MARKUP_TOOLS as Tool[]).includes(t);
 export const isDrawTool = (t: Tool): t is DrawTool => (DRAW_TOOLS as Tool[]).includes(t);
+export const isRedactTool = (t: Tool): t is RedactTool => (REDACT_TOOLS as Tool[]).includes(t);
+export const isContentTool = (t: Tool): t is ContentTool => (CONTENT_TOOLS as Tool[]).includes(t);
 
 /** A text field open on a page, in view-space points. */
 export interface TextPrompt {
   page: number;
   x: number;
   y: number;
-  mode: "note" | "text" | "edit";
+  /** note and text: new annotations; pageText: new text in the page
+   * content; edit: an annotation's text. */
+  mode: "note" | "text" | "pageText" | "edit";
   /** For "edit": the annotation whose text changes. */
   index?: number;
   initial: string;
@@ -66,6 +80,7 @@ class Editor {
   tool = $state<Tool>("select");
   lastMarkup = $state<MarkupTool>("highlight");
   lastDraw = $state<DrawTool>("ink");
+  lastRedact = $state<RedactTool>("redact");
 
   markupColor = $state<Color>("#ffd400");
   drawColor = $state<Color>("#e5484d");
@@ -82,6 +97,8 @@ class Editor {
   version = $state(0);
   busy = $state(false);
   error = $state<string | null>(null);
+  /** Information after an edit, such as what a redaction removed. */
+  notice = $state<string | null>(null);
 
   private pending = new Map<number, Promise<void>>();
   private queue: Promise<unknown> = Promise.resolve();
@@ -96,6 +113,7 @@ class Editor {
     this.selected = null;
     this.prompt = null;
     this.error = null;
+    this.notice = null;
     this.tool = "select";
     this.version++;
   }
@@ -106,19 +124,20 @@ class Editor {
     if (tool !== "select") this.selected = null;
     if (isMarkupTool(tool)) this.lastMarkup = tool;
     if (isDrawTool(tool)) this.lastDraw = tool;
+    if (isRedactTool(tool)) this.lastRedact = tool;
   }
 
   colorFor(tool: Tool): Color {
     if (isMarkupTool(tool)) return this.markupColor;
     if (isDrawTool(tool)) return this.drawColor;
-    if (tool === "text") return this.textColor;
+    if (tool === "text" || tool === "edit") return this.textColor;
     return this.noteColor;
   }
 
   setColorFor(tool: Tool, color: Color) {
     if (isMarkupTool(tool)) this.markupColor = color;
     else if (isDrawTool(tool)) this.drawColor = color;
-    else if (tool === "text") this.textColor = color;
+    else if (tool === "text" || tool === "edit") this.textColor = color;
     else this.noteColor = color;
   }
 
@@ -285,7 +304,12 @@ class Editor {
     }
     if (!geometry || !text.trim()) return;
     const at = fromView(geometry, p.x, p.y);
-    if (p.mode === "note") {
+    if (p.mode === "pageText") {
+      const [size, color] = [this.fontSize, this.textColor];
+      void this.run(async (doc) => {
+        await this.apply((await contentApi.addText(doc, p.page, at, text, size, color)).state);
+      });
+    } else if (p.mode === "note") {
       void this.add(p.page, { kind: "note", at, text, color: this.noteColor });
     } else {
       void this.add(p.page, { kind: "textBox", at, text, size: this.fontSize, color: this.textColor });

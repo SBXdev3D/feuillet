@@ -14,6 +14,7 @@ import {
   formApi,
   pageApi,
 } from "./api";
+import { content } from "./content.svelte";
 import { editor } from "./editor.svelte";
 import { viewer } from "./viewer.svelte";
 
@@ -116,6 +117,7 @@ class Pages {
       editor.selected = null;
       editor.prompt = null;
       const state = await f(doc);
+      content.reset(); // page sizes and order changed
       await editor.apply(state);
       then?.();
     });

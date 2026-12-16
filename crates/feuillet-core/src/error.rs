@@ -38,6 +38,9 @@ pub enum Error {
     #[error("invalid request: {0}")]
     InvalidRequest(String),
 
+    #[error("the text's font has no {chars}; replace the text in a system font instead")]
+    MissingGlyphs { chars: String },
+
     #[error("cancelled because the page is no longer shown")]
     Cancelled,
 
@@ -62,6 +65,7 @@ impl Error {
             Error::UnknownDocument(_) => "unknownDocument",
             Error::PageOutOfRange { .. } => "pageOutOfRange",
             Error::InvalidRequest(_) => "invalidRequest",
+            Error::MissingGlyphs { .. } => "missingGlyphs",
             Error::Cancelled => "cancelled",
             Error::Io(_) => "io",
             Error::Pdfium(_) => "pdfium",

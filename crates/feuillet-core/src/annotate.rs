@@ -36,7 +36,6 @@ const TEXT_PAD: f32 = 0.3;
 const TEXT_ASCENT: f32 = 0.8;
 const TEXT_LINE: f32 = 1.25;
 const NOTE_SIZE: f32 = 20.0;
-const TEXT_FONT: &str = "Helvetica";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -443,7 +442,26 @@ fn text_box(
     color: Color,
     rotation: u16,
 ) -> Result<()> {
-    // Text is rotated against the page's /Rotate so it reads upright.
+    let (objects, rect) = layout_text(raw, at, text, size, color, rotation)?;
+    a.set_rect(rect)?;
+    for obj in objects {
+        a.append_object(obj)?;
+    }
+    Ok(())
+}
+
+/// Lays out `text` as one text object per line, its top-left corner at `at`,
+/// turned by `rotation` so it reads upright on a page with that /Rotate.
+/// Returns the objects and the box around them, padding included.
+pub(crate) fn layout_text<'a>(
+    raw: &RawPage<'a>,
+    at: Point,
+    text: &str,
+    size: f32,
+    color: Color,
+    rotation: u16,
+) -> Result<(Vec<crate::ffi::TextObject<'a>>, Rect)> {
+    let font = raw.font(&crate::fonts::pick(text)?)?;
     let theta = (rotation as f32).to_radians();
     let (cos, sin) = (theta.cos().round(), theta.sin().round());
     let place = |x: f32, y: f32| Point { x: at.x + x * cos - y * sin, y: at.y + x * sin + y * cos };
@@ -456,7 +474,7 @@ fn text_box(
         if line.is_empty() {
             continue;
         }
-        let obj = raw.new_text(TEXT_FONT, size, line, color)?;
+        let obj = raw.new_text_in(&font, size, line, color)?;
         if let Some(b) = obj.bounds() {
             width = width.max(b.right - b.left);
         }
@@ -469,18 +487,14 @@ fn text_box(
     let width = width + pad * 2.0;
     let corners = [place(0.0, 0.0), place(width, 0.0), place(0.0, -height), place(width, -height)];
     let rect = Rect::around(corners).expect("four corners");
-    a.set_rect(rect)?;
-    for obj in objects {
-        a.append_object(obj)?;
-    }
-    Ok(())
+    Ok((objects, rect))
 }
 
 fn union(rects: impl Iterator<Item = Rect>) -> Rect {
     rects.reduce(Rect::union).unwrap_or(Rect { left: 0.0, bottom: 0.0, right: 0.0, top: 0.0 })
 }
 
-fn check_text(text: &str) -> Result<()> {
+pub(crate) fn check_text(text: &str) -> Result<()> {
     if text.chars().count() > MAX_TEXT {
         return Err(Error::InvalidRequest(format!("text is limited to {MAX_TEXT} characters")));
     }

@@ -6,11 +6,14 @@
     MARKUP_TOOLS,
     PALETTE,
     TOOL_LABELS,
+    REDACT_TOOLS,
     WIDTHS,
     editor,
     isDrawTool,
     isMarkupTool,
+    isRedactTool,
   } from "../lib/editor.svelte";
+  import { content } from "../lib/content.svelte";
   import { KIND_LABELS } from "../lib/format";
 
   // Shown while a tool is active, or while an annotation is selected.
@@ -22,8 +25,9 @@
   const width = $derived(spec && "width" in spec ? spec.width : editor.width);
   const size = $derived(spec?.kind === "textBox" ? spec.size : editor.fontSize);
   const showWidth = $derived(selected ? !!spec && "width" in spec : isDrawTool(tool));
-  const showSize = $derived(selected ? spec?.kind === "textBox" : tool === "text");
-  const showColor = $derived(selected ? !!spec : true);
+  const showSize = $derived(selected ? spec?.kind === "textBox" : tool === "text" || tool === "edit");
+  const showColor = $derived(selected ? !!spec : tool !== "image" && !isRedactTool(tool));
+  const picked = $derived(tool === "edit" ? content.object(content.selected) : null);
 
   function pickColor(c: Color) {
     if (selected) editor.restyle({ color: c });
@@ -57,6 +61,12 @@
     {:else if isMarkupTool(tool)}
       <div class="segmented" role="radiogroup" aria-label="Markup style">
         {#each MARKUP_TOOLS as t (t)}
+          <button role="radio" aria-checked={tool === t} class:on={tool === t} onclick={() => editor.setTool(t)}>{TOOL_LABELS[t]}</button>
+        {/each}
+      </div>
+    {:else if isRedactTool(tool)}
+      <div class="segmented" role="radiogroup" aria-label="Cover style">
+        {#each REDACT_TOOLS as t (t)}
           <button role="radio" aria-checked={tool === t} class:on={tool === t} onclick={() => editor.setTool(t)}>{TOOL_LABELS[t]}</button>
         {/each}
       </div>
@@ -114,6 +124,18 @@
       {#if !spec}
         <span class="hint">Made in another app: you can move, comment or delete it.</span>
       {/if}
+    {:else if picked?.kind === "image"}
+      <span class="sep"></span>
+      <button class="danger" onclick={() => content.deleteSelected()} title="Delete (⌫)">Delete image</button>
+      <span class="hint">Drag to move, drag the corner to resize.</span>
+    {:else if tool === "edit"}
+      <span class="hint">Click text to change it, or empty space to add text. Drag images to move them.</span>
+    {:else if tool === "image"}
+      <span class="hint">Drag a box where the image goes, or click to place it.</span>
+    {:else if tool === "redact"}
+      <span class="hint">Drag over what to remove. Text, images and annotations under the box are deleted from the file; drawings and text inside pictures are covered.</span>
+    {:else if tool === "whiteout"}
+      <span class="hint">Drag to paint white over an area. What is underneath stays in the file: use Redact to remove it.</span>
     {:else if tool === "text" || tool === "note"}
       <span class="hint">Click on the page to place it.</span>
     {:else if isMarkupTool(tool)}
@@ -190,6 +212,10 @@
   }
   .hint {
     color: var(--muted);
+    min-width: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
   .danger {
     color: var(--danger);

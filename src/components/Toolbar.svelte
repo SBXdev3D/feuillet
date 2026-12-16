@@ -2,7 +2,7 @@
   import { session } from "../lib/stores.svelte";
   import { viewer, MIN_ZOOM, MAX_ZOOM } from "../lib/viewer.svelte";
   import { modKey } from "../lib/format";
-  import { editor, isDrawTool, isMarkupTool, type Tool } from "../lib/editor.svelte";
+  import { editor, isDrawTool, isMarkupTool, isRedactTool, type Tool } from "../lib/editor.svelte";
 
   let {
     sidebarOpen = $bindable(true),
@@ -35,6 +35,9 @@
     { id: "draw", label: "Draw", key: "D", tool: () => editor.lastDraw, active: isDrawTool },
     { id: "text", label: "Text box", key: "T", tool: () => "text", active: (t) => t === "text" },
     { id: "note", label: "Note", key: "N", tool: () => "note", active: (t) => t === "note" },
+    { id: "edit", label: "Edit content", key: "E", tool: () => "edit", active: (t) => t === "edit" },
+    { id: "image", label: "Image", key: "I", tool: () => "image", active: (t) => t === "image" },
+    { id: "redact", label: "Redact", key: "R", tool: () => editor.lastRedact, active: isRedactTool },
   ];
   const docState = $derived(editor.docState);
 
@@ -143,8 +146,14 @@
                 <path d="M2.5 12c2-5 4-6 5.5-4.5S9 12 11 10.5s2.5-6 2.5-6" />
               {:else if g.id === "text"}
                 <path d="M3.5 4V2.5h9V4M8 2.5v11M6 13.5h4" />
-              {:else}
+              {:else if g.id === "note"}
                 <path d="M2.5 3.5h11v7h-6l-3 3v-3h-2z" />
+              {:else if g.id === "edit"}
+                <path d="M2.5 13.5h3l7.5-7.5-3-3-7.5 7.5z" /><path d="M8.5 4.5l3 3" />
+              {:else if g.id === "image"}
+                <rect x="2" y="3" width="12" height="10" rx="1" /><circle cx="5.75" cy="6.25" r="1.25" /><path d="M2.5 12l3.5-3.5 2.5 2.5 2-2 3.5 3.5" />
+              {:else}
+                <rect x="2" y="5" width="12" height="6" rx="0.5" fill="currentColor" />
               {/if}
             </svg>
           </button>

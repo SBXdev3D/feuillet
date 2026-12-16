@@ -19,6 +19,10 @@ png = "0.18"
 serde.workspace = true
 serde_json = "1"
 thiserror.workspace = true
+fontdb = { version = "0.23", default-features = false, features = ["fs", "memmap"] }
+ttf-parser = "0.25"
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "webp"] }
 
 [dev-dependencies]
+image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
 md-5 = "0.11"

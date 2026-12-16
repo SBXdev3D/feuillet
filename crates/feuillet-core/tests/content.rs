@@ -1,0 +1,319 @@
+//! Content editing: text runs, new text, images, whiteout and redaction.
+
+mod common;
+
+use common::{PdfBuilder, count_in, engine, render_rgb};
+use feuillet_core::{Color, DocId, Error, ObjectKind, Point, Rect, SearchOptions};
+
+const RED: Color = Color { r: 220, g: 30, b: 30 };
+
+fn text_of(doc: DocId, page: u32) -> String {
+    engine().page_text(doc, page).unwrap().runs.iter().map(|r| r.text.as_str()).collect::<Vec<_>>().join(" ")
+}
+
+fn hit(doc: DocId, query: &str) -> Rect {
+    let res = engine().search(doc, query, SearchOptions::default()).unwrap();
+    res.hits.first().unwrap_or_else(|| panic!("{query:?} not found")).rects[0]
+}
+
+fn reloaded(doc: DocId) -> DocId {
+    engine().open_bytes(engine().to_bytes(doc).unwrap(), None).unwrap().id
+}
+
+fn reddish(p: &[u8]) -> bool {
+    p[0] > 150 && p[1] < 100 && p[2] < 100
+}
+
+fn png(w: u32, h: u32, px: [u8; 4]) -> Vec<u8> {
+    let img = image::RgbaImage::from_pixel(w, h, image::Rgba(px));
+    let mut out = std::io::Cursor::new(Vec::new());
+    img.write_to(&mut out, image::ImageFormat::Png).unwrap();
+    out.into_inner()
+}
+
+fn jpeg(w: u32, h: u32) -> Vec<u8> {
+    let img = image::RgbImage::from_pixel(w, h, image::Rgb([220, 30, 30]));
+    let mut out = std::io::Cursor::new(Vec::new());
+    img.write_to(&mut out, image::ImageFormat::Jpeg).unwrap();
+    out.into_inner()
+}
+
+#[test]
+fn text_runs_are_listed_and_edited_in_place() {
+    let e = engine();
+    let pdf = PdfBuilder::new()
+        .page(595.0, 842.0)
+        .text(72.0, 700.0, 12.0, "Hello world")
+        .scaled_text(72.0, 600.0, 1.0, 20.0, "Scaled run")
+        .build();
+    let doc = e.open_bytes(pdf, None).unwrap().id;
+    let content = e.content_objects(doc, 0).unwrap();
+    let runs: Vec<_> = content.objects.iter().filter(|o| o.kind == ObjectKind::Text).collect();
+    assert_eq!(runs.len(), 2);
+    assert_eq!(runs[0].text.as_deref(), Some("Hello world"));
+    assert_eq!(runs[0].font.as_deref(), Some("Helvetica"));
+    assert!((runs[0].size.unwrap() - 12.0).abs() < 0.1, "{:?}", runs[0].size);
+    assert!((runs[1].size.unwrap() - 20.0).abs() < 0.1, "size as shown: {:?}", runs[1].size);
+    let (hello, scaled) = (runs[0].clone(), runs[1].clone());
+
+    let s = e.edit_text(doc, 0, hello.index, "Hello there".into(), false).unwrap();
+    assert_eq!(s.state.changed, Some(vec![0]));
+    assert!(text_of(doc, 0).contains("Hello there"));
+
+    // A character the font cannot show is refused, and nothing changes.
+    let res = e.edit_text(doc, 0, hello.index, "Hello 日本".into(), false);
+    assert!(matches!(&res, Err(Error::MissingGlyphs { chars }) if chars.contains('日')), "{res:?}");
+    assert!(text_of(doc, 0).contains("Hello there"));
+
+    // Replacing the font keeps the place, size and colour.
+    e.edit_text(doc, 0, scaled.index, "Scaled anew".into(), true).unwrap();
+    let after = e.content_objects(doc, 0).unwrap();
+    let again = after.objects.iter().find(|o| o.text.as_deref() == Some("Scaled anew")).unwrap();
+    assert!((again.size.unwrap() - 20.0).abs() < 0.1, "{:?}", again.size);
+    assert!((again.rect.left - scaled.rect.left).abs() < 1.0);
+    assert!((again.rect.bottom - scaled.rect.bottom).abs() < 2.0);
+
+    // Survives a reload; undo brings back the old text.
+    let copy = reloaded(doc);
+    let text = text_of(copy, 0);
+    assert!(text.contains("Hello there") && text.contains("Scaled anew"), "{text}");
+    e.close(copy).unwrap();
+    e.undo(doc).unwrap();
+    e.undo(doc).unwrap();
+    assert!(text_of(doc, 0).contains("Hello world"));
+
+    // Emptying a run deletes it.
+    e.edit_text(doc, 0, hello.index, "  ".into(), false).unwrap();
+    assert!(!text_of(doc, 0).contains("Hello"));
+    e.close(doc).unwrap();
+}
+
+#[test]
+fn new_text_is_drawn_upright_and_saved() {
+    let e = engine();
+    let pdf = PdfBuilder::new().page(595.0, 842.0).rotated_page(595.0, 842.0, 90).build();
+    let doc = e.open_bytes(pdf, None).unwrap().id;
+    let rect = e
+        .add_text(doc, 0, Point { x: 100.0, y: 500.0 }, "Added text\nline two".into(), 24.0, RED)
+        .unwrap()
+        .value;
+    assert!(rect.left >= 100.0 && rect.top <= 500.0 && rect.right - rect.left > 100.0);
+    assert!(text_of(doc, 0).contains("Added text"));
+    let img = render_rgb(doc, 0, 1.0);
+    assert!(count_in(&img, rect, reddish) > 200, "red text drawn");
+
+    // On a page turned 90°, the lines run up the unrotated page.
+    let turned =
+        e.add_text(doc, 1, Point { x: 300.0, y: 300.0 }, "Sideways page".into(), 18.0, RED).unwrap().value;
+    assert!(turned.top - turned.bottom > turned.right - turned.left, "{turned:?}");
+
+    let copy = reloaded(doc);
+    assert!(text_of(copy, 0).contains("line two"));
+    assert!(text_of(copy, 1).contains("Sideways page"));
+    e.close(copy).unwrap();
+
+    for bad in [("", 12.0), ("x", 0.0), ("x", 9999.0)] {
+        assert!(e.add_text(doc, 0, Point { x: 1.0, y: 1.0 }, bad.0.into(), bad.1, RED).is_err());
+    }
+    e.close(doc).unwrap();
+}
+
+#[test]
+fn text_in_other_scripts_uses_a_system_font() {
+    let e = engine();
+    let doc = e.open_bytes(PdfBuilder::new().page(595.0, 842.0).build(), None).unwrap().id;
+    match e.add_text(doc, 0, Point { x: 72.0, y: 700.0 }, "Ελληνικά Привет".into(), 18.0, RED) {
+        Ok(_) => {
+            let copy = reloaded(doc);
+            assert!(text_of(copy, 0).contains("Привет"), "{}", text_of(copy, 0));
+            e.close(copy).unwrap();
+        }
+        // No suitable font installed on this machine.
+        Err(Error::InvalidRequest(msg)) => {
+            assert!(msg.contains("font"), "{msg}");
+            eprintln!("skipped: {msg}");
+        }
+        Err(other) => panic!("{other}"),
+    }
+    e.close(doc).unwrap();
+}
+
+#[test]
+fn images_are_placed_moved_and_deleted() {
+    let e = engine();
+    let pdf = PdfBuilder::new().page(400.0, 400.0).rotated_page(400.0, 400.0, 90).build();
+    let doc = e.open_bytes(pdf, None).unwrap().id;
+    let area = Rect { left: 100.0, bottom: 100.0, right: 300.0, top: 300.0 };
+    let placed = e.add_image_bytes(doc, 0, png(40, 20, [220, 30, 30, 255]), area).unwrap().value;
+    assert_eq!(
+        [placed.left, placed.bottom, placed.right, placed.top].map(f32::round),
+        [100.0, 150.0, 300.0, 250.0],
+        "centred, aspect kept"
+    );
+    let img = render_rgb(doc, 0, 1.0);
+    assert!(count_in(&img, placed.inflate(-5.0), reddish) > 15_000);
+
+    let objects = e.content_objects(doc, 0).unwrap().objects;
+    let image = objects.iter().find(|o| o.kind == ObjectKind::Image).unwrap();
+    assert_eq!(image.pixels, Some((40, 20)));
+
+    let target = Rect { left: 20.0, bottom: 20.0, right: 120.0, top: 70.0 };
+    e.move_object(doc, 0, image.index, target).unwrap();
+    let moved = e.content_objects(doc, 0).unwrap().objects[image.index as usize].rect;
+    assert!(
+        (moved.left - 20.0).abs() < 0.5
+            && (moved.right - 120.0).abs() < 0.5
+            && (moved.top - 70.0).abs() < 0.5
+    );
+    e.delete_object(doc, 0, image.index).unwrap();
+    assert!(e.content_objects(doc, 0).unwrap().objects.is_empty());
+
+    // JPEG goes in as is; on a turned page the image stays upright.
+    let placed = e.add_image_bytes(doc, 1, jpeg(40, 20), area).unwrap().value;
+    assert_eq!((placed.right - placed.left).round(), 100.0, "sideways in PDF space: {placed:?}");
+    assert_eq!((placed.top - placed.bottom).round(), 200.0);
+    let copy = reloaded(doc);
+    let objects = e.content_objects(copy, 1).unwrap().objects;
+    assert_eq!(objects[0].pixels, Some((40, 20)));
+    e.close(copy).unwrap();
+
+    // Transparent PNGs keep their transparency.
+    let see_through = e.add_image_bytes(doc, 0, png(10, 10, [220, 30, 30, 0]), area).unwrap().value;
+    assert_eq!(count_in(&render_rgb(doc, 0, 1.0), see_through.inflate(-2.0), reddish), 0);
+
+    let undo_steps = e.doc_state(doc).unwrap();
+    assert!(matches!(e.add_image_bytes(doc, 0, b"nope".to_vec(), area), Err(Error::InvalidRequest(_))));
+    assert_eq!(e.doc_state(doc).unwrap().rev, undo_steps.rev, "a bad image changes nothing");
+    e.close(doc).unwrap();
+}
+
+#[test]
+fn whiteout_covers_without_removing() {
+    let e = engine();
+    let pdf = PdfBuilder::new().page(400.0, 400.0).text(50.0, 200.0, 24.0, "Covered").build();
+    let doc = e.open_bytes(pdf, None).unwrap().id;
+    let r = hit(doc, "Covered").inflate(2.0);
+    assert!(count_in(&render_rgb(doc, 0, 1.0), r, common::inked) > 50);
+    e.whiteout(doc, 0, r).unwrap();
+    assert_eq!(count_in(&render_rgb(doc, 0, 1.0), r, common::inked), 0);
+    assert!(text_of(doc, 0).contains("Covered"), "whiteout only paints");
+    e.close(doc).unwrap();
+}
+
+#[test]
+fn redaction_removes_what_is_under_the_box() {
+    let e = engine();
+    let mut b = PdfBuilder::new()
+        .page(595.0, 842.0)
+        .text(72.0, 700.0, 14.0, "Account 12345678 is closed")
+        .text(72.0, 650.0, 14.0, "Unrelated line");
+    b = b.annot("<< /Type /Annot /Subtype /Square /Rect [300 300 340 340] /C [1 0 0] >>");
+    let doc = e.open_bytes(b.build(), None).unwrap().id;
+    e.add_image_bytes(
+        doc,
+        0,
+        png(8, 8, [10, 200, 10, 255]),
+        Rect { left: 305.0, bottom: 305.0, right: 335.0, top: 335.0 },
+    )
+    .unwrap();
+
+    // The number, then the image and the annotation.
+    let number = hit(doc, "12345678");
+    let report = e.redact(doc, 0, number).unwrap().value;
+    assert_eq!(report.characters, 8);
+    let box2 = Rect { left: 295.0, bottom: 295.0, right: 345.0, top: 345.0 };
+    let report2 = e.redact(doc, 0, box2).unwrap().value;
+    assert_eq!((report2.objects, report2.annotations), (1, 1), "{report2:?}");
+
+    let text = text_of(doc, 0);
+    assert!(!text.contains("1234") && !text.contains("5678"), "{text}");
+    assert!(
+        text.contains("Account") && text.contains("is closed") && text.contains("Unrelated line"),
+        "{text}"
+    );
+    let img = render_rgb(doc, 0, 1.0);
+    let black = |p: &[u8]| p.iter().all(|&c| c < 30);
+    assert!(count_in(&img, number.inflate(-1.0), |p| !black(p)) == 0, "the box is solid black");
+
+    // Nothing comes back from the saved file.
+    let copy = reloaded(doc);
+    let text = text_of(copy, 0);
+    assert!(!text.contains("1234") && text.contains("Account"), "{text}");
+    assert!(e.search(copy, "12345678", SearchOptions::default()).unwrap().hits.is_empty());
+    assert!(e.content_objects(copy, 0).unwrap().objects.iter().all(|o| o.kind == ObjectKind::Text));
+    e.close(copy).unwrap();
+
+    // The kept text did not move.
+    let account = hit(doc, "Account");
+    assert!((account.left - 72.0).abs() < 1.5, "{account:?}");
+
+    // Undo puts it all back.
+    e.undo(doc).unwrap();
+    e.undo(doc).unwrap();
+    assert!(text_of(doc, 0).contains("12345678"));
+    assert!(matches!(
+        e.redact(doc, 0, Rect { left: 1.0, bottom: 1.0, right: 1.0, top: 1.0 }),
+        Err(Error::InvalidRequest(_))
+    ));
+    e.close(doc).unwrap();
+}
+
+/// PDFium's content writer turns colours outside the Device spaces black. A
+/// white page background in CalRGB (as many producers write it) must stay
+/// white, and a green box green, after every kind of content edit.
+#[test]
+fn edits_keep_colours_in_other_colour_spaces() {
+    let e = engine();
+    let pdf = PdfBuilder::new()
+        .page(400.0, 400.0)
+        .raw_content("q /CS0 cs 1 1 1 sc 0 0 400 400 re f Q q /CS0 cs 0.1 0.7 0.2 sc 250 250 100 100 re f Q")
+        .text(40.0, 200.0, 20.0, "First run")
+        .text(40.0, 150.0, 20.0, "Second run")
+        .build();
+    let white = |p: &[u8]| p.iter().all(|&c| c > 240);
+    let green = |p: &[u8]| p[1] > 120 && p[0] < 100 && p[2] < 100;
+    let check = |doc: DocId, step: &str| {
+        let img = render_rgb(doc, 0, 1.0);
+        let corner = Rect { left: 5.0, bottom: 300.0, right: 100.0, top: 395.0 };
+        let box_ = Rect { left: 260.0, bottom: 260.0, right: 340.0, top: 340.0 };
+        assert_eq!(count_in(&img, corner, |p| !white(p)), 0, "background after {step}");
+        assert_eq!(count_in(&img, box_, |p| !green(p)), 0, "green box after {step}");
+    };
+    let doc = e.open_bytes(pdf, None).unwrap().id;
+    check(doc, "opening");
+    let runs = || e.content_objects(doc, 0).unwrap().objects;
+    let first = runs().into_iter().find(|o| o.text.as_deref() == Some("First run")).unwrap();
+    e.edit_text(doc, 0, first.index, "First edit".into(), false).unwrap();
+    check(doc, "editing text");
+    let second = runs().into_iter().find(|o| o.text.as_deref() == Some("Second run")).unwrap();
+    e.move_object(doc, 0, second.index, second.rect.translate(0.0, -40.0)).unwrap();
+    check(doc, "moving text");
+    e.add_text(doc, 0, Point { x: 40.0, y: 60.0 }, "New".into(), 12.0, RED).unwrap();
+    e.whiteout(doc, 0, Rect { left: 150.0, bottom: 20.0, right: 200.0, top: 40.0 }).unwrap();
+    check(doc, "adding");
+    e.redact(doc, 0, hit(doc, "edit")).unwrap();
+    check(doc, "redacting");
+    let copy = reloaded(doc);
+    check(copy, "saving");
+    e.close(copy).unwrap();
+    e.close(doc).unwrap();
+}
+
+#[test]
+fn redaction_keeps_letters_that_only_touch_the_area() {
+    let e = engine();
+    let pdf = PdfBuilder::new()
+        .page(400.0, 400.0)
+        .text(40.0, 300.0, 14.0, "Remove this line")
+        .text(40.0, 284.0, 14.0, "fiddly ligatures kept below")
+        .build();
+    let doc = e.open_bytes(pdf, None).unwrap().id;
+    let line = hit(doc, "Remove this line");
+    // Reach a little below the line, into the ascenders of the next one.
+    let area = Rect { bottom: line.bottom - 3.0, ..line };
+    e.redact(doc, 0, area).unwrap();
+    let text = text_of(doc, 0);
+    assert!(!text.contains("Remove"), "{text}");
+    assert!(text.contains("fiddly ligatures kept below"), "{text}");
+    e.close(doc).unwrap();
+}

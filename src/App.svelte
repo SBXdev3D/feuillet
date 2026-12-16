@@ -6,8 +6,9 @@
   import { api } from "./lib/api";
   import { session, setTitle } from "./lib/stores.svelte";
   import { viewer } from "./lib/viewer.svelte";
-  import { editor } from "./lib/editor.svelte";
-  import { forms } from "./lib/pages.svelte";
+  import { TOOL_LABELS, editor, type Tool } from "./lib/editor.svelte";
+  import { forms, pages } from "./lib/pages.svelte";
+  import { content } from "./lib/content.svelte";
   import { isMac, modKey } from "./lib/format";
   import Toolbar from "./components/Toolbar.svelte";
   import ContextBar from "./components/ContextBar.svelte";
@@ -16,11 +17,20 @@
   import SearchBar from "./components/SearchBar.svelte";
   import DocumentInfo from "./components/DocumentInfo.svelte";
   import PasswordDialog from "./components/PasswordDialog.svelte";
+  import CommandPalette, { type Command } from "./components/CommandPalette.svelte";
 
   let sidebarOpen = $state(true);
   let dragging = $state(false);
   let infoOpen = $state(false);
   let searchBar: SearchBar | undefined = $state();
+  let paletteOpen = $state(false);
+
+  // Switching tools drops the content selection.
+  $effect(() => {
+    void editor.tool;
+    content.selected = null;
+    content.editing = null;
+  });
 
   // Form fields follow every edit, undo and redo.
   $effect(() => {
@@ -97,7 +107,52 @@
     d: () => editor.setTool(editor.lastDraw),
     t: () => editor.setTool("text"),
     n: () => editor.setTool("note"),
+    e: () => editor.setTool("edit"),
+    i: () => editor.setTool("image"),
+    r: () => editor.setTool(editor.lastRedact),
   };
+
+  const shift = isMac ? "⇧" : "Shift+";
+  const toolKey: Partial<Record<Tool, string>> = { select: "V", text: "T", note: "N", edit: "E", image: "I" };
+
+  /** Every action, for the command palette. */
+  function commands(): Command[] {
+    const doc = !!session.doc;
+    const state = editor.docState;
+    const tools = (Object.keys(TOOL_LABELS) as Tool[]).map((t) => ({
+      id: `tool-${t}`,
+      group: "Tool",
+      label: TOOL_LABELS[t],
+      keys: toolKey[t],
+      enabled: doc,
+      run: () => editor.setTool(t),
+    }));
+    return [
+      { id: "open", group: "File", label: "Open…", keys: `${modKey}O`, run: () => session.chooseFile() },
+      { id: "save", group: "File", label: "Save", keys: `${modKey}S`, enabled: doc, run: () => session.save() },
+      { id: "save-as", group: "File", label: "Save As…", keys: `${shift}${modKey}S`, enabled: doc, run: () => session.saveAs() },
+      { id: "close", group: "File", label: "Close Document", enabled: doc, run: () => session.close() },
+      { id: "info", group: "File", label: "Document Info", enabled: doc, run: () => (infoOpen = true) },
+      { id: "undo", group: "Edit", label: "Undo", keys: `${modKey}Z`, enabled: !!state?.canUndo, run: () => editor.undo() },
+      { id: "redo", group: "Edit", label: "Redo", keys: `${shift}${modKey}Z`, enabled: !!state?.canRedo, run: () => editor.redo() },
+      { id: "find", group: "Edit", label: "Find", keys: `${modKey}F`, enabled: doc, run: () => openSearch() },
+      ...tools,
+      { id: "zoom-in", group: "View", label: "Zoom In", keys: `${modKey}+`, enabled: doc, run: () => viewer.zoomStep(1) },
+      { id: "zoom-out", group: "View", label: "Zoom Out", keys: `${modKey}−`, enabled: doc, run: () => viewer.zoomStep(-1) },
+      { id: "actual", group: "View", label: "Actual Size", keys: `${modKey}0`, enabled: doc, run: () => viewer.setZoom(1) },
+      { id: "fit-width", group: "View", label: "Fit Width", keys: `${modKey}9`, enabled: doc, run: () => viewer.setMode("fit-width") },
+      { id: "fit-page", group: "View", label: "Fit Page", enabled: doc, run: () => viewer.setMode("fit-page") },
+      { id: "sidebar", group: "View", label: sidebarOpen ? "Hide Sidebar" : "Show Sidebar", enabled: doc, run: () => (sidebarOpen = !sidebarOpen) },
+      { id: "first", group: "Go", label: "First Page", enabled: doc, run: () => viewer.goToPage(0) },
+      { id: "last", group: "Go", label: "Last Page", enabled: doc, run: () => viewer.goToPage((viewer.doc?.pageCount ?? 1) - 1) },
+      { id: "rot-left", group: "Pages", label: "Rotate Left", enabled: doc, run: () => pages.rotate(-90) },
+      { id: "rot-right", group: "Pages", label: "Rotate Right", enabled: doc, run: () => pages.rotate(90) },
+      { id: "blank", group: "Pages", label: "Insert Blank Page", enabled: doc, run: () => pages.insertBlank() },
+      { id: "merge", group: "Pages", label: "Insert Pages from PDF…", enabled: doc, run: () => pages.merge() },
+      { id: "extract", group: "Pages", label: "Save Pages as PDF…", enabled: doc, run: () => pages.extract() },
+      { id: "delete-pages", group: "Pages", label: "Delete Pages", enabled: doc && (viewer.doc?.pageCount ?? 0) > 1, run: () => pages.remove() },
+    ];
+  }
 
   function onKeydown(event: KeyboardEvent) {
     const mod = isMac ? event.metaKey : event.ctrlKey;
@@ -109,15 +164,27 @@
         event.preventDefault();
         toolKeys[key]();
       } else if (event.key === "Escape") {
-        if (editor.selected) editor.selected = null;
+        if (content.selected || content.editing) {
+          content.selected = null;
+          content.editing = null;
+        } else if (editor.selected) editor.selected = null;
         else if (editor.tool !== "select") editor.setTool("select");
       } else if ((event.key === "Delete" || event.key === "Backspace") && editor.selected) {
         event.preventDefault();
         editor.deleteSelected();
+      } else if ((event.key === "Delete" || event.key === "Backspace") && content.selected) {
+        event.preventDefault();
+        content.deleteSelected();
       }
       return;
     }
     if (!mod || event.altKey) return;
+
+    if (key === "k" && !event.shiftKey) {
+      event.preventDefault();
+      paletteOpen = !paletteOpen;
+      return;
+    }
 
     if (session.doc && !typing(event)) {
       if (key === "z") {
@@ -182,6 +249,12 @@
       <button onclick={() => (session.error = null)} aria-label="Dismiss">Dismiss</button>
     </div>
   {/if}
+  {#if editor.notice}
+    <div class="banner notice" role="status">
+      <span>{editor.notice}</span>
+      <button onclick={() => (editor.notice = null)} aria-label="Dismiss">Dismiss</button>
+    </div>
+  {/if}
   {#if editor.error}
     <div class="banner" role="alert">
       <span>{editor.error}</span>
@@ -222,6 +295,10 @@
     <DocumentInfo doc={session.doc} onClose={() => (infoOpen = false)} />
   {/if}
 
+  {#if paletteOpen}
+    <CommandPalette commands={commands()} onClose={() => (paletteOpen = false)} />
+  {/if}
+
   {#if session.password}
     <PasswordDialog prompt={session.password} />
   {/if}
@@ -259,6 +336,9 @@
     background: var(--surface);
     border-bottom: 1px solid var(--line);
     color: var(--danger);
+  }
+  .banner.notice {
+    color: var(--text);
   }
   .banner button {
     color: var(--muted);
