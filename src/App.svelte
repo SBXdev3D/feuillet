@@ -1,11 +1,15 @@
 <script lang="ts">
   import { onMount, tick } from "svelte";
   import { getCurrentWebview } from "@tauri-apps/api/webview";
+  import { getCurrentWindow } from "@tauri-apps/api/window";
+  import { listen } from "@tauri-apps/api/event";
   import { api } from "./lib/api";
-  import { session } from "./lib/stores.svelte";
+  import { session, setTitle } from "./lib/stores.svelte";
   import { viewer } from "./lib/viewer.svelte";
+  import { editor } from "./lib/editor.svelte";
   import { isMac, modKey } from "./lib/format";
   import Toolbar from "./components/Toolbar.svelte";
+  import ContextBar from "./components/ContextBar.svelte";
   import Sidebar from "./components/Sidebar.svelte";
   import Viewer from "./components/Viewer.svelte";
   import SearchBar from "./components/SearchBar.svelte";
@@ -20,6 +24,10 @@
   $effect(() => {
     viewer.setDoc(session.doc);
     if (!session.doc) infoOpen = false;
+  });
+
+  $effect(() => {
+    void setTitle(session.doc?.fileName ?? null, session.dirty);
   });
 
   const isPdf = (path: string) => path.toLowerCase().endsWith(".pdf");
@@ -43,8 +51,24 @@
         if (pdf) void session.openPath(pdf);
       }
     });
+    // Closing the window, or quitting, with unsaved changes asks first. The
+    // document is closed before the window goes, so quitting never asks twice.
+    const win = getCurrentWindow();
+    const stopClose = win.onCloseRequested(async (event) => {
+      if (!(await session.confirmClose())) event.preventDefault();
+      else await session.closeCurrent();
+    });
+    const stopQuit = listen("feuillet://quit-requested", async () => {
+      if (await session.confirmClose()) {
+        await session.closeCurrent();
+        await win.destroy();
+      }
+    });
+
     return () => {
       void unlisten.then((stop) => stop());
+      void stopClose.then((stop) => stop());
+      void stopQuit.then((stop) => stop());
     };
   });
 
@@ -54,10 +78,58 @@
     searchBar?.focus();
   }
 
+  /** Whether the user is typing in a field, where keys belong to the field. */
+  function typing(event: KeyboardEvent): boolean {
+    const el = event.target as HTMLElement | null;
+    return !!el?.closest?.("input, textarea, select, [contenteditable='true']");
+  }
+
+  const toolKeys: Record<string, () => void> = {
+    v: () => editor.setTool("select"),
+    h: () => editor.setTool(editor.lastMarkup),
+    d: () => editor.setTool(editor.lastDraw),
+    t: () => editor.setTool("text"),
+    n: () => editor.setTool("note"),
+  };
+
   function onKeydown(event: KeyboardEvent) {
     const mod = isMac ? event.metaKey : event.ctrlKey;
-    if (!mod || event.altKey) return;
     const key = event.key.toLowerCase();
+
+    // Single keys: tools, Escape and Delete. Not while typing.
+    if (!mod && !event.altKey && session.doc && !typing(event)) {
+      if (!event.shiftKey && toolKeys[key]) {
+        event.preventDefault();
+        toolKeys[key]();
+      } else if (event.key === "Escape") {
+        if (editor.selected) editor.selected = null;
+        else if (editor.tool !== "select") editor.setTool("select");
+      } else if ((event.key === "Delete" || event.key === "Backspace") && editor.selected) {
+        event.preventDefault();
+        editor.deleteSelected();
+      }
+      return;
+    }
+    if (!mod || event.altKey) return;
+
+    if (session.doc && !typing(event)) {
+      if (key === "z") {
+        event.preventDefault();
+        if (event.shiftKey) editor.redo();
+        else editor.undo();
+        return;
+      }
+      if (key === "y" && !isMac) {
+        event.preventDefault();
+        editor.redo();
+        return;
+      }
+    }
+    if (session.doc && key === "s") {
+      event.preventDefault();
+      void (event.shiftKey ? session.saveAs() : session.save());
+      return;
+    }
 
     if (key === "o" && !event.shiftKey) {
       event.preventDefault();
@@ -89,6 +161,10 @@
 <div class="app">
   <Toolbar bind:sidebarOpen onInfo={() => (infoOpen = true)} />
 
+  {#if viewer.doc}
+    <ContextBar />
+  {/if}
+
   {#if viewer.doc && viewer.search.open}
     <SearchBar bind:this={searchBar} />
   {/if}
@@ -97,6 +173,12 @@
     <div class="banner" role="alert">
       <span>{session.error}</span>
       <button onclick={() => (session.error = null)} aria-label="Dismiss">Dismiss</button>
+    </div>
+  {/if}
+  {#if editor.error}
+    <div class="banner" role="alert">
+      <span>{editor.error}</span>
+      <button onclick={() => (editor.error = null)} aria-label="Dismiss">Dismiss</button>
     </div>
   {/if}
 

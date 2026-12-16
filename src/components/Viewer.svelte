@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { viewer } from "../lib/viewer.svelte";
+  import { editor, isMarkupTool } from "../lib/editor.svelte";
   import Page from "./Page.svelte";
 
   let scroller: HTMLDivElement;
@@ -12,6 +13,16 @@
   $effect(() => {
     void viewer.setShown(near, null);
   });
+
+  /** With a markup tool, selecting text marks it up as soon as the mouse is released. */
+  function onPointerUp() {
+    const tool = editor.tool;
+    if (!isMarkupTool(tool)) return;
+    // The selection settles after the event.
+    setTimeout(() => {
+      if (!window.getSelection()?.isCollapsed) editor.markupSelection(tool);
+    }, 0);
+  }
 
   function onScroll() {
     if (frame) return;
@@ -54,11 +65,13 @@
     });
     resize.observe(scroller);
     scroller.addEventListener("wheel", onWheel, { passive: false });
+    scroller.addEventListener("pointerup", onPointerUp);
     const stopDpr = watchPixelRatio();
 
     return () => {
       resize.disconnect();
       scroller.removeEventListener("wheel", onWheel);
+      scroller.removeEventListener("pointerup", onPointerUp);
       stopDpr();
       cancelAnimationFrame(frame);
       viewer.scroller = null;
@@ -67,7 +80,13 @@
 </script>
 
 <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-<div class="scroller" bind:this={scroller} onscroll={onScroll} tabindex="0" aria-label="Document pages">
+<div
+  class="scroller"
+  bind:this={scroller}
+  onscroll={onScroll}
+  tabindex="0"
+  aria-label="Document pages"
+>
   <div class="content" style:width="{viewer.layout.contentWidth}px" style:height="{viewer.layout.contentHeight}px">
     {#each near as index (index)}
       <Page {index} />

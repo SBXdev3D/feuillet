@@ -60,6 +60,8 @@ pub struct PdfBuilder {
     info: Vec<(&'static str, &'static str)>,
     outline: Vec<Bookmark>,
     user_password: Option<&'static str>,
+    /// Raw annotation dictionaries per page, as written by another app.
+    annots: Vec<Vec<String>>,
 }
 
 impl PdfBuilder {
@@ -89,6 +91,15 @@ impl PdfBuilder {
         self.texts[page].push((x, y, size, text.to_string()));
         self
     }
+    /// Adds a raw annotation dictionary to the last page, for example
+    /// `<< /Type /Annot /Subtype /Square /Rect [10 10 50 50] >>`. Strings in
+    /// it are not encrypted, so don't combine with a password.
+    pub fn annot(mut self, dict: &str) -> Self {
+        let page = self.pages.len().checked_sub(1).expect("add a page first");
+        self.annots.resize(self.pages.len(), Vec::new());
+        self.annots[page].push(dict.to_string());
+        self
+    }
     pub fn info(mut self, key: &'static str, value: &'static str) -> Self {
         self.info.push((key, value));
         self
@@ -106,7 +117,8 @@ impl PdfBuilder {
 
     pub fn build(self) -> Vec<u8> {
         assert!(
-            self.user_password.is_none() || (self.info.is_empty() && self.outline.is_empty()),
+            self.user_password.is_none()
+                || (self.info.is_empty() && self.outline.is_empty() && self.annots.is_empty()),
             "encrypted fixtures carry no strings"
         );
         let mut objs: Vec<String> = Vec::new(); // objs[i] is object i + 1
@@ -137,6 +149,17 @@ impl PdfBuilder {
                 objs[stream - 1] = format!("<< /Length {} >>\nstream\n{body}endstream", body.len());
                 extra = format!(" /Contents {stream} 0 R");
                 resources = format!("<< /Font << /F1 {} 0 R >> >>", font.unwrap());
+            }
+            if let Some(annots) = self.annots.get(i).filter(|a| !a.is_empty()) {
+                let refs: Vec<String> = annots
+                    .iter()
+                    .map(|dict| {
+                        let a = alloc(&mut objs);
+                        objs[a - 1] = dict.clone();
+                        format!("{a} 0 R")
+                    })
+                    .collect();
+                extra.push_str(&format!(" /Annots [{}]", refs.join(" ")));
             }
             objs[id - 1] = format!(
                 "<< /Type /Page /Parent {pages_root} 0 R /MediaBox [0 0 {w} {h}] /Rotate {rotate} /Resources {resources}{extra} >>"
@@ -292,4 +315,70 @@ fn rc4_40_entries(password: &str, file_id: &[u8]) -> (Vec<u8>, Vec<u8>) {
     let key = &h.finalize()[..5];
     let u = rc4(key, &PAD);
     (o, u)
+}
+
+/// Renders a page at `scale` and returns (width, height, RGB bytes).
+pub fn render_rgb(doc: feuillet_core::DocId, page: u32, scale: f32) -> (u32, u32, Vec<u8>) {
+    // The current revision, so images from before an edit are never reused.
+    let rev = engine().doc_state(doc).expect("document is open").rev;
+    let req = feuillet_core::RenderRequest { doc, page, rev, scale, tile: None, preview: false };
+    let tile = engine().render(&req).expect("page renders");
+    let decoder = png::Decoder::new(std::io::Cursor::new(tile.png.as_slice()));
+    let mut reader = decoder.read_info().unwrap();
+    let mut buf = vec![0; reader.output_buffer_size().unwrap()];
+    let info = reader.next_frame(&mut buf).unwrap();
+    buf.truncate(info.buffer_size());
+    (info.width, info.height, buf)
+}
+
+/// Counts the pixels in a PDF-space rectangle of an unrotated page rendered
+/// at scale 1 that match `pred`.
+pub fn count_in(img: &(u32, u32, Vec<u8>), rect: feuillet_core::Rect, pred: impl Fn(&[u8]) -> bool) -> usize {
+    let (w, h, rgb) = img;
+    let x0 = rect.left.max(0.0) as u32;
+    let x1 = (rect.right.ceil() as u32).min(*w);
+    let y0 = (*h as f32 - rect.top).max(0.0) as u32;
+    let y1 = ((*h as f32 - rect.bottom).ceil() as u32).min(*h);
+    let mut n = 0;
+    for y in y0..y1 {
+        for x in x0..x1 {
+            let i = ((y * w + x) * 3) as usize;
+            if pred(&rgb[i..i + 3]) {
+                n += 1;
+            }
+        }
+    }
+    n
+}
+
+/// A pixel that is clearly not white paper.
+pub fn inked(p: &[u8]) -> bool {
+    p.iter().any(|&c| c < 200)
+}
+
+/// A temporary folder for one test, removed on drop.
+pub struct TempDir(pub PathBuf);
+
+impl TempDir {
+    pub fn new(name: &str) -> TempDir {
+        let dir = std::env::temp_dir().join(format!("feuillet-test-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        TempDir(dir)
+    }
+
+    pub fn files(&self) -> Vec<String> {
+        let mut names: Vec<String> = std::fs::read_dir(&self.0)
+            .unwrap()
+            .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+            .collect();
+        names.sort();
+        names
+    }
+}
+
+impl Drop for TempDir {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
 }

@@ -14,8 +14,9 @@
   --page-edge: rgba(0, 0, 0, 0.08);
   --radius: 5px;
   --bar: 44px;
+  --font: "Segoe UI", -apple-system, BlinkMacSystemFont, "SF Pro Text", Cantarell, Inter, system-ui, sans-serif;
 
-  font-family: "Segoe UI", -apple-system, BlinkMacSystemFont, "SF Pro Text", Cantarell, Inter, system-ui, sans-serif;
+  font-family: var(--font);
   font-size: 13px;
   line-height: 1.45;
   color: var(--text);

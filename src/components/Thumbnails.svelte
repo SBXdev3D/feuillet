@@ -13,7 +13,7 @@
   // Thumbnails reuse the low-resolution preview images, so they cost nothing
   // extra for pages the viewer has already shown.
   function url(page: number) {
-    return pageImageUrl({ doc: doc.id, page, rev: doc.rev, scale: PREVIEW_SCALE, preview: true });
+    return pageImageUrl({ doc: doc.id, page, rev: viewer.pageRev(page), scale: PREVIEW_SCALE, preview: true });
   }
 
   function size(page: number) {

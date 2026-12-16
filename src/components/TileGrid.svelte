@@ -36,7 +36,7 @@
         const h = Math.min(TILE_SIZE, pageH - y * TILE_SIZE);
         out.push({
           key: `${scale}:${x}:${y}`,
-          url: pageImageUrl({ doc: doc.id, page: index, rev: doc.rev, scale, tile: { x, y } }),
+          url: pageImageUrl({ doc: doc.id, page: index, rev: viewer.pageRev(index), scale, tile: { x, y } }),
           left: x * TILE_SIZE * cssPerPx,
           top: y * TILE_SIZE * cssPerPx,
           width: w * cssPerPx,

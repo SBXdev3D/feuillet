@@ -2,6 +2,7 @@
   import { session } from "../lib/stores.svelte";
   import { viewer, MIN_ZOOM, MAX_ZOOM } from "../lib/viewer.svelte";
   import { modKey } from "../lib/format";
+  import { editor, isDrawTool, isMarkupTool, type Tool } from "../lib/editor.svelte";
 
   let {
     sidebarOpen = $bindable(true),
@@ -26,6 +27,16 @@
   }
 
   const presets = [0.5, 0.75, 1, 1.25, 1.5, 2, 3, 4];
+
+  // Tool groups. Markup and Draw remember the last style used in the group.
+  const groups: { id: string; label: string; key: string; tool: () => Tool; active: (t: Tool) => boolean }[] = [
+    { id: "select", label: "Select", key: "V", tool: () => "select", active: (t) => t === "select" },
+    { id: "markup", label: "Markup", key: "H", tool: () => editor.lastMarkup, active: isMarkupTool },
+    { id: "draw", label: "Draw", key: "D", tool: () => editor.lastDraw, active: isDrawTool },
+    { id: "text", label: "Text box", key: "T", tool: () => "text", active: (t) => t === "text" },
+    { id: "note", label: "Note", key: "N", tool: () => "note", active: (t) => t === "note" },
+  ];
+  const docState = $derived(editor.docState);
 
   function onZoomSelect(e: Event) {
     const value = (e.currentTarget as HTMLSelectElement).value;
@@ -111,6 +122,34 @@
           <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M3.5 8h9M8 3.5v9" stroke="currentColor" stroke-width="1.3" /></svg>
         </button>
       </div>
+
+      <span class="sep"></span>
+
+      <div class="tools" role="toolbar" aria-label="Tools">
+        {#each groups as g (g.id)}
+          <button
+            class="icon"
+            title="{g.label} ({g.key})"
+            aria-label={g.label}
+            aria-pressed={g.active(editor.tool)}
+            onclick={() => editor.setTool(g.tool())}
+          >
+            <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-linecap="round">
+              {#if g.id === "select"}
+                <path d="M4 2.5v10l2.6-2.5 1.8 4 1.7-.8-1.8-3.9h3.6z" />
+              {:else if g.id === "markup"}
+                <path d="M9.5 2.5l4 4-6 6h-4v-4z" /><path d="M2.5 14.5h11" />
+              {:else if g.id === "draw"}
+                <path d="M2.5 12c2-5 4-6 5.5-4.5S9 12 11 10.5s2.5-6 2.5-6" />
+              {:else if g.id === "text"}
+                <path d="M3.5 4V2.5h9V4M8 2.5v11M6 13.5h4" />
+              {:else}
+                <path d="M2.5 3.5h11v7h-6l-3 3v-3h-2z" />
+              {/if}
+            </svg>
+          </button>
+        {/each}
+      </div>
     </div>
   {/if}
 
@@ -136,6 +175,18 @@
         </svg>
       </button>
       <span class="sep"></span>
+      <button class="icon" title="Undo ({modKey}Z)" aria-label="Undo" disabled={!docState?.canUndo || editor.busy} onclick={() => editor.undo()}>
+        <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M5.5 3.5L2.5 6.5l3 3" /><path d="M2.5 6.5h7a4 4 0 0 1 0 8h-2" />
+        </svg>
+      </button>
+      <button class="icon" title="Redo (⇧{modKey}Z)" aria-label="Redo" disabled={!docState?.canRedo || editor.busy} onclick={() => editor.redo()}>
+        <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M10.5 3.5l3 3-3 3" /><path d="M13.5 6.5h-7a4 4 0 0 0 0 8h2" />
+        </svg>
+      </button>
+      <button class:primary={session.dirty} disabled={!session.dirty} title="Save ({modKey}S)" onclick={() => session.save()}>Save</button>
+      <span class="sep"></span>
       <button onclick={() => session.close()}>Close</button>
     {/if}
     <button onclick={() => session.chooseFile()} disabled={session.busy} title="Open ({modKey}O)">Open…</button>
@@ -158,6 +209,7 @@
   .right,
   .center,
   .pages,
+  .tools,
   .zoom {
     display: flex;
     align-items: center;
@@ -170,8 +222,13 @@
   .center {
     gap: 10px;
   }
-  .zoom {
+  .zoom,
+  .tools {
     gap: 2px;
+  }
+  .tools .icon[aria-pressed="true"] {
+    background: var(--accent-soft);
+    color: var(--accent);
   }
   .icon {
     padding: 5px;

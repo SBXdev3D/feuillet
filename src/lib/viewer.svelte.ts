@@ -126,6 +126,11 @@ class Viewer {
 
   currentPage = $derived(pageAt(this.layout, this.viewport.top + this.viewport.height * 0.3));
 
+  /** Revision used in each page's image URLs. Pages an edit touched get the
+   * new one; the rest keep theirs, so their cached images stay valid. */
+  private baseRev = $state(0);
+  private revs = new SvelteMap<number, number>();
+
   scroller: HTMLElement | null = null;
   private wantedSeq = 0;
   private renderTimer: ReturnType<typeof setTimeout> | undefined;
@@ -135,6 +140,8 @@ class Viewer {
   setDoc(doc: DocInfo | null) {
     if (doc?.id === this.doc?.id) return;
     this.doc = doc;
+    this.baseRev = doc?.rev ?? 0;
+    this.revs.clear();
     this.mode = "auto";
     this.shown = new Set();
     this.thumbsShown = new Set();
@@ -147,6 +154,35 @@ class Viewer {
     }
     this.fit();
     if (doc && this.search.open && this.search.query) void this.runSearch();
+  }
+
+  pageRev(page: number): number {
+    return this.revs.get(page) ?? this.baseRev;
+  }
+
+  /** After an edit, undo or redo: reload the pages it changed. `null` means
+   * every page; the caller then passes fresh info to `replaceDoc`. */
+  applyChange(rev: number, changed: number[] | null) {
+    if (changed === null) {
+      this.baseRev = rev;
+      this.revs.clear();
+      this.texts.clear();
+    } else {
+      for (const p of changed) {
+        this.revs.set(p, rev);
+        this.texts.delete(p);
+      }
+    }
+    if (this.search.results) void this.runSearch();
+  }
+
+  /** Same document with new info: page count, sizes, file name or path may
+   * have changed. Keeps the scroll position and zoom. */
+  replaceDoc(doc: DocInfo) {
+    if (doc.id !== this.doc?.id) return this.setDoc(doc);
+    const pagesChanged = doc.pageCount !== this.doc.pageCount;
+    this.doc = doc;
+    if (pagesChanged) this.applyChange(doc.rev, null);
   }
 
   // ---- Zoom -----------------------------------------------------------------

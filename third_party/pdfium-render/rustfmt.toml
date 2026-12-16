@@ -1,0 +1,2 @@
+# Vendored code keeps its upstream formatting; `cargo fmt --all` must not touch it.
+disable_all_formatting = true

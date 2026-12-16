@@ -80,13 +80,15 @@ On Windows the URL form is `http://feuillet.localhost/...`, while macOS and Linu
 
 Editing works at two levels. Annotations sit on top of the page and can be moved or removed later. Content edits change what is drawn on the page itself.
 
+Every annotation Feuillet creates stores the spec it was built from under a private `FeuilletSpec` key. Restyling or moving it rebuilds it from that spec. Annotations from other apps can be moved, commented on and deleted.
+
 | Feature | Level | How it works |
 | --- | --- | --- |
 | Highlight, underline, strike-out | Annotation | Selected text rectangles become the annotation's quad points |
 | Sticky note | Annotation | Text annotation at the clicked point |
-| Text box | Annotation | Free-text annotation; size and colour editable |
-| Freehand drawing | Annotation | Ink annotation; pointer strokes become path objects inside it |
-| Rectangle, ellipse, arrow | Annotation | Square, circle and line annotations |
+| Text box | Annotation | Stamp annotation whose appearance holds real text objects, subject "Text box"; size and colour editable. PDFium cannot embed a font in a free-text appearance, and a stamp draws the same in every reader |
+| Freehand drawing | Annotation | Ink annotation; pointer strokes become its ink list, and PDFium draws the appearance |
+| Rectangle, ellipse, arrow | Annotation | Square and circle annotations; an arrow is an ink annotation with two strokes, subject "Arrow", because PDFium cannot create line annotations |
 | Add text | Content | New text object, font from `fonts` (Helvetica for Latin, a system CJK font when needed) |
 | Edit existing text | Content | Click a text run, change its string in place; same font and position |
 | Insert image | Content | PNG/JPEG decoded, placed as an image object, resizable |
@@ -120,7 +122,7 @@ The UI talks to the core through typed Tauri commands. Every edit command return
 | --- | --- |
 | Document | `open(path, password?)`, `close(doc)`, `save(doc)`, `save_as(doc, path)`, `info(doc)`, `outline(doc)` |
 | Text | `page_text(doc, page)`, `search(doc, query, options)` |
-| Annotations | `list_annots(doc, page)`, `add_markup(doc, page, kind, rects, color)`, `add_note`, `add_text_box`, `add_ink(doc, page, strokes, color, width)`, `add_shape`, `update_annot`, `delete_annot` |
+| Annotations | `list_annots(doc, page)`, `all_annots(doc)`, `add_annot(doc, page, spec)`, `update_annot(doc, page, index, edit)`, `delete_annot(doc, page, index)`. A spec is one of markup, note, text box, ink, shape or arrow; an edit replaces the spec, moves by an offset, or sets the text |
 | Content | `add_text(doc, page, x, y, text, size, color)`, `list_text_runs`, `edit_text_run`, `add_image(doc, page, path, rect)`, `whiteout(doc, page, rect)`, `redact(doc, page, rect)` |
 | Forms | `list_fields(doc)`, `set_field(doc, field, value)` |
 | Pages | `rotate(doc, pages, degrees)`, `delete_pages`, `insert_blank(doc, at)`, `reorder(doc, order)`, `merge(doc, path, at)`, `extract(doc, pages, path)` |

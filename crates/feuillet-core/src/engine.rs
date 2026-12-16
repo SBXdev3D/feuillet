@@ -52,8 +52,12 @@ pub(crate) struct Workspace<'p> {
 pub(crate) struct OpenDocument<'p> {
     pub(crate) pdf: PdfDocument<'p>,
     pub(crate) path: Option<PathBuf>,
-    /// Bumped by every edit, so the UI can tell which page images are stale.
+    /// Kept so undo and redo can reload encrypted snapshots.
+    pub(crate) password: Option<String>,
+    /// Bumped by every edit, undo and redo, so the UI can tell which page
+    /// images are stale.
     pub(crate) rev: u64,
+    pub(crate) history: crate::history::History,
 }
 
 impl<'p> Workspace<'p> {
@@ -65,6 +69,10 @@ impl<'p> Workspace<'p> {
 
     pub(crate) fn doc(&self, id: DocId) -> Result<&OpenDocument<'p>> {
         self.docs.get(&id).ok_or(Error::UnknownDocument(id))
+    }
+
+    pub(crate) fn doc_mut(&mut self, id: DocId) -> Result<&mut OpenDocument<'p>> {
+        self.docs.get_mut(&id).ok_or(Error::UnknownDocument(id))
     }
 }
 

@@ -1,7 +1,10 @@
 //! Typed commands the UI calls. Each one hands its work to a blocking thread,
 //! which waits on the engine, so the async runtime never stalls.
 
-use feuillet_core::{DocId, DocInfo, Engine, Error, OutlineItem, PageText, SearchOptions, SearchResults};
+use feuillet_core::{
+    AnnotEdit, AnnotSpec, DocId, DocInfo, DocState, Edited, Engine, Error, OutlineItem, PageAnnotations,
+    PageText, SearchOptions, SearchResults,
+};
 use std::sync::Arc;
 use tauri::State;
 
@@ -76,15 +79,87 @@ pub fn set_wanted_pages(
     Ok(())
 }
 
+// ---- Annotations ------------------------------------------------------------
+
+#[tauri::command]
+pub async fn list_annots(
+    state: State<'_, AppState>,
+    doc: DocId,
+    page: u32,
+) -> Result<PageAnnotations, Error> {
+    on_engine(state, move |e| e.annotations(doc, page)).await
+}
+
+#[tauri::command]
+pub async fn all_annots(state: State<'_, AppState>, doc: DocId) -> Result<Vec<PageAnnotations>, Error> {
+    on_engine(state, move |e| e.all_annotations(doc)).await
+}
+
+#[tauri::command]
+pub async fn add_annot(
+    state: State<'_, AppState>,
+    doc: DocId,
+    page: u32,
+    spec: AnnotSpec,
+) -> Result<Edited<u32>, Error> {
+    on_engine(state, move |e| e.add_annotation(doc, page, spec)).await
+}
+
+#[tauri::command]
+pub async fn update_annot(
+    state: State<'_, AppState>,
+    doc: DocId,
+    page: u32,
+    index: u32,
+    edit: AnnotEdit,
+) -> Result<Edited<u32>, Error> {
+    on_engine(state, move |e| e.update_annotation(doc, page, index, edit)).await
+}
+
+#[tauri::command]
+pub async fn delete_annot(
+    state: State<'_, AppState>,
+    doc: DocId,
+    page: u32,
+    index: u32,
+) -> Result<Edited<()>, Error> {
+    on_engine(state, move |e| e.delete_annotation(doc, page, index)).await
+}
+
+// ---- History and saving -----------------------------------------------------
+
+#[tauri::command]
+pub async fn undo(state: State<'_, AppState>, doc: DocId) -> Result<DocState, Error> {
+    on_engine(state, move |e| e.undo(doc)).await
+}
+
+#[tauri::command]
+pub async fn redo(state: State<'_, AppState>, doc: DocId) -> Result<DocState, Error> {
+    on_engine(state, move |e| e.redo(doc)).await
+}
+
+#[tauri::command]
+pub async fn save(state: State<'_, AppState>, doc: DocId) -> Result<DocState, Error> {
+    on_engine(state, move |e| e.save(doc)).await
+}
+
+#[tauri::command]
+pub async fn save_as(state: State<'_, AppState>, doc: DocId, path: String) -> Result<DocInfo, Error> {
+    on_engine(state, move |e| e.save_as(doc, path)).await
+}
+
 /// Forwards UI errors to the terminal, where `tauri dev` and logs can see them.
 #[tauri::command]
 pub fn ui_log(level: String, message: String) {
     eprintln!("feuillet ui [{level}]: {message}");
 }
 
-/// Debug builds only: true when FEUILLET_SMOKE is set, so the UI runs its
-/// scripted smoke test (see src/lib/smoke.ts).
+/// Debug builds only: the value of FEUILLET_SMOKE, which names the scripted
+/// smoke test the UI should run (see src/lib/smoke.ts). `None` otherwise.
 #[tauri::command]
-pub fn smoke_mode() -> bool {
-    cfg!(debug_assertions) && std::env::var_os("FEUILLET_SMOKE").is_some()
+pub fn smoke_mode() -> Option<String> {
+    if !cfg!(debug_assertions) {
+        return None;
+    }
+    std::env::var("FEUILLET_SMOKE").ok()
 }

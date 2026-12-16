@@ -4,18 +4,24 @@
 //! Start one [`Engine`] per process with the path to the PDFium library, then
 //! call its methods from any thread.
 
+mod annotate;
 mod document;
 mod engine;
 mod error;
+mod ffi;
 mod geometry;
+mod history;
 mod render;
 mod search;
 mod text;
 
+pub use annotate::{AnnotEdit, AnnotSpec, Annotation, MarkupStyle, PageAnnotations, ShapeKind};
 pub use document::{DocInfo, Metadata, OutlineItem, PageSize, parse_pdf_date};
 pub use engine::{DocId, Engine};
 pub use error::{Error, Result};
-pub use geometry::{PageGeometry, Rect, ViewRect};
+pub use ffi::Color;
+pub use geometry::{PageGeometry, Point, Rect, ViewRect};
+pub use history::{DocState, Edited, MAX_UNDO_BYTES, MAX_UNDO_STEPS};
 pub use render::{DEFAULT_CACHE_BYTES, PREVIEW_SCALE, RenderRequest, TILE_SIZE, Tile};
 pub use search::{MAX_HITS, SearchHit, SearchOptions, SearchResults};
 pub use text::{PageText, TextRun};

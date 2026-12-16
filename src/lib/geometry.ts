@@ -1,7 +1,7 @@
 // Mirrors feuillet-core's geometry.rs. "View space" is points from the top-left
 // of the page as displayed (cropped and rotated); multiply by the zoom for CSS px.
 
-import type { PageGeometry, Rect } from "./api";
+import type { PageGeometry, Point, Rect } from "./api";
 
 export interface ViewRect {
   x: number;
@@ -60,4 +60,35 @@ export function toView(g: PageGeometry, r: Rect): ViewRect {
     default:
       return u;
   }
+}
+
+/** View space → PDF space, for one point. Mirrors `PageGeometry::to_pdf`. */
+export function fromView(g: PageGeometry, vx: number, vy: number): Point {
+  const c = g.crop;
+  const w = c.right - c.left;
+  const h = c.top - c.bottom;
+  let u = vx;
+  let v = vy;
+  if (g.rotation === 90) [u, v] = [vy, h - vx];
+  else if (g.rotation === 180) [u, v] = [w - vx, h - vy];
+  else if (g.rotation === 270) [u, v] = [w - vy, vx];
+  return { x: u + c.left, y: c.top - v };
+}
+
+/** View space → PDF space, for one rectangle. */
+export function viewRectToPdf(g: PageGeometry, r: ViewRect): Rect {
+  const a = fromView(g, r.x, r.y);
+  const b = fromView(g, r.x + r.width, r.y + r.height);
+  return {
+    left: Math.min(a.x, b.x),
+    bottom: Math.min(a.y, b.y),
+    right: Math.max(a.x, b.x),
+    top: Math.max(a.y, b.y),
+  };
+}
+
+/** PDF space → view space, for one point. */
+export function pointToView(g: PageGeometry, p: Point): { x: number; y: number } {
+  const r = toView(g, { left: p.x, bottom: p.y, right: p.x, top: p.y });
+  return { x: r.x, y: r.y };
 }
