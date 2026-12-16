@@ -1,0 +1,103 @@
+<script lang="ts">
+  import { PREVIEW_SCALE, pageImageUrl } from "../lib/api";
+  import { viewer } from "../lib/viewer.svelte";
+  import TileGrid from "./TileGrid.svelte";
+  import TextLayer from "./TextLayer.svelte";
+  import SearchLayer from "./SearchLayer.svelte";
+
+  let { index }: { index: number } = $props();
+
+  const doc = $derived(viewer.doc!);
+  const layout = $derived(viewer.layout);
+  const shown = $derived(viewer.shown.has(index));
+  const tiled = $derived(viewer.isTiled(index));
+
+  const previewUrl = $derived(
+    pageImageUrl({ doc: doc.id, page: index, rev: doc.rev, scale: PREVIEW_SCALE, preview: true }),
+  );
+
+  // The sharp image. A new one loads hidden and replaces the old one only once
+  // it has arrived, so zooming never flashes back to the blurry preview.
+  const sharpScale = $derived(viewer.renderScale);
+  const wantSharp = $derived(
+    shown && !tiled && sharpScale > PREVIEW_SCALE * 1.05
+      ? pageImageUrl({ doc: doc.id, page: index, rev: doc.rev, scale: sharpScale })
+      : null,
+  );
+  let displayed = $state<string | null>(null);
+  let pending = $state<string | null>(null);
+  let retries = 0;
+
+  $effect(() => {
+    if (wantSharp === null) {
+      pending = null;
+      if (tiled) displayed = null;
+    } else if (wantSharp !== displayed) {
+      pending = wantSharp;
+      retries = 0;
+    }
+  });
+
+  function onSharpLoad() {
+    displayed = pending;
+    pending = null;
+  }
+
+  function onSharpError() {
+    // Usually a render cancelled while the page scrolled past; try once more
+    // if it is still on screen.
+    const url = wantSharp;
+    if (!url || retries >= 2) return;
+    retries += 1;
+    setTimeout(() => {
+      if (wantSharp === url) pending = `${url}&retry=${retries}`;
+    }, 250);
+  }
+</script>
+
+<div
+  class="page"
+  style:left="{layout.lefts[index]}px"
+  style:top="{layout.tops[index]}px"
+  style:width="{layout.widths[index]}px"
+  style:height="{layout.heights[index]}px"
+  data-page={index + 1}
+>
+  {#if shown}
+    <img class="layer" src={previewUrl} alt="" draggable="false" />
+    {#if tiled}
+      <TileGrid {index} />
+    {:else}
+      {#if displayed}
+        <img class="layer" src={displayed} alt="" draggable="false" />
+      {/if}
+      {#if pending}
+        <img class="layer pending" src={pending} alt="" draggable="false" onload={onSharpLoad} onerror={onSharpError} />
+      {/if}
+    {/if}
+    <SearchLayer {index} />
+    <TextLayer {index} />
+  {/if}
+</div>
+
+<style>
+  .page {
+    position: absolute;
+    background: #fff;
+    box-shadow:
+      0 0 0 1px var(--page-edge),
+      0 1px 3px rgba(0, 0, 0, 0.08);
+    overflow: hidden;
+  }
+  .layer {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  .pending {
+    opacity: 0;
+  }
+</style>

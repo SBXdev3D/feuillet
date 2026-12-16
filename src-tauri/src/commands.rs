@@ -1,7 +1,7 @@
 //! Typed commands the UI calls. Each one hands its work to a blocking thread,
 //! which waits on the engine, so the async runtime never stalls.
 
-use feuillet_core::{DocId, DocInfo, Engine, Error, OutlineItem};
+use feuillet_core::{DocId, DocInfo, Engine, Error, OutlineItem, PageText, SearchOptions, SearchResults};
 use std::sync::Arc;
 use tauri::State;
 
@@ -47,4 +47,44 @@ pub fn launch_files() -> Vec<String> {
         .skip(1)
         .filter(|a| !a.starts_with('-') && a.to_ascii_lowercase().ends_with(".pdf"))
         .collect()
+}
+
+#[tauri::command]
+pub async fn page_text(state: State<'_, AppState>, doc: DocId, page: u32) -> Result<PageText, Error> {
+    on_engine(state, move |e| e.page_text(doc, page)).await
+}
+
+#[tauri::command]
+pub async fn search(
+    state: State<'_, AppState>,
+    doc: DocId,
+    query: String,
+    options: Option<SearchOptions>,
+) -> Result<SearchResults, Error> {
+    on_engine(state, move |e| e.search(doc, &query, options.unwrap_or_default())).await
+}
+
+/// The pages the viewer and thumbnails are showing. Queued renders of other
+/// pages are dropped. Never waits on the engine thread.
+#[tauri::command]
+pub fn set_wanted_pages(
+    state: State<'_, AppState>,
+    doc: DocId,
+    pages: Option<Vec<u32>>,
+) -> Result<(), Error> {
+    state.engine()?.set_wanted_pages(doc, pages.map(|p| p.into_iter().collect()));
+    Ok(())
+}
+
+/// Forwards UI errors to the terminal, where `tauri dev` and logs can see them.
+#[tauri::command]
+pub fn ui_log(level: String, message: String) {
+    eprintln!("feuillet ui [{level}]: {message}");
+}
+
+/// Debug builds only: true when FEUILLET_SMOKE is set, so the UI runs its
+/// scripted smoke test (see src/lib/smoke.ts).
+#[tauri::command]
+pub fn smoke_mode() -> bool {
+    cfg!(debug_assertions) && std::env::var_os("FEUILLET_SMOKE").is_some()
 }

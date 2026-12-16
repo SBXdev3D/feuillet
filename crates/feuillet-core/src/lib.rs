@@ -7,10 +7,18 @@
 mod document;
 mod engine;
 mod error;
+mod geometry;
+mod render;
+mod search;
+mod text;
 
 pub use document::{DocInfo, Metadata, OutlineItem, PageSize, parse_pdf_date};
 pub use engine::{DocId, Engine};
 pub use error::{Error, Result};
+pub use geometry::{PageGeometry, Rect, ViewRect};
+pub use render::{DEFAULT_CACHE_BYTES, PREVIEW_SCALE, RenderRequest, TILE_SIZE, Tile};
+pub use search::{MAX_HITS, SearchHit, SearchOptions, SearchResults};
+pub use text::{PageText, TextRun};
 
 /// File name of the PDFium shared library on this platform
 /// (`libpdfium.dylib`, `libpdfium.so` or `pdfium.dll`).
