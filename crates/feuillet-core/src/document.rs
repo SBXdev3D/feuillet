@@ -46,6 +46,10 @@ pub struct DocInfo {
     pub pages: Vec<PageSize>,
     pub metadata: Metadata,
     pub has_outline: bool,
+    /// Unsaved changes.
+    pub dirty: bool,
+    pub can_undo: bool,
+    pub can_redo: bool,
 }
 
 /// One bookmark. `page` is a 0-based index, `None` when the bookmark does not
@@ -88,7 +92,8 @@ impl Engine {
                 .pdfium
                 .load_pdf_from_byte_vec(bytes, password.as_deref())
                 .map_err(|err| Error::from_open(err, password.is_some()))?;
-            let id = ws.insert(OpenDocument { pdf, path, rev: 0 });
+            let history = crate::history::History::new();
+            let id = ws.insert(OpenDocument { pdf, path, password, rev: 0, history });
             doc_info(id, ws.doc(id)?)
         })
     }
@@ -109,7 +114,7 @@ impl Engine {
     }
 }
 
-fn doc_info(id: DocId, doc: &OpenDocument<'_>) -> Result<DocInfo> {
+pub(crate) fn doc_info(id: DocId, doc: &OpenDocument<'_>) -> Result<DocInfo> {
     let pdf = &doc.pdf;
     let pages: Vec<PageSize> = pdf
         .pages()
@@ -128,6 +133,9 @@ fn doc_info(id: DocId, doc: &OpenDocument<'_>) -> Result<DocInfo> {
         pages,
         metadata: metadata(pdf),
         has_outline: pdf.bookmarks().root().is_some(),
+        dirty: doc.history.dirty(),
+        can_undo: doc.history.can_undo(),
+        can_redo: doc.history.can_redo(),
     })
 }
 

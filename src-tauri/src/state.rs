@@ -40,6 +40,13 @@ impl AppState {
     pub fn engine(&self) -> Result<Arc<Engine>, Error> {
         self.engine.clone().map_err(|e| Error::PdfiumLoad { path: e.path, reason: e.reason })
     }
+
+    /// Whether any open document has unsaved changes. Errs on the side of
+    /// "no" when the engine cannot answer, so a broken engine never blocks
+    /// quitting.
+    pub fn has_unsaved_changes(&self) -> bool {
+        self.engine.as_ref().is_ok_and(|e| e.dirty_documents().is_ok_and(|docs| !docs.is_empty()))
+    }
 }
 
 /// Where PDFium may live, in order: an explicit override, next to the

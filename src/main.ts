@@ -21,8 +21,8 @@ const app = mount(App, { target: document.getElementById("app")! });
 export default app;
 
 // Debug builds: scripted QA walk-through when FEUILLET_SMOKE is set.
-invoke<boolean>("smoke_mode")
-  .then(async (on) => {
-    if (on) (await import("./lib/smoke")).runSmoke(report);
+invoke<string | null>("smoke_mode")
+  .then(async (mode) => {
+    if (mode) (await import("./lib/smoke")).runSmoke(mode, report);
   })
   .catch(() => {});

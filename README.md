@@ -4,7 +4,7 @@ A calm, open-source PDF reader and editor for Windows, macOS and Linux.
 
 A Rust core (`feuillet-core`) owns every PDF operation through [PDFium](https://pdfium.googlesource.com/pdfium/). A light Svelte UI runs inside a [Tauri 2](https://tauri.app) window. See [docs/architecture.md](docs/architecture.md) for the full design and roadmap.
 
-> **Status:** Phase 2 (Viewer) of five. Feuillet opens PDFs, including password-protected ones. It shows pages with fast scrolling and zoom, selectable text, search, thumbnails and the outline. Annotations, undo and saving come in Phase 3.
+> **Status:** Phase 3 (Annotations) of five. Feuillet opens PDFs, including password-protected ones, with fast scrolling and zoom, selectable text, search, thumbnails and the outline. You can highlight, underline and strike out text, add notes and text boxes, draw freehand, rectangles, ellipses and arrows, then move, restyle or delete them. Undo, redo, Save and Save As work, and closing with unsaved changes asks first. Forms and page operations come in Phase 4.
 
 ## Keyboard
 
@@ -14,6 +14,11 @@ A Rust core (`feuillet-core`) owns every PDF operation through [PDFium](https://
 | ⌘/Ctrl+F | Find; Enter / Shift+Enter for next / previous; Esc closes |
 | ⌘/Ctrl + / − | Zoom in / out; ⌘/Ctrl+wheel or pinch zooms at the pointer |
 | ⌘/Ctrl+0 | Actual size; ⌘/Ctrl+9 fits the width |
+| ⌘/Ctrl+S, ⇧⌘/Ctrl+S | Save, Save As |
+| ⌘/Ctrl+Z, ⇧⌘/Ctrl+Z | Undo, redo (Ctrl+Y also redoes on Windows and Linux) |
+| V, H, D, T, N | Select, Markup, Draw, Text box, Note |
+| Delete or Backspace | Delete the selected annotation; double-click one to edit its text |
+| Esc | Clear the selection, then go back to Select |
 
 ## Prerequisites
 
@@ -48,7 +53,7 @@ npm run check                          # svelte-check + TypeScript
 
 The core tests generate their own PDFs, including encrypted ones, so the repo ships no sample files. Set `FEUILLET_PDFIUM` to use a PDFium library somewhere other than `vendor/pdfium/`.
 
-For a scripted UI walk-through in a debug build (search, selection, 600 % tiles, page jumps), run the app with `FEUILLET_SMOKE=1`. Each step logs a `feuillet ui [smoke]` line to the terminal.
+For a scripted UI walk-through in a debug build, run the app with `FEUILLET_SMOKE=viewer` (search, selection, 600 % tiles, page jumps) or `FEUILLET_SMOKE=edit:/tmp/out.pdf` (every annotation tool, undo and redo, then Save As to that path). Each step logs a `feuillet ui [smoke]` line to the terminal.
 
 ## Building installers
 

@@ -8,13 +8,16 @@ repository.workspace = true
 rust-version.workspace = true
 
 [dependencies]
-# Keep the pdfium_* feature in step with PDFIUM_BUILD in scripts/fetch-pdfium.*.
+# Vendored 0.9.7 with a small patch that exposes the raw PDFium handles; see
+# third_party/pdfium-render/PATCHES.md. Keep the pdfium_* feature in step with
+# PDFIUM_BUILD in scripts/fetch-pdfium.*.
 # `thread_safe` is required: in 0.9.7, Pdfium::new only calls FPDF_InitLibrary
 # when it is on. Its mutex is uncontended because only the engine thread uses PDFium.
-pdfium-render = { version = "0.9.7", default-features = false, features = ["pdfium_8179", "thread_safe"] }
+pdfium-render = { path = "../../third_party/pdfium-render", default-features = false, features = ["pdfium_8179", "thread_safe"] }
 lru = "0.19"
 png = "0.18"
 serde.workspace = true
+serde_json = "1"
 thiserror.workspace = true
 
 [dev-dependencies]

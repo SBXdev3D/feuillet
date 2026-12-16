@@ -7,15 +7,76 @@
 //!   zoom to get CSS pixels.
 
 use pdfium_render::prelude::{PdfPage, PdfPageRenderRotation, PdfRect};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 /// An axis-aligned rectangle in PDF space.
-#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct Rect {
     pub left: f32,
     pub bottom: f32,
     pub right: f32,
     pub top: f32,
+}
+
+/// A point in PDF space.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct Point {
+    pub x: f32,
+    pub y: f32,
+}
+
+impl Rect {
+    /// The same rectangle with left ≤ right and bottom ≤ top.
+    pub fn normalized(self) -> Rect {
+        Rect {
+            left: self.left.min(self.right),
+            bottom: self.bottom.min(self.top),
+            right: self.left.max(self.right),
+            top: self.bottom.max(self.top),
+        }
+    }
+
+    /// The smallest rectangle holding every point; `None` when there are none.
+    pub fn around(points: impl IntoIterator<Item = Point>) -> Option<Rect> {
+        points.into_iter().fold(None, |acc: Option<Rect>, p| {
+            Some(match acc {
+                None => Rect { left: p.x, bottom: p.y, right: p.x, top: p.y },
+                Some(r) => Rect {
+                    left: r.left.min(p.x),
+                    bottom: r.bottom.min(p.y),
+                    right: r.right.max(p.x),
+                    top: r.top.max(p.y),
+                },
+            })
+        })
+    }
+
+    pub fn union(self, other: Rect) -> Rect {
+        Rect {
+            left: self.left.min(other.left),
+            bottom: self.bottom.min(other.bottom),
+            right: self.right.max(other.right),
+            top: self.top.max(other.top),
+        }
+    }
+
+    pub fn inflate(self, by: f32) -> Rect {
+        Rect { left: self.left - by, bottom: self.bottom - by, right: self.right + by, top: self.top + by }
+    }
+
+    pub fn translate(self, dx: f32, dy: f32) -> Rect {
+        Rect { left: self.left + dx, bottom: self.bottom + dy, right: self.right + dx, top: self.top + dy }
+    }
+
+    pub fn is_finite(&self) -> bool {
+        [self.left, self.bottom, self.right, self.top].iter().all(|v| v.is_finite())
+    }
+}
+
+impl Point {
+    pub fn translate(self, dx: f32, dy: f32) -> Point {
+        Point { x: self.x + dx, y: self.y + dy }
+    }
 }
 
 impl From<PdfRect> for Rect {

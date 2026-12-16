@@ -1,6 +1,8 @@
 [workspace]
 resolver = "3"
 members = ["crates/feuillet-core", "src-tauri"]
+# Vendored crates are dependencies, not members: not formatted, linted or tested here.
+exclude = ["third_party/pdfium-render"]
 
 [workspace.package]
 version = "0.1.0"

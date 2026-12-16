@@ -1,0 +1,297 @@
+//! Safe wrappers over the PDFium calls pdfium-render does not cover.
+//!
+//! Every function here runs on the engine thread, on a page or document the
+//! caller keeps alive for the duration of the call.
+
+use pdfium_render::prelude::{PdfDocument, PdfPage, PdfiumLibraryBindings};
+use pdfium_render::raw::{self, *};
+
+use crate::error::{Error, Result};
+use crate::geometry::{Point, Rect};
+
+/// An RGB colour. Travels as `"#rrggbb"`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Color {
+    pub r: u8,
+    pub g: u8,
+    pub b: u8,
+}
+
+impl Color {
+    pub const BLACK: Color = Color { r: 0, g: 0, b: 0 };
+
+    pub fn hex(&self) -> String {
+        format!("#{:02x}{:02x}{:02x}", self.r, self.g, self.b)
+    }
+
+    pub fn parse(s: &str) -> Option<Color> {
+        let h = s.strip_prefix('#')?;
+        if h.len() != 6 || !h.is_ascii() {
+            return None;
+        }
+        let byte = |i: usize| u8::from_str_radix(&h[i..i + 2], 16).ok();
+        Some(Color { r: byte(0)?, g: byte(2)?, b: byte(4)? })
+    }
+}
+
+impl serde::Serialize for Color {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> std::result::Result<S::Ok, S::Error> {
+        s.serialize_str(&self.hex())
+    }
+}
+
+impl<'de> serde::Deserialize<'de> for Color {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> std::result::Result<Self, D::Error> {
+        let s = String::deserialize(d)?;
+        Color::parse(&s).ok_or_else(|| serde::de::Error::custom(format!("not a #rrggbb colour: {s}")))
+    }
+}
+
+/// The raw handles for one loaded page.
+pub(crate) struct RawPage<'a> {
+    pub(crate) b: &'a dyn PdfiumLibraryBindings,
+    pub(crate) doc: FPDF_DOCUMENT,
+    pub(crate) page: FPDF_PAGE,
+}
+
+impl<'a> RawPage<'a> {
+    pub(crate) fn new(pdf: &PdfDocument<'a>, page: &PdfPage<'_>) -> RawPage<'a> {
+        RawPage { b: raw::bindings(pdf), doc: raw::document(pdf), page: raw::page(page) }
+    }
+
+    pub(crate) fn annot_count(&self) -> u32 {
+        unsafe { self.b.FPDFPage_GetAnnotCount(self.page) }.max(0) as u32
+    }
+
+    pub(crate) fn annot(&self, index: u32) -> Result<Annot<'a>> {
+        let h = unsafe { self.b.FPDFPage_GetAnnot(self.page, index as i32) };
+        if h.is_null() {
+            return Err(Error::InvalidRequest(format!("no annotation {index} on this page")));
+        }
+        Ok(Annot { b: self.b, h })
+    }
+
+    pub(crate) fn create_annot(&self, subtype: u32) -> Result<Annot<'a>> {
+        let h = unsafe { self.b.FPDFPage_CreateAnnot(self.page, subtype as FPDF_ANNOTATION_SUBTYPE) };
+        if h.is_null() {
+            return Err(Error::Pdfium("could not create the annotation".into()));
+        }
+        Ok(Annot { b: self.b, h })
+    }
+
+    pub(crate) fn remove_annot(&self, index: u32) -> Result<()> {
+        if unsafe { self.b.FPDFPage_RemoveAnnot(self.page, index as i32) } == 0 {
+            return Err(Error::InvalidRequest(format!("no annotation {index} on this page")));
+        }
+        Ok(())
+    }
+
+    /// A new text object in one of the 14 standard fonts. It belongs to the
+    /// caller until it is handed to a page or an annotation.
+    pub(crate) fn new_text(&self, font: &str, size: f32, text: &str, color: Color) -> Result<TextObject<'a>> {
+        let h = unsafe { self.b.FPDFPageObj_NewTextObj(self.doc, font, size) };
+        if h.is_null() {
+            return Err(Error::Pdfium(format!("could not create text in {font}")));
+        }
+        let obj = TextObject { b: self.b, h, owned: true };
+        unsafe {
+            self.b.FPDFText_SetText_str(h, text);
+            self.b.FPDFPageObj_SetFillColor(h, color.r as u32, color.g as u32, color.b as u32, 255);
+        }
+        Ok(obj)
+    }
+}
+
+/// An open annotation handle, closed on drop.
+pub(crate) struct Annot<'a> {
+    b: &'a dyn PdfiumLibraryBindings,
+    h: FPDF_ANNOTATION,
+}
+
+impl Drop for Annot<'_> {
+    fn drop(&mut self) {
+        unsafe { self.b.FPDFPage_CloseAnnot(self.h) }
+    }
+}
+
+impl<'a> Annot<'a> {
+    pub(crate) fn subtype(&self) -> u32 {
+        unsafe { self.b.FPDFAnnot_GetSubtype(self.h) as u32 }
+    }
+
+    pub(crate) fn rect(&self) -> Option<Rect> {
+        let mut r = FS_RECTF { left: 0.0, top: 0.0, right: 0.0, bottom: 0.0 };
+        (unsafe { self.b.FPDFAnnot_GetRect(self.h, &mut r) } != 0)
+            .then(|| Rect { left: r.left, bottom: r.bottom, right: r.right, top: r.top }.normalized())
+    }
+
+    pub(crate) fn set_rect(&self, r: Rect) -> Result<()> {
+        let r = FS_RECTF { left: r.left, top: r.top, right: r.right, bottom: r.bottom };
+        self.check(unsafe { self.b.FPDFAnnot_SetRect(self.h, &r) }, "set the annotation's rectangle")
+    }
+
+    /// The stroke colour. PDFium only reports it while the annotation has no
+    /// appearance stream yet.
+    pub(crate) fn color(&self) -> Option<Color> {
+        let (mut r, mut g, mut b, mut a) = (0, 0, 0, 0);
+        let ok = unsafe {
+            self.b.FPDFAnnot_GetColor(
+                self.h,
+                FPDFANNOT_COLORTYPE_FPDFANNOT_COLORTYPE_Color,
+                &mut r,
+                &mut g,
+                &mut b,
+                &mut a,
+            )
+        };
+        (ok != 0).then_some(Color { r: r as u8, g: g as u8, b: b as u8 })
+    }
+
+    pub(crate) fn set_color(&self, c: Color) -> Result<()> {
+        let ok = unsafe {
+            self.b.FPDFAnnot_SetColor(
+                self.h,
+                FPDFANNOT_COLORTYPE_FPDFANNOT_COLORTYPE_Color,
+                c.r as u32,
+                c.g as u32,
+                c.b as u32,
+                255,
+            )
+        };
+        self.check(ok, "set the annotation's colour")
+    }
+
+    pub(crate) fn set_border_width(&self, width: f32) -> Result<()> {
+        self.check(unsafe { self.b.FPDFAnnot_SetBorder(self.h, 0.0, 0.0, width) }, "set the border width")
+    }
+
+    pub(crate) fn set_flags(&self, flags: i32) -> Result<()> {
+        self.check(unsafe { self.b.FPDFAnnot_SetFlags(self.h, flags) }, "set the annotation's flags")
+    }
+
+    pub(crate) fn string(&self, key: &str) -> Option<String> {
+        let len = unsafe { self.b.FPDFAnnot_GetStringValue(self.h, key, std::ptr::null_mut(), 0) };
+        if len <= 2 {
+            return None;
+        }
+        let mut buf = vec![0u16; len as usize / 2];
+        unsafe { self.b.FPDFAnnot_GetStringValue(self.h, key, buf.as_mut_ptr(), len) };
+        let end = buf.iter().position(|&c| c == 0).unwrap_or(buf.len());
+        Some(String::from_utf16_lossy(&buf[..end])).filter(|s| !s.is_empty())
+    }
+
+    pub(crate) fn set_string(&self, key: &str, value: &str) -> Result<()> {
+        self.check(unsafe { self.b.FPDFAnnot_SetStringValue_str(self.h, key, value) }, "set a text value")
+    }
+
+    pub(crate) fn add_ink_stroke(&self, points: &[Point]) -> Result<()> {
+        let pts: Vec<FS_POINTF> = points.iter().map(|p| FS_POINTF { x: p.x, y: p.y }).collect();
+        let index = unsafe { self.b.FPDFAnnot_AddInkStroke(self.h, pts.as_ptr(), pts.len()) };
+        if index < 0 {
+            return Err(Error::Pdfium("could not add an ink stroke".into()));
+        }
+        Ok(())
+    }
+
+    /// Appends one quadrilateral covering `r`, in the order the PDF spec uses:
+    /// top left, top right, bottom left, bottom right.
+    pub(crate) fn append_quad(&self, r: Rect) -> Result<()> {
+        let q = FS_QUADPOINTSF {
+            x1: r.left,
+            y1: r.top,
+            x2: r.right,
+            y2: r.top,
+            x3: r.left,
+            y3: r.bottom,
+            x4: r.right,
+            y4: r.bottom,
+        };
+        self.check(unsafe { self.b.FPDFAnnot_AppendAttachmentPoints(self.h, &q) }, "add a quadrilateral")
+    }
+
+    /// Moves `obj` into this annotation's appearance stream. Works for ink and
+    /// stamp annotations only.
+    pub(crate) fn append_object(&self, mut obj: TextObject<'_>) -> Result<()> {
+        let ok = unsafe { self.b.FPDFAnnot_AppendObject(self.h, obj.h) };
+        if ok != 0 {
+            obj.owned = false;
+        }
+        self.check(ok, "add text to the annotation")
+    }
+
+    fn check(&self, ok: FPDF_BOOL, what: &str) -> Result<()> {
+        if ok == 0 { Err(Error::Pdfium(format!("could not {what}"))) } else { Ok(()) }
+    }
+}
+
+/// A text object that is not on a page yet. Destroyed on drop unless it was
+/// handed over.
+pub(crate) struct TextObject<'a> {
+    b: &'a dyn PdfiumLibraryBindings,
+    h: FPDF_PAGEOBJECT,
+    owned: bool,
+}
+
+impl TextObject<'_> {
+    /// Applies the matrix `[a b c d e f]` on top of the current one.
+    pub(crate) fn transform(&self, m: [f32; 6]) {
+        let [a, b, c, d, e, f] = m.map(f64::from);
+        unsafe { self.b.FPDFPageObj_Transform(self.h, a, b, c, d, e, f) }
+    }
+
+    pub(crate) fn bounds(&self) -> Option<Rect> {
+        let (mut l, mut b, mut r, mut t) = (0.0, 0.0, 0.0, 0.0);
+        (unsafe { self.b.FPDFPageObj_GetBounds(self.h, &mut l, &mut b, &mut r, &mut t) } != 0)
+            .then_some(Rect { left: l, bottom: b, right: r, top: t })
+    }
+}
+
+impl Drop for TextObject<'_> {
+    fn drop(&mut self) {
+        if self.owned {
+            unsafe { self.b.FPDFPageObj_Destroy(self.h) }
+        }
+    }
+}
+
+/// The current time as a PDF date string, in UTC.
+pub(crate) fn pdf_date_now() -> String {
+    let secs = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(0);
+    let (days, rem) = (secs.div_euclid(86_400), secs.rem_euclid(86_400));
+    // Civil date from days since 1970-01-01 (Howard Hinnant's algorithm).
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z - era * 146_097;
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let day = doy - (153 * mp + 2) / 5 + 1;
+    let month = if mp < 10 { mp + 3 } else { mp - 9 };
+    let year = yoe + era * 400 + i64::from(month <= 2);
+    format!("D:{year:04}{month:02}{day:02}{:02}{:02}{:02}Z", rem / 3600, rem % 3600 / 60, rem % 60)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn colours_round_trip_as_hex() {
+        let c = Color::parse("#1a2B3c").unwrap();
+        assert_eq!(c, Color { r: 0x1a, g: 0x2b, b: 0x3c });
+        assert_eq!(c.hex(), "#1a2b3c");
+        assert_eq!(Color::parse("1a2b3c"), None);
+        assert_eq!(Color::parse("#12345"), None);
+        assert_eq!(Color::parse("#gg0000"), None);
+    }
+
+    #[test]
+    fn pdf_dates_parse_back() {
+        let date = pdf_date_now();
+        let iso = crate::parse_pdf_date(&date).expect("our own dates parse");
+        assert!(iso.starts_with("20"), "{iso}");
+    }
+}

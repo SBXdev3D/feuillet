@@ -41,3 +41,21 @@ export function formatDate(value: string): string {
 
 export const isMac = /Mac|iPhone|iPad/.test(navigator.platform);
 export const modKey = isMac ? "⌘" : "Ctrl+";
+
+/** Names for annotation kinds, as the UI shows them. */
+export const KIND_LABELS: Record<string, string> = {
+  highlight: "Highlight",
+  underline: "Underline",
+  strikeOut: "Strike-out",
+  squiggly: "Squiggly",
+  note: "Note",
+  textBox: "Text box",
+  ink: "Drawing",
+  square: "Rectangle",
+  circle: "Ellipse",
+  arrow: "Arrow",
+  freeText: "Text box",
+  stamp: "Stamp",
+  line: "Line",
+  other: "Annotation",
+};

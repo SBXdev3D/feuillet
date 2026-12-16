@@ -1,0 +1,200 @@
+<script lang="ts">
+  import type { Color } from "../lib/api";
+  import {
+    DRAW_TOOLS,
+    FONT_SIZES,
+    MARKUP_TOOLS,
+    PALETTE,
+    TOOL_LABELS,
+    WIDTHS,
+    editor,
+    isDrawTool,
+    isMarkupTool,
+  } from "../lib/editor.svelte";
+  import { KIND_LABELS } from "../lib/format";
+
+  // Shown while a tool is active, or while an annotation is selected.
+  const tool = $derived(editor.tool);
+  const selected = $derived(editor.tool === "select" ? editor.selectedAnnotation : null);
+  const spec = $derived(selected?.spec ?? null);
+
+  const color = $derived(selected ? (selected.color ?? "") : editor.colorFor(tool));
+  const width = $derived(spec && "width" in spec ? spec.width : editor.width);
+  const size = $derived(spec?.kind === "textBox" ? spec.size : editor.fontSize);
+  const showWidth = $derived(selected ? !!spec && "width" in spec : isDrawTool(tool));
+  const showSize = $derived(selected ? spec?.kind === "textBox" : tool === "text");
+  const showColor = $derived(selected ? !!spec : true);
+
+  function pickColor(c: Color) {
+    if (selected) editor.restyle({ color: c });
+    else editor.setColorFor(tool, c);
+  }
+
+  function pickWidth(e: Event) {
+    const w = Number((e.currentTarget as HTMLSelectElement).value);
+    if (selected) editor.restyle({ width: w });
+    else editor.width = w;
+  }
+
+  function pickSize(e: Event) {
+    const s = Number((e.currentTarget as HTMLSelectElement).value);
+    if (selected) editor.restyle({ size: s });
+    else editor.fontSize = s;
+  }
+
+  function editText() {
+    const s = editor.selected;
+    if (s) editor.editText(s.page, s.index);
+  }
+
+  const hasText = $derived(selected?.kind === "note" || selected?.kind === "textBox");
+</script>
+
+{#if tool !== "select" || selected}
+  <div class="context" role="toolbar" aria-label="Tool options">
+    {#if selected}
+      <span class="label">{KIND_LABELS[selected.kind] ?? selected.subtype}</span>
+    {:else if isMarkupTool(tool)}
+      <div class="segmented" role="radiogroup" aria-label="Markup style">
+        {#each MARKUP_TOOLS as t (t)}
+          <button role="radio" aria-checked={tool === t} class:on={tool === t} onclick={() => editor.setTool(t)}>{TOOL_LABELS[t]}</button>
+        {/each}
+      </div>
+    {:else if isDrawTool(tool)}
+      <div class="segmented" role="radiogroup" aria-label="Shape">
+        {#each DRAW_TOOLS as t (t)}
+          <button role="radio" aria-checked={tool === t} class:on={tool === t} onclick={() => editor.setTool(t)}>{TOOL_LABELS[t]}</button>
+        {/each}
+      </div>
+    {:else}
+      <span class="label">{TOOL_LABELS[tool]}</span>
+    {/if}
+
+    {#if showColor}
+      <span class="sep"></span>
+      <div class="swatches" role="radiogroup" aria-label="Colour">
+        {#each PALETTE as c (c)}
+          <button
+            class="swatch"
+            role="radio"
+            aria-checked={color === c}
+            aria-label={c}
+            class:on={color === c}
+            style:--c={c}
+            onclick={() => pickColor(c)}
+          ></button>
+        {/each}
+      </div>
+    {/if}
+
+    {#if showWidth}
+      <label class="field">
+        Width
+        <select value={width} onchange={pickWidth}>
+          {#each WIDTHS as w (w)}<option value={w}>{w} pt</option>{/each}
+          {#if !WIDTHS.includes(width)}<option value={width}>{width} pt</option>{/if}
+        </select>
+      </label>
+    {/if}
+
+    {#if showSize}
+      <label class="field">
+        Size
+        <select value={size} onchange={pickSize}>
+          {#each FONT_SIZES as s (s)}<option value={s}>{s} pt</option>{/each}
+          {#if !FONT_SIZES.includes(size)}<option value={size}>{size} pt</option>{/if}
+        </select>
+      </label>
+    {/if}
+
+    {#if selected}
+      <span class="sep"></span>
+      <button onclick={editText}>{hasText ? "Edit text" : "Comment"}</button>
+      <button class="danger" onclick={() => editor.deleteSelected()} title="Delete (⌫)">Delete</button>
+      {#if !spec}
+        <span class="hint">Made in another app: you can move, comment or delete it.</span>
+      {/if}
+    {:else if tool === "text" || tool === "note"}
+      <span class="hint">Click on the page to place it.</span>
+    {:else if isMarkupTool(tool)}
+      <span class="hint">Select text to mark it up.</span>
+    {/if}
+
+    <button class="done" onclick={() => (selected ? (editor.selected = null) : editor.setTool("select"))}>Done</button>
+  </div>
+{/if}
+
+<style>
+  .context {
+    height: 36px;
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 0 10px;
+    background: var(--surface);
+    border-bottom: 1px solid var(--line);
+    font-size: 12px;
+    white-space: nowrap;
+    overflow-x: auto;
+  }
+  .label {
+    font-weight: 600;
+  }
+  .segmented {
+    display: flex;
+    gap: 2px;
+  }
+  .segmented button {
+    padding: 3px 8px;
+    color: var(--muted);
+  }
+  .segmented button.on {
+    color: var(--text);
+    background: var(--surface-hover);
+  }
+  .sep {
+    width: 1px;
+    height: 18px;
+    background: var(--line);
+  }
+  .swatches {
+    display: flex;
+    gap: 4px;
+  }
+  .swatch {
+    width: 18px;
+    height: 18px;
+    padding: 0;
+    border-radius: 4px;
+    background: var(--c);
+    border: 1px solid rgba(0, 0, 0, 0.15);
+  }
+  .swatch.on {
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
+  }
+  .field {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    color: var(--muted);
+  }
+  .field select {
+    font: inherit;
+    color: var(--text);
+    background: transparent;
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    padding: 2px 4px;
+  }
+  .hint {
+    color: var(--muted);
+  }
+  .danger {
+    color: var(--danger);
+  }
+  .done {
+    margin-left: auto;
+  }
+</style>

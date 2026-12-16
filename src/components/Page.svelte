@@ -4,6 +4,7 @@
   import TileGrid from "./TileGrid.svelte";
   import TextLayer from "./TextLayer.svelte";
   import SearchLayer from "./SearchLayer.svelte";
+  import AnnotLayer from "./AnnotLayer.svelte";
 
   let { index }: { index: number } = $props();
 
@@ -13,7 +14,7 @@
   const tiled = $derived(viewer.isTiled(index));
 
   const previewUrl = $derived(
-    pageImageUrl({ doc: doc.id, page: index, rev: doc.rev, scale: PREVIEW_SCALE, preview: true }),
+    pageImageUrl({ doc: doc.id, page: index, rev: viewer.pageRev(index), scale: PREVIEW_SCALE, preview: true }),
   );
 
   // The sharp image. A new one loads hidden and replaces the old one only once
@@ -21,7 +22,7 @@
   const sharpScale = $derived(viewer.renderScale);
   const wantSharp = $derived(
     shown && !tiled && sharpScale > PREVIEW_SCALE * 1.05
-      ? pageImageUrl({ doc: doc.id, page: index, rev: doc.rev, scale: sharpScale })
+      ? pageImageUrl({ doc: doc.id, page: index, rev: viewer.pageRev(index), scale: sharpScale })
       : null,
   );
   let displayed = $state<string | null>(null);
@@ -77,6 +78,7 @@
     {/if}
     <SearchLayer {index} />
     <TextLayer {index} />
+    <AnnotLayer {index} />
   {/if}
 </div>
 

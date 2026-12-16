@@ -1,9 +1,10 @@
 <script lang="ts">
   import { session } from "../lib/stores.svelte";
+  import AnnotationList from "./AnnotationList.svelte";
   import OutlineTree from "./OutlineTree.svelte";
   import Thumbnails from "./Thumbnails.svelte";
 
-  type Tab = "thumbnails" | "outline";
+  type Tab = "thumbnails" | "outline" | "annotations";
   let tab = $state<Tab>("thumbnails");
 
   // Prefer the outline when a document has one.
@@ -25,11 +26,15 @@
     <button role="tab" aria-selected={tab === "outline"} class:active={tab === "outline"} onclick={() => (tab = "outline")}>
       Outline
     </button>
-    <button role="tab" aria-selected="false" disabled title="Arrives with annotations">Annotations</button>
+    <button role="tab" aria-selected={tab === "annotations"} class:active={tab === "annotations"} onclick={() => (tab = "annotations")}>
+      Annotations
+    </button>
   </div>
   <div class="body" role="tabpanel">
     {#if tab === "thumbnails"}
       <Thumbnails />
+    {:else if tab === "annotations"}
+      <AnnotationList />
     {:else if session.outline.length}
       <div class="scroll"><OutlineTree items={session.outline} /></div>
     {:else}

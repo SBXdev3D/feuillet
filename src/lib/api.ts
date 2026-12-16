@@ -32,6 +32,10 @@ export interface DocInfo {
   pages: PageSize[];
   metadata: Metadata;
   hasOutline: boolean;
+  /** Unsaved changes. */
+  dirty: boolean;
+  canUndo: boolean;
+  canRedo: boolean;
 }
 
 export interface OutlineItem {
@@ -50,6 +54,9 @@ export type ErrorKind =
   | "wrongPassword"
   | "invalidPdf"
   | "unknownDocument"
+  | "pageOutOfRange"
+  | "invalidRequest"
+  | "cancelled"
   | "io"
   | "pdfium";
 
@@ -156,3 +163,90 @@ export function pageImageUrl(r: ImageRequest): string {
   if (r.retry) url += `&retry=${r.retry}`;
   return url;
 }
+
+// ---- Editing (Phase 3) ------------------------------------------------------
+
+/** "#rrggbb" */
+export type Color = string;
+
+/** A point in PDF space. */
+export interface Point {
+  x: number;
+  y: number;
+}
+
+export type MarkupStyle = "highlight" | "underline" | "strikeOut" | "squiggly";
+export type ShapeKind = "square" | "circle";
+
+/** Everything needed to build one annotation; mirrors feuillet-core's AnnotSpec. */
+export type AnnotSpec =
+  | { kind: "markup"; style: MarkupStyle; quads: Rect[]; color: Color }
+  | { kind: "note"; at: Point; text: string; color: Color }
+  | { kind: "textBox"; at: Point; text: string; size: number; color: Color; rotation?: number }
+  | { kind: "ink"; strokes: Point[][]; color: Color; width: number }
+  | { kind: "shape"; shape: ShapeKind; rect: Rect; color: Color; width: number }
+  | { kind: "arrow"; from: Point; to: Point; color: Color; width: number };
+
+export type AnnotEdit =
+  | { op: "replace"; spec: AnnotSpec }
+  | { op: "move"; dx: number; dy: number }
+  | { op: "setText"; text: string };
+
+export type AnnotKind =
+  | MarkupStyle
+  | "note"
+  | "textBox"
+  | "ink"
+  | ShapeKind
+  | "arrow"
+  | "freeText"
+  | "stamp"
+  | "line"
+  | "other";
+
+export interface Annotation {
+  /** Position in the page's list; changes after edits, so list again. */
+  index: number;
+  kind: AnnotKind;
+  subtype: string;
+  rect: Rect;
+  color: Color | null;
+  contents: string | null;
+  modified: string | null;
+  /** Present on annotations made in Feuillet. */
+  spec: AnnotSpec | null;
+}
+
+export interface PageAnnotations {
+  page: number;
+  geometry: PageGeometry;
+  annotations: Annotation[];
+}
+
+export interface DocState {
+  rev: number;
+  /** Pages whose images changed; null means all of them (fetch info again). */
+  changed: number[] | null;
+  dirty: boolean;
+  canUndo: boolean;
+  canRedo: boolean;
+}
+
+export interface Edited<T> {
+  state: DocState;
+  value: T;
+}
+
+export const editApi = {
+  listAnnots: (doc: DocId, page: number) => invoke<PageAnnotations>("list_annots", { doc, page }),
+  allAnnots: (doc: DocId) => invoke<PageAnnotations[]>("all_annots", { doc }),
+  addAnnot: (doc: DocId, page: number, spec: AnnotSpec) => invoke<Edited<number>>("add_annot", { doc, page, spec }),
+  updateAnnot: (doc: DocId, page: number, index: number, edit: AnnotEdit) =>
+    invoke<Edited<number>>("update_annot", { doc, page, index, edit }),
+  deleteAnnot: (doc: DocId, page: number, index: number) =>
+    invoke<Edited<null>>("delete_annot", { doc, page, index }),
+  undo: (doc: DocId) => invoke<DocState>("undo", { doc }),
+  redo: (doc: DocId) => invoke<DocState>("redo", { doc }),
+  save: (doc: DocId) => invoke<DocState>("save", { doc }),
+  saveAs: (doc: DocId, path: string) => invoke<DocInfo>("save_as", { doc, path }),
+};

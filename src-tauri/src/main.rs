@@ -5,7 +5,7 @@ mod commands;
 mod protocol;
 mod state;
 
-use tauri::Manager;
+use tauri::{Emitter, Manager, RunEvent};
 
 fn main() {
     tauri::Builder::default()
@@ -25,9 +25,29 @@ fn main() {
             commands::page_text,
             commands::search,
             commands::set_wanted_pages,
+            commands::list_annots,
+            commands::all_annots,
+            commands::add_annot,
+            commands::update_annot,
+            commands::delete_annot,
+            commands::undo,
+            commands::redo,
+            commands::save,
+            commands::save_as,
             commands::ui_log,
             commands::smoke_mode,
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running Feuillet");
+        .build(tauri::generate_context!())
+        .expect("error while building Feuillet")
+        .run(|app, event| {
+            // Quitting (⌘Q, or the last window going away) with unsaved changes:
+            // stay open and let the window ask what to do. It closes the
+            // document and the window itself once the user has decided.
+            if let RunEvent::ExitRequested { code: None, api, .. } = &event
+                && app.state::<state::AppState>().has_unsaved_changes()
+            {
+                api.prevent_exit();
+                let _ = app.emit_to("main", "feuillet://quit-requested", ());
+            }
+        });
 }
