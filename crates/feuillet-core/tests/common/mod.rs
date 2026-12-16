@@ -1,0 +1,268 @@
+//! Shared test setup: one engine for the whole test binary, and a tiny PDF
+//! writer so tests build exactly the files they need instead of shipping
+//! third-party samples.
+
+#![allow(dead_code)]
+
+use std::path::PathBuf;
+use std::sync::OnceLock;
+
+use feuillet_core::Engine;
+use md5::{Digest, Md5};
+
+/// PDFium can be bound once per process, so every test shares this engine.
+pub fn engine() -> &'static Engine {
+    static ENGINE: OnceLock<Engine> = OnceLock::new();
+    ENGINE.get_or_init(|| {
+        let lib = pdfium_path();
+        assert!(
+            lib.exists(),
+            "PDFium not found at {}. Run scripts/fetch-pdfium.sh (or .ps1) first, \
+             or set FEUILLET_PDFIUM to the library path.",
+            lib.display()
+        );
+        Engine::start(&lib).expect("engine starts")
+    })
+}
+
+pub fn pdfium_path() -> PathBuf {
+    if let Some(path) = std::env::var_os("FEUILLET_PDFIUM") {
+        return path.into();
+    }
+    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../../vendor/pdfium")
+        .join(feuillet_core::pdfium_library_name())
+}
+
+/// A bookmark: title, target page (if any), whether to point there through a
+/// GoTo action instead of /Dest, and children.
+pub struct Bookmark {
+    pub title: &'static str,
+    pub page: Option<usize>,
+    pub via_action: bool,
+    pub children: Vec<Bookmark>,
+}
+
+impl Bookmark {
+    pub fn to(title: &'static str, page: usize) -> Self {
+        Bookmark { title, page: Some(page), via_action: false, children: vec![] }
+    }
+}
+
+/// Builds a small but valid PDF.
+#[derive(Default)]
+pub struct PdfBuilder {
+    version: Option<&'static str>,
+    /// (width, height, /Rotate)
+    pages: Vec<(f32, f32, i32)>,
+    info: Vec<(&'static str, &'static str)>,
+    outline: Vec<Bookmark>,
+    user_password: Option<&'static str>,
+}
+
+impl PdfBuilder {
+    pub fn new() -> Self {
+        PdfBuilder { version: Some("1.7"), ..Default::default() }
+    }
+    pub fn version(mut self, v: &'static str) -> Self {
+        self.version = Some(v);
+        self
+    }
+    pub fn page(mut self, width: f32, height: f32) -> Self {
+        self.pages.push((width, height, 0));
+        self
+    }
+    pub fn rotated_page(mut self, width: f32, height: f32, rotate: i32) -> Self {
+        self.pages.push((width, height, rotate));
+        self
+    }
+    pub fn pages(mut self, n: usize, width: f32, height: f32) -> Self {
+        self.pages.extend(std::iter::repeat_n((width, height, 0), n));
+        self
+    }
+    pub fn info(mut self, key: &'static str, value: &'static str) -> Self {
+        self.info.push((key, value));
+        self
+    }
+    pub fn outline(mut self, items: Vec<Bookmark>) -> Self {
+        self.outline = items;
+        self
+    }
+    /// Encrypts with the standard security handler (RC4, 40-bit, revision 2).
+    /// Info and outline strings are not encrypted, so leave them empty.
+    pub fn user_password(mut self, password: &'static str) -> Self {
+        self.user_password = Some(password);
+        self
+    }
+
+    pub fn build(self) -> Vec<u8> {
+        assert!(
+            self.user_password.is_none() || (self.info.is_empty() && self.outline.is_empty()),
+            "encrypted fixtures carry no strings"
+        );
+        let mut objs: Vec<String> = Vec::new(); // objs[i] is object i + 1
+        let mut alloc = |objs: &mut Vec<String>| {
+            objs.push(String::new());
+            objs.len()
+        };
+
+        let catalog = alloc(&mut objs);
+        let pages_root = alloc(&mut objs);
+        let page_ids: Vec<usize> = self.pages.iter().map(|_| alloc(&mut objs)).collect();
+
+        for (&(w, h, rotate), &id) in self.pages.iter().zip(&page_ids) {
+            objs[id - 1] = format!(
+                "<< /Type /Page /Parent {pages_root} 0 R /MediaBox [0 0 {w} {h}] /Rotate {rotate} /Resources << >> >>"
+            );
+        }
+        let kids: Vec<String> = page_ids.iter().map(|id| format!("{id} 0 R")).collect();
+        objs[pages_root - 1] =
+            format!("<< /Type /Pages /Kids [{}] /Count {} >>", kids.join(" "), page_ids.len());
+
+        let mut catalog_extra = String::new();
+        if !self.outline.is_empty() {
+            let root = alloc(&mut objs);
+            let (first, last, count) = write_bookmarks(&self.outline, root, &page_ids, &mut objs, &mut alloc);
+            objs[root - 1] =
+                format!("<< /Type /Outlines /First {first} 0 R /Last {last} 0 R /Count {count} >>");
+            catalog_extra = format!(" /Outlines {root} 0 R");
+        }
+        objs[catalog - 1] = format!("<< /Type /Catalog /Pages {pages_root} 0 R{catalog_extra} >>");
+
+        let mut trailer_extra = String::new();
+        if !self.info.is_empty() {
+            let info = alloc(&mut objs);
+            let entries: Vec<String> =
+                self.info.iter().map(|(k, v)| format!("/{k} ({})", escape(v))).collect();
+            objs[info - 1] = format!("<< {} >>", entries.join(" "));
+            trailer_extra.push_str(&format!(" /Info {info} 0 R"));
+        }
+
+        let file_id = *b"feuillet-fixture";
+        if let Some(password) = self.user_password {
+            let (o, u) = rc4_40_entries(password, &file_id);
+            let encrypt = alloc(&mut objs);
+            objs[encrypt - 1] = format!(
+                "<< /Filter /Standard /V 1 /R 2 /Length 40 /P -4 /O <{}> /U <{}> >>",
+                hex(&o),
+                hex(&u)
+            );
+            trailer_extra.push_str(&format!(" /Encrypt {encrypt} 0 R"));
+        }
+
+        // Serialise with a correct cross-reference table.
+        let mut out = format!("%PDF-{}\n%\u{e2}\u{e3}\n", self.version.unwrap_or("1.7")).into_bytes();
+        let mut offsets = Vec::with_capacity(objs.len());
+        for (i, body) in objs.iter().enumerate() {
+            offsets.push(out.len());
+            out.extend_from_slice(format!("{} 0 obj\n{body}\nendobj\n", i + 1).as_bytes());
+        }
+        let xref = out.len();
+        out.extend_from_slice(format!("xref\n0 {}\n0000000000 65535 f \n", objs.len() + 1).as_bytes());
+        for off in offsets {
+            out.extend_from_slice(format!("{off:010} 00000 n \n").as_bytes());
+        }
+        let id = hex(&file_id);
+        out.extend_from_slice(
+            format!(
+                "trailer\n<< /Size {} /Root {catalog} 0 R{trailer_extra} /ID [<{id}> <{id}>] >>\nstartxref\n{xref}\n%%EOF\n",
+                objs.len() + 1
+            )
+            .as_bytes(),
+        );
+        out
+    }
+}
+
+/// Writes one level of bookmarks; returns (first id, last id, visible count).
+fn write_bookmarks(
+    items: &[Bookmark],
+    parent: usize,
+    page_ids: &[usize],
+    objs: &mut Vec<String>,
+    alloc: &mut impl FnMut(&mut Vec<String>) -> usize,
+) -> (usize, usize, usize) {
+    let ids: Vec<usize> = items.iter().map(|_| alloc(objs)).collect();
+    let mut count = items.len();
+    for (i, item) in items.iter().enumerate() {
+        let mut dict = format!("<< /Title ({}) /Parent {parent} 0 R", escape(item.title));
+        if i > 0 {
+            dict.push_str(&format!(" /Prev {} 0 R", ids[i - 1]));
+        }
+        if i + 1 < ids.len() {
+            dict.push_str(&format!(" /Next {} 0 R", ids[i + 1]));
+        }
+        if let Some(page) = item.page {
+            let dest = format!("[{} 0 R /Fit]", page_ids[page]);
+            if item.via_action {
+                dict.push_str(&format!(" /A << /S /GoTo /D {dest} >>"));
+            } else {
+                dict.push_str(&format!(" /Dest {dest}"));
+            }
+        }
+        if !item.children.is_empty() {
+            let (first, last, n) = write_bookmarks(&item.children, ids[i], page_ids, objs, alloc);
+            dict.push_str(&format!(" /First {first} 0 R /Last {last} 0 R /Count {n}"));
+            count += n;
+        }
+        dict.push_str(" >>");
+        objs[ids[i] - 1] = dict;
+    }
+    (ids[0], *ids.last().unwrap(), count)
+}
+
+fn escape(s: &str) -> String {
+    s.replace('\\', "\\\\").replace('(', "\\(").replace(')', "\\)")
+}
+
+fn hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|b| format!("{b:02X}")).collect()
+}
+
+const PAD: [u8; 32] = [
+    0x28, 0xBF, 0x4E, 0x5E, 0x4E, 0x75, 0x8A, 0x41, 0x64, 0x00, 0x4E, 0x56, 0xFF, 0xFA, 0x01, 0x08, 0x2E,
+    0x2E, 0x00, 0xB6, 0xD0, 0x68, 0x3E, 0x80, 0x2F, 0x0C, 0xA9, 0xFE, 0x64, 0x53, 0x69, 0x7A,
+];
+
+fn padded(password: &str) -> [u8; 32] {
+    let mut out = PAD;
+    let bytes = password.as_bytes();
+    let n = bytes.len().min(32);
+    out[..n].copy_from_slice(&bytes[..n]);
+    out[n..].copy_from_slice(&PAD[..32 - n]);
+    out
+}
+
+fn rc4(key: &[u8], data: &[u8]) -> Vec<u8> {
+    let mut s: Vec<u8> = (0..=255).collect();
+    let mut j = 0u8;
+    for i in 0..256 {
+        j = j.wrapping_add(s[i]).wrapping_add(key[i % key.len()]);
+        s.swap(i, j as usize);
+    }
+    let (mut i, mut j) = (0u8, 0u8);
+    data.iter()
+        .map(|&b| {
+            i = i.wrapping_add(1);
+            j = j.wrapping_add(s[i as usize]);
+            s.swap(i as usize, j as usize);
+            b ^ s[s[i as usize].wrapping_add(s[j as usize]) as usize]
+        })
+        .collect()
+}
+
+/// /O and /U for revision 2, owner password = user password (PDF 1.7, 7.6.3.3–4).
+fn rc4_40_entries(password: &str, file_id: &[u8]) -> (Vec<u8>, Vec<u8>) {
+    let pw = padded(password);
+    let owner_key = &Md5::digest(pw)[..5];
+    let o = rc4(owner_key, &pw);
+
+    let mut h = Md5::new();
+    h.update(pw);
+    h.update(&o);
+    h.update((-4i32).to_le_bytes());
+    h.update(file_id);
+    let key = &h.finalize()[..5];
+    let u = rc4(key, &PAD);
+    (o, u)
+}

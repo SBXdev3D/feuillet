@@ -1,0 +1,19 @@
+[package]
+name = "feuillet-core"
+description = "PDF engine for Feuillet: every PDF operation, no UI."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+# Keep the pdfium_* feature in step with PDFIUM_BUILD in scripts/fetch-pdfium.*.
+# `thread_safe` is required: in 0.9.7, Pdfium::new only calls FPDF_InitLibrary
+# when it is on. Its mutex is uncontended because only the engine thread uses PDFium.
+pdfium-render = { version = "0.9.7", default-features = false, features = ["pdfium_8179", "thread_safe"] }
+serde.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+md-5 = "0.11"

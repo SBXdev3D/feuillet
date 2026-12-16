@@ -1,0 +1,6 @@
+{
+  "bundle": {
+    "macOS": { "frameworks": ["../vendor/pdfium/libpdfium.dylib"], "minimumSystemVersion": "11.0" },
+    "resources": { "../vendor/pdfium/LICENSE": "PDFIUM-LICENSE" }
+  }
+}
