@@ -3,7 +3,8 @@
 //! Undo keeps whole-document snapshots: before each edit the engine saves the
 //! document to bytes and pushes them on the undo stack. Undo reloads the bytes
 //! from before the edit, redo the bytes from after it. This is always correct,
-//! whatever the edit did, at the cost of memory on very large files.
+//! whatever the edit did. Snapshots share their unchanged parts (see
+//! `snapshot`), so on a large file each step costs about what it changed.
 //!
 //! Saving writes to a temporary file next to the original and renames it over
 //! the original, so a crash never leaves a half-written PDF.
@@ -17,10 +18,12 @@ use serde::Serialize;
 use crate::document::DocInfo;
 use crate::engine::{DocId, Engine, OpenDocument, Workspace};
 use crate::error::{Error, Result};
+use crate::snapshot::{ChunkStore, Snapshot};
 
 /// Undo steps kept per document.
 pub const MAX_UNDO_STEPS: usize = 30;
-/// Total snapshot bytes kept per document; the oldest steps go first.
+/// Snapshot bytes kept per document, shared parts counted once; the oldest
+/// steps go first.
 pub const MAX_UNDO_BYTES: usize = 512 * 1024 * 1024;
 
 /// A document's edit state, returned by every edit, undo and redo.
@@ -45,7 +48,7 @@ pub struct Edited<T> {
 }
 
 struct Step {
-    bytes: Vec<u8>,
+    bytes: Snapshot,
     /// The state id these bytes belong to.
     state: u64,
     /// Pages that differ between this step and its neighbour.
@@ -62,6 +65,7 @@ pub(crate) struct History {
     next_state: u64,
     /// The state that matches the file on disk, if any.
     saved: Option<u64>,
+    chunks: ChunkStore,
 }
 
 impl History {
@@ -81,17 +85,22 @@ impl History {
         !self.redo.is_empty()
     }
 
-    fn record(&mut self, before: Vec<u8>, changed: Option<Vec<u32>>) {
-        self.undo.push_back(Step { bytes: before, state: self.state, changed });
+    fn record(&mut self, before: &[u8], changed: Option<Vec<u32>>) {
         self.redo.clear();
+        let bytes = self.chunks.snapshot(before);
+        self.undo.push_back(Step { bytes, state: self.state, changed });
         self.state = self.next_state;
         self.next_state += 1;
-        let mut total: usize = self.undo.iter().map(|s| s.bytes.len()).sum();
-        while self.undo.len() > MAX_UNDO_STEPS || (total > MAX_UNDO_BYTES && self.undo.len() > 1) {
-            if let Some(old) = self.undo.pop_front() {
-                total -= old.bytes.len();
-            }
+        while self.undo.len() > MAX_UNDO_STEPS
+            || (self.undo.len() > 1 && self.chunks.held_bytes() > MAX_UNDO_BYTES)
+        {
+            self.undo.pop_front();
         }
+    }
+
+    /// Memory the undo and redo steps hold, shared parts counted once.
+    pub(crate) fn held_bytes(&self) -> usize {
+        self.chunks.held_bytes()
     }
 }
 
@@ -121,7 +130,7 @@ impl<'p> Workspace<'p> {
         let before = doc.pdf.save_to_bytes()?;
         match f(doc) {
             Ok((value, changed)) => {
-                doc.history.record(before, changed.clone());
+                doc.history.record(&before, changed.clone());
                 doc.rev += 1;
                 Ok(Edited { state: doc.state(changed), value })
             }
@@ -154,9 +163,19 @@ impl<'p> Workspace<'p> {
                 return Err(err.into());
             }
         };
-        let pdf = pdfium.load_pdf_from_byte_vec(step.bytes, doc.password.as_deref())?;
+        let pdf = match pdfium.load_pdf_from_byte_vec(step.bytes.to_vec(), doc.password.as_deref()) {
+            Ok(pdf) => pdf,
+            Err(err) => {
+                if back {
+                    doc.history.undo.push_back(step)
+                } else {
+                    doc.history.redo.push(step)
+                }
+                return Err(err.into());
+            }
+        };
         let h = &mut doc.history;
-        let here = Step { bytes: current, state: h.state, changed: step.changed.clone() };
+        let here = Step { bytes: h.chunks.snapshot(&current), state: h.state, changed: step.changed.clone() };
         if back {
             h.redo.push(here)
         } else {
@@ -221,6 +240,13 @@ impl Engine {
     /// Open documents with unsaved changes.
     pub fn dirty_documents(&self) -> Result<Vec<DocId>> {
         self.call(|ws| Ok(ws.docs.iter().filter(|(_, d)| d.history.dirty()).map(|(id, _)| *id).collect()))
+    }
+
+    /// Memory held by the document's undo and redo steps, in bytes. For
+    /// diagnostics and tests.
+    #[doc(hidden)]
+    pub fn undo_memory(&self, doc: DocId) -> Result<usize> {
+        self.call(move |ws| Ok(ws.doc(doc)?.history.held_bytes()))
     }
 
     /// The document as it is now, as PDF bytes.

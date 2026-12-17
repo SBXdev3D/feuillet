@@ -103,7 +103,7 @@ Every annotation Feuillet creates stores the spec it was built from under a priv
 
 ## Undo/redo and saving
 
-Undo uses whole-document snapshots in v1. This is the simplest approach that is always correct.
+Undo uses whole-document snapshots. This is the simplest approach that is always correct, whatever the edit did.
 
 - Before each edit, the engine saves the document to bytes and pushes them onto the undo stack (30 steps by default).
 - Undo reloads the previous bytes, redo the next, and both bump `rev` so the view refreshes.
@@ -112,7 +112,7 @@ Undo uses whole-document snapshots in v1. This is the simplest approach that is 
 - **Save as** and **Export pages** write new files.
 - The window title shows a dot while there are unsaved changes, and closing asks first.
 
-For files over about 50 MB, snapshots get expensive. Later, each edit can record its own inverse instead, and snapshots become the fallback.
+Snapshots share their unchanged parts. Each one is cut into chunks of about 64 KB at points a rolling hash picks from the content, as backup tools do, and a chunk already held by another snapshot is reused. Chunks with the same key are compared byte for byte, so they are never mixed up. A small edit shifts the bytes after it, but the cut points move with them, so only the chunks around the change are new. On a 150 MB file, 12 steps hold 152 MB, where full copies would need 1.8 GB and the 512 MB limit kept only 3 steps. The cost is about 0.1 s more per edit on that file. Recording each edit's inverse was the other option. It was set aside because every kind of edit would need its own, and each one is a chance for undo to be subtly wrong.
 
 ## Command API
 
@@ -186,7 +186,7 @@ CI builds signed installers for each platform on every tag: `.msi`/`.exe`, `.dmg
 | Redaction misses text drawn as vector paths or inside images | Hidden content may remain | Warn on redact; a later option rasterises the redacted page |
 | PDFium's content writer drops colours outside the Device colour spaces (they turn black) | Pages look wrong after a content edit | Before rewriting a page, every object's colour is set again as DeviceRGB; a test covers it |
 | PDFium is single-threaded | Long renders block edits | Render jobs are cancellable and small; edits jump the queue |
-| Snapshot undo on very large files | Memory use and lag | Inverse-operation undo for files over \~50 MB |
+| Snapshot undo on very large files | Memory use and lag | Snapshots share unchanged chunks, so a step costs about what it changed (see Undo/redo) |
 | Linux webview (WebKitGTK) is slower than Chromium | Choppier scrolling on Linux | Tiles stay small; test on Ubuntu and Fedora in CI |
 | Malformed PDFs | Open failures | Fall back to `lopdf`/qpdf repair, then retry |
 

@@ -8,10 +8,10 @@ Each phase ends with a release. The order can change; 1.1 comes first because 1.
 
 Goal: people can install Feuillet and trust it on every platform.
 
-- **Opening from the system.** Double-clicking a PDF or using "Open With" opens it, on macOS through the system's open-file event. On Windows and Linux, a second launch hands its file to the running window.
-- **Recent files.** The start screen and the command palette list them, and each file reopens at the page and zoom it was left at.
-- **Smaller files.** A system font added for new text is embedded with only the glyphs it uses, instead of whole. This is several megabytes saved for CJK fonts.
-- **Large files.** Above about 50 MB, an edit records how to reverse itself instead of keeping a copy of the document, with snapshots as the fallback.
+- **Opening from the system** (done). Double-clicking a PDF or using "Open With" opens it, on macOS through the system's open-file event. On Windows and Linux, a second launch hands its file to the running window.
+- **Recent files** (done). The start screen and the command palette list them, and each file reopens at the page and zoom it was left at.
+- **Smaller files** (done). A system font added for new text is embedded with only the glyphs it uses, instead of whole. This is several megabytes saved for CJK fonts.
+- **Large files** (done). Undo snapshots share their unchanged parts, so a step on a large file costs about what the edit changed instead of a full copy.
 - **Windows and Linux.** Check the PDFium loading, file dialogs, system font discovery and drag-to-reorder there.
 - **End-to-end tests with real input.** Use `tauri-driver` (WebDriver) on Windows and Linux; macOS keeps the scripted smoke runs.
 - **Installers.** A signed and notarized macOS `.dmg`, a Windows `.msi`, a Linux AppImage and `.deb`, and updates through the Tauri updater.

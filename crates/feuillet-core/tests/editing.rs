@@ -448,3 +448,71 @@ fn highlights_leave_the_text_readable() {
     assert!(count_in(&img, over, yellow) > 1000, "and the background turns yellow");
     e.close(doc).unwrap();
 }
+
+/// A document of several megabytes: four pages, each with a noisy image that
+/// does not compress.
+fn heavy_doc() -> (DocId, usize) {
+    let e = engine();
+    let mut x: u32 = 1;
+    let img = image::RgbImage::from_fn(700, 700, |_, _| {
+        x ^= x << 13;
+        x ^= x >> 17;
+        x ^= x << 5;
+        image::Rgb([x as u8, (x >> 8) as u8, (x >> 16) as u8])
+    });
+    let mut png = std::io::Cursor::new(Vec::new());
+    img.write_to(&mut png, image::ImageFormat::Png).unwrap();
+    let doc = e
+        .open_bytes(PdfBuilder::new().pages(4, A4.0, A4.1).text(72.0, 800.0, 14.0, "Heavy").build(), None)
+        .unwrap()
+        .id;
+    for page in 0..4 {
+        e.add_image_bytes(doc, page, png.get_ref().clone(), rect(50.0, 300.0, 545.0, 795.0)).unwrap();
+    }
+    let bytes = e.to_bytes(doc).unwrap();
+    e.close(doc).unwrap();
+    let size = bytes.len();
+    (e.open_bytes(bytes, None).unwrap().id, size)
+}
+
+#[test]
+fn undo_steps_share_what_they_did_not_change() {
+    let e = engine();
+    let (doc, size) = heavy_doc();
+    assert!(size > 4_000_000, "only {size} bytes");
+    for i in 0..12u32 {
+        let page = i % 4;
+        match i % 4 {
+            0 => drop(
+                e.add_annotation(
+                    doc,
+                    page,
+                    AnnotSpec::Note { at: pt(40.0, 40.0), text: format!("n{i}"), color: YELLOW },
+                )
+                .unwrap(),
+            ),
+            1 => drop(e.whiteout(doc, page, rect(10.0, 10.0, 30.0, 30.0)).unwrap()),
+            2 => drop(e.rotate_pages(doc, vec![page], 90).unwrap()),
+            _ => drop(e.insert_blank(doc, 4, None).unwrap()),
+        }
+    }
+    // Twelve full copies would be 12 × size; shared, they cost little more than one.
+    let held = e.undo_memory(doc).unwrap();
+    assert!(held < size * 3 / 2, "undo holds {held} bytes for a {size}-byte file");
+
+    // Every step still comes back exactly.
+    for _ in 0..12 {
+        e.undo(doc).unwrap();
+    }
+    let state = e.doc_state(doc).unwrap();
+    assert!(!state.can_undo && !state.dirty);
+    let info = e.info(doc).unwrap();
+    assert_eq!(info.page_count, 4);
+    assert!(info.pages.iter().all(|p| (p.width - A4.0).abs() < 0.5), "rotations undone");
+    for _ in 0..12 {
+        e.redo(doc).unwrap();
+    }
+    assert_eq!(e.info(doc).unwrap().page_count, 7);
+    assert!(e.undo_memory(doc).unwrap() < size * 3 / 2);
+    e.close(doc).unwrap();
+}
