@@ -4,7 +4,7 @@
 
 import { ask, open as openDialog } from "@tauri-apps/plugin-dialog";
 import { SvelteMap } from "svelte/reactivity";
-import { type PageContent, type Rect, contentApi, isCoreError } from "./api";
+import { type PageAreas, type PageContent, type Rect, type RedactReport, contentApi, isCoreError } from "./api";
 import { editor } from "./editor.svelte";
 
 export interface ObjectRef {
@@ -112,22 +112,60 @@ class Content {
     });
   }
 
+  /** Redacts an area. When something under it cannot be removed object by
+   * object, offers to turn the page into an image instead. With
+   * `editor.redactAsImage`, does that straight away. */
   redact(page: number, rect: Rect) {
     return editor.run(async (doc) => {
-      const res = await contentApi.redact(doc, page, rect);
-      await editor.apply(res.state);
-      const r = res.value;
-      const parts = [
-        r.characters && `${r.characters} character${r.characters === 1 ? "" : "s"}`,
-        r.objects && `${r.objects} image${r.objects === 1 ? "" : "s"} or drawing${r.objects === 1 ? "" : "s"}`,
-        r.annotations && `${r.annotations} annotation${r.annotations === 1 ? "" : "s"}`,
-        r.fields && `${r.fields} form field${r.fields === 1 ? "" : "s"} with ${r.fields === 1 ? "its value" : "their values"}`,
-      ].filter(Boolean);
-      let msg = parts.length ? `Redacted: removed ${parts.join(", ")}.` : "Redacted: nothing to remove under the box.";
-      if (r.imagesCovered) msg += ` ${r.imagesCovered} image${r.imagesCovered === 1 ? " reaches" : "s reach"} outside the box and ${r.imagesCovered === 1 ? "is" : "are"} only covered.`;
-      editor.notice = msg + " Save to make it permanent.";
+      if (editor.redactAsImage) return this.asImage(doc, page, [rect]);
+      try {
+        const res = await contentApi.redact(doc, page, rect);
+        await editor.apply(res.state);
+        editor.notice = describe(res.value, false);
+      } catch (err) {
+        if (!isCoreError(err) || err.kind !== "unremovable") throw err;
+        const go = await ask(
+          `${err.message}.\n\nTurn this page into an image instead? The box is applied to the image, and text elsewhere on the page will no longer be selectable or searchable.`,
+          { title: "Can't remove everything", kind: "warning", okLabel: "Turn into Image", cancelLabel: "Cancel" },
+        );
+        if (go) await this.asImage(doc, page, [rect]);
+      }
     });
   }
+
+  private async asImage(doc: number, page: number, rects: Rect[]) {
+    const res = await contentApi.redactAsImage(doc, page, rects);
+    await editor.apply(res.state);
+    editor.notice = describe(res.value, true);
+  }
+
+  /** Redacts many areas as one undo step (from Find and Redact). */
+  redactAreas(areas: PageAreas[]) {
+    return editor.run(async (doc) => {
+      const res = await contentApi.redactAreas(doc, areas);
+      await editor.apply(res.state);
+      editor.notice = describe(res.value, false);
+    });
+  }
+}
+
+function describe(r: RedactReport, asImage: boolean): string {
+  const n = (count: number, one: string, many = `${one}s`) => `${count} ${count === 1 ? one : many}`;
+  const parts = [
+    r.characters && n(r.characters, "character"),
+    !asImage && r.objects && `${n(r.objects, "image")} or drawings`,
+    r.annotations && n(r.annotations, "annotation"),
+    r.fields && `${n(r.fields, "form field")} with ${r.fields === 1 ? "its value" : "their values"}`,
+  ].filter(Boolean);
+  let msg = asImage
+    ? "Redacted: the page is now an image, with the box burned in. Its text is no longer selectable."
+    : parts.length
+      ? `Redacted: removed ${parts.join(", ")}.`
+      : "Redacted: nothing to remove under the box.";
+  if (asImage && parts.length) msg += ` Also removed ${parts.join(", ")}.`;
+  if (r.imagesCovered)
+    msg += ` ${r.imagesCovered === 1 ? "1 image reaches" : `${r.imagesCovered} images reach`} outside the box and ${r.imagesCovered === 1 ? "is" : "are"} only covered: turn on "As image" to remove ${r.imagesCovered === 1 ? "it" : "them"}.`;
+  return msg + " Save to make it permanent.";
 }
 
 export const content = new Content();

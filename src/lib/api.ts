@@ -57,6 +57,7 @@ export type ErrorKind =
   | "pageOutOfRange"
   | "invalidRequest"
   | "missingGlyphs"
+  | "unremovable"
   | "cancelled"
   | "io"
   | "pdfium";
@@ -371,4 +372,35 @@ export const contentApi = {
     invoke<Edited<Rect>>("add_image", { doc, page, path, rect }),
   whiteout: (doc: DocId, page: number, rect: Rect) => invoke<Edited<null>>("whiteout", { doc, page, rect }),
   redact: (doc: DocId, page: number, rect: Rect) => invoke<Edited<RedactReport>>("redact", { doc, page, rect }),
+  redactAsImage: (doc: DocId, page: number, rects: Rect[]) =>
+    invoke<Edited<RedactReport>>("redact_as_image", { doc, page, rects }),
+  find: (doc: DocId, sought: Sought[]) => invoke<Findings>("find_for_redaction", { doc, sought }),
+  redactAreas: (doc: DocId, areas: PageAreas[]) => invoke<Edited<RedactReport>>("redact_areas", { doc, areas }),
 };
+
+/** What to look for before redacting. */
+export type Sought =
+  | { kind: "text"; query: string; matchCase?: boolean; wholeWord?: boolean }
+  | { kind: "emails" }
+  | { kind: "phones" }
+  | { kind: "cardNumbers" }
+  | { kind: "ibans" };
+
+export interface Finding {
+  page: number;
+  text: string;
+  kind: "text" | "email" | "phone" | "card" | "iban";
+  /** One per line. */
+  rects: Rect[];
+}
+
+export interface Findings {
+  findings: Finding[];
+  pages: Record<string, PageGeometry>;
+  truncated: boolean;
+}
+
+export interface PageAreas {
+  page: number;
+  rects: Rect[];
+}

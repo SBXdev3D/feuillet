@@ -537,3 +537,105 @@ fn redaction_removes_form_fields_and_keeps_passwords() {
     e.close(again).unwrap();
     e.close(doc).unwrap();
 }
+
+#[test]
+fn finds_and_redacts_sensitive_text_in_one_step() {
+    use feuillet_core::{PageAreas, Sought};
+    let e = engine();
+    let pdf = PdfBuilder::new()
+        .page(595.0, 842.0)
+        .text(40.0, 800.0, 12.0, "Write to ada.lovelace@example.org or call +33 1 23 45 67 89.")
+        .text(40.0, 780.0, 12.0, "Card 4111 1111 1111 1111, total 12.50 on 2024-05-01.")
+        .text(40.0, 760.0, 12.0, "Not a card: 4111 1111 1111 1112. IBAN GB82 WEST 1234 5698 7654 32.")
+        .page(595.0, 842.0)
+        .text(40.0, 800.0, 12.0, "Project Nightingale is secret; nightingale again.")
+        .build();
+    let doc = e.open_bytes(pdf, None).unwrap().id;
+    let found = e
+        .find_for_redaction(
+            doc,
+            vec![
+                Sought::Emails,
+                Sought::Phones,
+                Sought::CardNumbers,
+                Sought::Ibans,
+                Sought::Text { query: "nightingale".into(), match_case: false, whole_word: true },
+            ],
+        )
+        .unwrap();
+    let got: Vec<(u32, &str, &str)> =
+        found.findings.iter().map(|f| (f.page, f.kind, f.text.as_str())).collect();
+    assert_eq!(
+        got,
+        [
+            (0, "email", "ada.lovelace@example.org"),
+            (0, "phone", "+33 1 23 45 67 89"),
+            (0, "card", "4111 1111 1111 1111"),
+            (0, "iban", "GB82 WEST 1234 5698 7654 32"),
+            (1, "text", "Nightingale"),
+            (1, "text", "nightingale"),
+        ],
+        "{got:?}"
+    );
+
+    // All of them at once: one undo step, both pages.
+    let areas: Vec<PageAreas> =
+        found.findings.iter().map(|f| PageAreas { page: f.page, rects: f.rects.clone() }).collect();
+    let report = e.redact_areas(doc, areas).unwrap();
+    assert_eq!(report.state.changed, Some(vec![0, 1]));
+    let (p0, p1) = (text_of(doc, 0), text_of(doc, 1));
+    for gone in ["lovelace", "45 67", "4111 1111 1111 1111", "WEST"] {
+        assert!(!p0.contains(gone), "{gone} still there: {p0}");
+    }
+    assert!(p0.contains("4111 1111 1111 1112") && p0.contains("12.50") && p0.contains("Write to"), "{p0}");
+    assert!(!p1.to_lowercase().contains("nightingale") && p1.contains("is secret"), "{p1}");
+    let bytes = e.to_bytes(doc).unwrap();
+    assert!(!common::file_contains(&bytes, "lovelace") && !common::file_contains(&bytes, "Nightingale"));
+    e.undo(doc).unwrap();
+    assert!(text_of(doc, 0).contains("lovelace") && text_of(doc, 1).contains("Nightingale"));
+    e.close(doc).unwrap();
+}
+
+#[test]
+fn a_page_turned_into_an_image_keeps_nothing_under_the_box() {
+    let e = engine();
+    let pdf = PdfBuilder::new()
+        .rotated_page(400.0, 300.0, 90)
+        .text(40.0, 200.0, 14.0, "Visible line")
+        .text(40.0, 100.0, 14.0, "IMAGESECRET here")
+        .raw_content("0 0 1 rg 300 20 60 60 re f\n")
+        .annot("<< /Type /Annot /Subtype /Square /Rect [30 90 200 120] /C [1 0 0] >>")
+        .annot("<< /Type /Annot /Subtype /Text /Rect [350 250 370 270] /Contents (kept note) >>")
+        .build();
+    let doc = e.open_bytes(pdf, None).unwrap().id;
+    let before = e.info(doc).unwrap().pages[0];
+    let area = hit(doc, "IMAGESECRET");
+    let report = e.redact_as_image(doc, 0, vec![area]).unwrap().value;
+    assert_eq!(report.annotations, 1, "{report:?}");
+    assert!(report.objects >= 3, "{report:?}");
+
+    // No text left at all, the page keeps its size and turn, the note stays.
+    assert_eq!(text_of(doc, 0).trim(), "");
+    assert_eq!(e.info(doc).unwrap().pages[0], before);
+    assert_eq!(e.annotations(doc, 0).unwrap().annotations.len(), 1);
+    let bytes = e.to_bytes(doc).unwrap();
+    assert!(!common::file_contains(&bytes, "IMAGESECRET") && !common::file_contains(&bytes, "Visible"));
+
+    // The image shows the page: the blue square and black over the secret.
+    let copy = reloaded(doc);
+    let img = render_rgb(copy, 0, 1.0);
+    let blue = |p: &[u8]| p[2] > 180 && p[0] < 80 && p[1] < 80;
+    let black = |p: &[u8]| p[0] < 40 && p[1] < 40 && p[2] < 40;
+    // The page is turned 90° clockwise: page point (x, y) shows at pixel (y, x).
+    let shown = |r: Rect| Rect {
+        left: r.bottom,
+        right: r.top,
+        top: img.1 as f32 - r.left,
+        bottom: img.1 as f32 - r.right,
+    };
+    assert!(count_in(&img, shown(Rect { left: 300.0, bottom: 20.0, right: 360.0, top: 80.0 }), blue) > 3000);
+    let size = (area.right - area.left) * (area.top - area.bottom);
+    assert!(count_in(&img, shown(area), black) as f32 > 0.8 * size);
+    e.close(copy).unwrap();
+    e.close(doc).unwrap();
+}

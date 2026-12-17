@@ -94,7 +94,9 @@ Every annotation Feuillet creates stores the spec it was built from under a priv
 | Edit existing text | Content | Click a text run, change its string in place; same font and position |
 | Insert image | Content | PNG/JPEG decoded, placed as an image object, resizable |
 | Whiteout | Content | White filled rectangle drawn over an area |
-| Redact | Content | Characters whose centre is in the area are removed (the rest of each run is redrawn in the same font and place); images, drawings and annotations in the area are removed, then a black box is drawn. Form XObjects that draw text are first copied into the page, so their text can be removed too. Form fields over the area go with their values. Unreferenced objects are then dropped (see below), and the result is checked: the redaction is refused if any text or field would survive |
+| Redact | Content | Characters whose centre is in the area are removed (the rest of each run is redrawn in the same font and place); images, drawings and annotations in the area are removed, then a black box is drawn. Form XObjects that draw text are first copied into the page, so their text can be removed too. Form fields over the area go with their values. Unreferenced objects are then dropped (see below), and the result is checked: the redaction is refused if any text or field would survive, with an offer to redact as image |
+| Find and redact | Content | Words and patterns (emails, phone numbers, card numbers with a Luhn check, IBANs with their check digits) are found in each page's text; the chosen matches are redacted together as one undo step |
+| Redact as image | Content | The page is rendered at 200 dpi, the boxes are painted black, every object is removed and the image is placed over the page; annotations over the boxes and form fields go too |
 | Fill forms | Form | Text, checkbox, radio and choice fields set through PDFium's form-fill API (focus and type, click, select), so PDFium updates values, appearances and radio groups |
 | Rotate, delete, insert blank page | Pages | Direct PDFium page operations |
 | Reorder pages | Pages | Drag thumbnails; the page order is rebuilt in one step |
@@ -125,7 +127,7 @@ The UI talks to the core through typed Tauri commands. Every edit command return
 | Document | `open(path, password?)`, `close(doc)`, `save(doc)`, `save_as(doc, path)`, `info(doc)`, `outline(doc)` |
 | Text | `page_text(doc, page)`, `search(doc, query, options)` |
 | Annotations | `list_annots(doc, page)`, `all_annots(doc)`, `add_annot(doc, page, spec)`, `update_annot(doc, page, index, edit)`, `delete_annot(doc, page, index)`. A spec is one of markup, note, text box, ink, shape or arrow; an edit replaces the spec, moves by an offset, or sets the text |
-| Content | `content_objects(doc, page)`, `add_text(doc, page, at, text, size, color)`, `edit_text(doc, page, index, text, replace_font)`, `move_object(doc, page, index, rect)`, `delete_object`, `add_image(doc, page, path, rect)`, `whiteout(doc, page, rect)`, `redact(doc, page, rect)` |
+| Content | `content_objects(doc, page)`, `add_text(doc, page, at, text, size, color)`, `edit_text(doc, page, index, text, replace_font)`, `move_object(doc, page, index, rect)`, `delete_object`, `add_image(doc, page, path, rect)`, `whiteout(doc, page, rect)`, `redact(doc, page, rect)`, `find_for_redaction(doc, sought)`, `redact_areas(doc, areas)`, `redact_as_image(doc, page, rects)` |
 | Forms | `form_fields(doc)`, `set_field(doc, name, value)` |
 | Pages | `rotate_pages(doc, pages, degrees)`, `delete_pages(doc, pages)`, `insert_blank(doc, at, size?)`, `reorder_pages(doc, order)`, `merge(doc, path, at, password?)`, `extract(doc, pages, path)` |
 | History | `undo(doc)`, `redo(doc)` |
@@ -185,7 +187,7 @@ CI builds signed installers for each platform on every tag: `.msi`/`.exe`, `.dmg
 | --- | --- | --- |
 | Text editing limited by embedded font subsets | Some edits can't keep the original font | Offer replacement in a system font; say so clearly in the UI |
 | No paragraph reflow | Longer replacement text overflows its line | v1 edits one line at a time; reflow is a later research item |
-| Redaction misses text drawn as vector paths or inside images | Hidden content may remain | Warn on redact; a later option rasterises the redacted page |
+| Redaction misses text drawn as vector paths or inside images | Hidden content may remain | Warn on redact; offer to redact the page as an image |
 | PDFium's content writer drops colours outside the Device colour spaces (they turn black) | Pages look wrong after a content edit | Before rewriting a page, every object's colour is set again as DeviceRGB; a test covers it |
 | PDFium is single-threaded | Long renders block edits | Render jobs are cancellable and small; edits jump the queue |
 | Snapshot undo on very large files | Memory use and lag | Snapshots share unchanged chunks, so a step costs about what it changed (see Undo/redo) |

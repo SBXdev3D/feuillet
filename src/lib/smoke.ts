@@ -10,7 +10,8 @@
 // Each step logs a line; screenshots are taken from outside on a timer.
 
 import { tick } from "svelte";
-import { contentApi, editApi, formApi } from "./api";
+import { contentApi, editApi, formApi, viewerApi } from "./api";
+import { finder } from "./finder.svelte";
 import { content } from "./content.svelte";
 import { forms, pages } from "./pages.svelte";
 import { editor } from "./editor.svelte";
@@ -376,6 +377,37 @@ async function runContent(savePath: string, log: Log) {
     editor.undo();
     await editor.settle();
     content.selected = null;
+
+    // 6. Find and Redact: every "Apple", but keep the first one.
+    finder.show();
+    await tick();
+    finder.query = "Apple";
+    finder.wholeWord = true;
+    finder.kinds.emails = true;
+    await finder.run();
+    const found = finder.results?.findings ?? [];
+    const kinds = [...new Set(found.map((f) => f.kind))].join(",");
+    step(`found ${found.length} (${kinds}) on ${new Set(found.map((f) => f.page)).size} pages; panel ${!!document.querySelector(".finder")}; marks ${document.querySelectorAll(".proposed").length}`);
+    finder.toggle(0);
+    const kept = found[0];
+    await wait(2500); // screenshot: the panel and the marks
+    const objectsBefore = (await contentApi.objects(viewer.doc.id, kept?.page ?? 0)).objects.length;
+    await finder.apply();
+    await editor.settle();
+    const left = await viewerApi.search(viewer.doc.id, "Apple", { matchCase: false, wholeWord: true });
+    step(`redacted ${finder.open ? "(panel still open)" : ""}: ${editor.notice}; "Apple" left: ${left.hits.length} (kept page ${(kept?.page ?? -1) + 1}); objects on that page ${objectsBefore}→${(await contentApi.objects(viewer.doc.id, kept?.page ?? 0)).objects.length}`);
+
+    // 7. Redact as image on page 2.
+    editor.redactAsImage = true;
+    editor.setTool("redact");
+    viewer.goToPage(1);
+    await wait(500);
+    await gesture(1, [[60, 120], [400, 180]]);
+    await editor.settle();
+    const page2 = await viewerApi.pageText(viewer.doc.id, 1);
+    step(`as image: ${editor.notice?.slice(0, 80)}…; page 2 text runs: ${page2.runs.length}; error: ${editor.error}`);
+    editor.redactAsImage = false;
+    await wait(2500); // screenshot: page 2 as an image
 
     if (savePath) {
       const info = await editApi.saveAs(viewer.doc.id, savePath);

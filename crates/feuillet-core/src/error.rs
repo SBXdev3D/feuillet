@@ -40,6 +40,10 @@ pub enum Error {
 
     #[error("the text's font has no {chars}; replace the text in a system font instead")]
     MissingGlyphs { chars: String },
+    /// Something in a redaction area cannot be removed object by object;
+    /// turning the page into an image can (see `redact_as_image`).
+    #[error("{0}")]
+    Unremovable(String),
 
     #[error("cancelled because the page is no longer shown")]
     Cancelled,
@@ -66,6 +70,7 @@ impl Error {
             Error::PageOutOfRange { .. } => "pageOutOfRange",
             Error::InvalidRequest(_) => "invalidRequest",
             Error::MissingGlyphs { .. } => "missingGlyphs",
+            Error::Unremovable(_) => "unremovable",
             Error::Cancelled => "cancelled",
             Error::Io(_) => "io",
             Error::Pdfium(_) => "pdfium",

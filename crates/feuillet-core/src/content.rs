@@ -17,7 +17,6 @@ use crate::error::{Error, Result};
 use crate::ffi::{Color, PageObject, RawPage, read_utf16, wide};
 use crate::geometry::{PageGeometry, Point, Rect};
 use crate::history::Edited;
-use crate::lowlevel;
 
 const MIN_SIZE: f32 = 1.0;
 const MAX_SIZE: f32 = 500.0;
@@ -70,6 +69,16 @@ pub struct RedactReport {
     pub images_covered: u32,
     /// Form fields removed, with their values.
     pub fields: u32,
+}
+
+impl RedactReport {
+    pub(crate) fn add(&mut self, other: &RedactReport) {
+        self.characters += other.characters;
+        self.objects += other.objects;
+        self.annotations += other.annotations;
+        self.images_covered += other.images_covered;
+        self.fields += other.fields;
+    }
 }
 
 impl Engine {
@@ -207,38 +216,7 @@ impl Engine {
     /// black. The saved file is checked: if any text is still there, nothing
     /// changes and an error says so.
     pub fn redact(&self, doc: DocId, page: u32, rect: Rect) -> Result<Edited<RedactReport>> {
-        let rect = check_area(rect)?;
-        self.call(move |ws| {
-            let pdfium = ws.pdfium;
-            ws.edit(doc, move |d| {
-                // Text drawn by a form XObject: copy the form into the page
-                // first, so its text can go one character at a time.
-                if with_raw_page(d, page, |_, raw| Ok(nested_hits(&raw, rect)))? {
-                    lowlevel::apply(d, pdfium, |l| lowlevel::inline_text_forms(l, page))?;
-                }
-                let mut report = with_raw_page(d, page, |_, raw| {
-                    raw.normalize_colors();
-                    let report = redact(&raw, rect)?;
-                    raw.generate_content()?;
-                    Ok(report)
-                })?;
-                // Form fields under the area, then whatever nothing refers to
-                // any more: the removed images, the old content, field values.
-                report.fields = lowlevel::apply(d, pdfium, |l| lowlevel::remove_fields(l, page, rect))?;
-
-                // Check what a reader would find in the file, now reloaded.
-                let (left, widgets) = with_raw_page(d, page, |_, raw| Ok((chars_in(&raw, rect), widgets_over(&raw, rect))))?;
-                if left > 0 {
-                    return Err(Error::Pdfium(format!(
-                        "{left} characters in the area are drawn in a way Feuillet cannot remove; nothing was redacted"
-                    )));
-                }
-                if widgets > 0 {
-                    return Err(Error::Pdfium("a form field in the area could not be removed; nothing was redacted".into()));
-                }
-                Ok((report, Some(vec![page])))
-            })
-        })
+        self.redact_areas(doc, vec![crate::redaction::PageAreas { page, rects: vec![rect] }])
     }
 
     fn content_edit<R: Send + 'static>(
@@ -267,7 +245,7 @@ fn check_size(size: f32) -> Result<()> {
     Ok(())
 }
 
-fn check_area(rect: Rect) -> Result<Rect> {
+pub(crate) fn check_area(rect: Rect) -> Result<Rect> {
     let rect = rect.normalized();
     if !rect.is_finite() || rect.right - rect.left < 0.5 || rect.top - rect.bottom < 0.5 {
         return Err(Error::InvalidRequest("the area is empty".into()));
@@ -359,13 +337,13 @@ fn font_name(raw: &RawPage<'_>, obj: FPDF_PAGEOBJECT) -> Option<String> {
 }
 
 /// A text page for reading object text; closed on drop.
-struct TextPage<'a> {
+pub(crate) struct TextPage<'a> {
     raw: &'a RawPage<'a>,
-    h: FPDF_TEXTPAGE,
+    pub(crate) h: FPDF_TEXTPAGE,
 }
 
 impl<'a> TextPage<'a> {
-    fn load(raw: &'a RawPage<'a>) -> TextPage<'a> {
+    pub(crate) fn load(raw: &'a RawPage<'a>) -> TextPage<'a> {
         TextPage { raw, h: unsafe { raw.b.FPDFText_LoadPage(raw.page) } }
     }
 
@@ -435,7 +413,7 @@ fn list(raw: &RawPage<'_>) -> Vec<ContentObject> {
 // ---- Changing objects ----------------------------------------------------------------
 
 /// Takes a top-level object off the page and frees it.
-fn remove(raw: &RawPage<'_>, obj: FPDF_PAGEOBJECT) -> Result<()> {
+pub(crate) fn remove(raw: &RawPage<'_>, obj: FPDF_PAGEOBJECT) -> Result<()> {
     if unsafe { raw.b.FPDFPage_RemoveObject(raw.page, obj) } == 0 {
         return Err(Error::Pdfium("could not remove the object".into()));
     }
@@ -622,7 +600,7 @@ struct Glyph {
 }
 
 /// Characters of the page's text that touch `rect`.
-fn chars_in(raw: &RawPage<'_>, rect: Rect) -> u32 {
+pub(crate) fn chars_in(raw: &RawPage<'_>, rect: Rect) -> u32 {
     let tp = TextPage::load(raw);
     if tp.h.is_null() {
         return 0;
@@ -653,7 +631,7 @@ fn char_hit(raw: &RawPage<'_>, tp: &TextPage<'_>, i: c_int, rect: &Rect) -> bool
     x >= rect.left && x <= rect.right && y >= rect.bottom && y <= rect.top
 }
 
-fn redact(raw: &RawPage<'_>, rect: Rect) -> Result<RedactReport> {
+pub(crate) fn redact(raw: &RawPage<'_>, rect: Rect) -> Result<RedactReport> {
     let b = raw.b;
     let mut report = RedactReport::default();
 
@@ -722,8 +700,8 @@ fn redact(raw: &RawPage<'_>, rect: Rect) -> Result<RedactReport> {
             None => {
                 // Still inside a form XObject (see `nested_hits`): PDFium
                 // would not write the change to the form's stream.
-                return Err(Error::Pdfium(
-                    "some text in the area is drawn in a way Feuillet cannot remove".into(),
+                return Err(Error::Unremovable(
+                    "some text under the box is drawn in a way Feuillet cannot remove".into(),
                 ));
             }
         }
@@ -769,7 +747,7 @@ fn redact(raw: &RawPage<'_>, rect: Rect) -> Result<RedactReport> {
 
 /// Whether any character in `rect` is drawn by a form XObject rather than
 /// by the page itself.
-fn nested_hits(raw: &RawPage<'_>, rect: Rect) -> bool {
+pub(crate) fn nested_hits(raw: &RawPage<'_>, rect: Rect) -> bool {
     let b = raw.b;
     let tp = TextPage::load(raw);
     if tp.h.is_null() {
@@ -784,7 +762,7 @@ fn nested_hits(raw: &RawPage<'_>, rect: Rect) -> bool {
 }
 
 /// Form field widgets over `rect`.
-fn widgets_over(raw: &RawPage<'_>, rect: Rect) -> u32 {
+pub(crate) fn widgets_over(raw: &RawPage<'_>, rect: Rect) -> u32 {
     (0..raw.annot_count())
         .filter_map(|i| raw.annot(i).ok())
         .filter(|a| matches!(a.subtype(), FPDF_ANNOT_WIDGET | FPDF_ANNOT_XFAWIDGET))

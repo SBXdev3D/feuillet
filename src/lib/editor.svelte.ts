@@ -81,6 +81,8 @@ class Editor {
   lastMarkup = $state<MarkupTool>("highlight");
   lastDraw = $state<DrawTool>("ink");
   lastRedact = $state<RedactTool>("redact");
+  /** Redact by turning the page into an image with the box burned in. */
+  redactAsImage = $state(false);
 
   markupColor = $state<Color>("#ffd400");
   drawColor = $state<Color>("#e5484d");
