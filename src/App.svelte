@@ -19,6 +19,8 @@
   import PasswordDialog from "./components/PasswordDialog.svelte";
   import CommandPalette, { type Command } from "./components/CommandPalette.svelte";
   import RecentFiles from "./components/RecentFiles.svelte";
+  import RedactFinder from "./components/RedactFinder.svelte";
+  import { finder } from "./lib/finder.svelte";
 
   let sidebarOpen = $state(true);
   let dragging = $state(false);
@@ -42,6 +44,12 @@
   $effect(() => {
     viewer.setDoc(session.doc);
     if (!session.doc) infoOpen = false;
+  });
+
+  // Find and Redact belongs to the open document.
+  $effect(() => {
+    void session.doc?.id;
+    finder.close();
   });
 
   $effect(() => {
@@ -154,6 +162,17 @@
       { id: "undo", group: "Edit", label: "Undo", keys: `${modKey}Z`, enabled: !!state?.canUndo, run: () => editor.undo() },
       { id: "redo", group: "Edit", label: "Redo", keys: `${shift}${modKey}Z`, enabled: !!state?.canRedo, run: () => editor.redo() },
       { id: "find", group: "Edit", label: "Find", keys: `${modKey}F`, enabled: doc, run: () => openSearch() },
+      { id: "find-redact", group: "Edit", label: "Find and Redact…", enabled: doc, run: () => finder.show() },
+      {
+        id: "redact-image",
+        group: "Edit",
+        label: editor.redactAsImage ? "Redact by Removing Content" : "Redact as Image",
+        enabled: doc,
+        run: () => {
+          editor.redactAsImage = !editor.redactAsImage;
+          editor.setTool("redact");
+        },
+      },
       ...tools,
       { id: "zoom-in", group: "View", label: "Zoom In", keys: `${modKey}+`, enabled: doc, run: () => viewer.zoomStep(1) },
       { id: "zoom-out", group: "View", label: "Zoom Out", keys: `${modKey}−`, enabled: doc, run: () => viewer.zoomStep(-1) },
@@ -288,6 +307,9 @@
       {#key viewer.doc.id}
         <Viewer />
       {/key}
+      {#if finder.open}
+        <RedactFinder />
+      {/if}
     {:else if !session.doc}
       <div class="empty">
         <svg viewBox="0 0 48 56" width="40" height="46" aria-hidden="true">

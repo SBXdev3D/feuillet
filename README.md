@@ -25,14 +25,16 @@ A Rust core (`feuillet-core`) owns every PDF operation through [PDFium](https://
   - Add text that is part of the page, not an annotation. Text outside WinAnsi, such as Greek, Cyrillic or CJK, uses an installed font that has those characters, embedded with only the characters used.
   - Place, move and resize images (PNG, JPEG, GIF or WebP).
   - White out an area.
-  - Redact an area: the text underneath is removed character by character, including text drawn by form XObjects, along with images and drawings entirely inside the area, form fields with their values, and annotations over it. Then a black box is drawn. What was removed is gone from the file too, not only from the page. Before applying a redaction, Feuillet checks the result and refuses if any text would survive.
+  - Redact an area: the text underneath is removed character by character, including text drawn by form XObjects, along with images and drawings entirely inside the area, form fields with their values, and annotations over it. Then a black box is drawn. What was removed is gone from the file too, not only from the page. Before applying a redaction, Feuillet checks the result and refuses if any text would survive; it then offers to turn the page into an image instead.
+  - Find and Redact: look for words, email addresses, phone numbers, card numbers or IBANs across the document, review each match on its page, untick the ones to keep, and redact the rest as one undo step.
+  - Redact as image: the page becomes a 200 dpi image with the boxes burned in, so nothing under them survives, not even drawings or text inside pictures. The page's text is no longer selectable.
 - **Undo and save.** Every change is one undo step. Saving is atomic, and closing with unsaved changes asks first. Saved files leave out what nothing refers to any more, such as deleted pages and removed images.
 - **Command palette.** ⌘/Ctrl+K reaches every action by name.
 - **Opening files.** Double-click a PDF, use "Open With", or drop one on the window. Opening a second file reuses the window. Recent files are listed on the start screen and in the palette, and each reopens at the page and zoom it was left at.
 
 ### Known limits
 
-- Redaction covers, but cannot remove, vector drawings and images that reach outside the area, and it cannot remove text inside pictures. The notice after redacting says when that happened.
+- Redaction covers, but cannot remove, vector drawings and images that reach outside the area, and it cannot remove text inside pictures. The notice after redacting says when that happened; use Redact as image for those pages.
 - Editing page content rewrites the page's content stream. Colours are kept by converting them to RGB, so ICC profiles on that page are flattened. Marked content, such as tagged-PDF structure on the page, is not kept.
 
 ## Keyboard
@@ -86,7 +88,7 @@ npm run check                          # svelte-check + TypeScript
 
 The core tests generate their own PDFs, including encrypted ones, so the repo ships no sample files. Set `FEUILLET_PDFIUM` to use a PDFium library somewhere other than `vendor/pdfium/`.
 
-For a scripted UI walk-through in a debug build, run the app with `FEUILLET_SMOKE=viewer` (search, selection, 600 % tiles, page jumps) `FEUILLET_SMOKE=edit:/tmp/out.pdf` (every annotation tool, undo and redo, then Save As to that path) `FEUILLET_SMOKE=forms:/tmp/out.pdf` on a form (fills every field, then rotates, inserts, drags and deletes pages, undoes, and saves) or `FEUILLET_SMOKE=content:/tmp/out.pdf` (edits and adds text, places `pic.png` from the same folder, moves it, whites out, redacts, runs a command from the palette, and saves). Each step logs a `feuillet ui [smoke]` line to the terminal.
+For a scripted UI walk-through in a debug build, run the app with `FEUILLET_SMOKE=viewer` (search, selection, 600 % tiles, page jumps) `FEUILLET_SMOKE=edit:/tmp/out.pdf` (every annotation tool, undo and redo, then Save As to that path) `FEUILLET_SMOKE=forms:/tmp/out.pdf` on a form (fills every field, then rotates, inserts, drags and deletes pages, undoes, and saves) or `FEUILLET_SMOKE=content:/tmp/out.pdf` (edits and adds text, places `pic.png` from the same folder, moves it, whites out, redacts, runs a command from the palette, finds and redacts a word on every page, redacts a page as an image, and saves). Each step logs a `feuillet ui [smoke]` line to the terminal.
 
 ## Building installers
 

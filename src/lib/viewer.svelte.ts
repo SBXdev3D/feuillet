@@ -9,7 +9,9 @@ import { SvelteMap } from "svelte/reactivity";
 import {
   viewerApi,
   type DocInfo,
+  type PageGeometry,
   type PageText,
+  type Rect,
   type SearchOptions,
   type SearchResults,
   errorMessage,
@@ -30,6 +32,13 @@ export const TILE_PIXELS = 16_000_000;
 export const ZOOM_STEPS = [0.1, 0.25, 0.5, 0.67, 0.75, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5, 3, 4, 5, 6, 8, 12, 16];
 
 export type ZoomMode = "auto" | "fit-width" | "fit-page" | "custom";
+
+export interface RedactMarks {
+  items: { page: number; rects: Rect[]; on: boolean }[];
+  pages: Record<string, PageGeometry>;
+  /** The item last picked in the list. */
+  current: number;
+}
 
 /** Where a document was left: its page and zoom. */
 export interface SavedView {
@@ -139,6 +148,8 @@ class Viewer {
   private revs = new SvelteMap<number, number>();
 
   scroller: HTMLElement | null = null;
+  /** Areas proposed for redaction (Find and Redact), drawn over the pages. */
+  redactMarks = $state<RedactMarks | null>(null);
   /** A saved view to show once the next document's pages are laid out. */
   pendingView: SavedView | null = null;
   private wantedSeq = 0;
@@ -434,18 +445,23 @@ class Viewer {
     const results = this.search.results;
     const hit = results?.hits[this.search.index];
     const geometry = hit && results.pages[String(hit.page)];
+    if (hit?.rects[0] && geometry) this.reveal(hit.page, geometry, hit.rects[0]);
+  }
+
+  /** Scrolls `rect` (PDF space) on `page` into view unless it already is. */
+  reveal(page: number, geometry: PageGeometry, rect: Rect) {
     const el = this.scroller;
-    if (!hit || !geometry || !el || !hit.rects[0]) return;
-    const r = viewRectOf(geometry, hit.rects[0]);
+    if (!el) return;
+    const r = viewRectOf(geometry, rect);
     const l = this.layout;
-    const top = l.tops[hit.page]! + r.y * l.scale;
-    const left = l.lefts[hit.page]! + r.x * l.scale;
+    const top = l.tops[page]! + r.y * l.scale;
+    const left = l.lefts[page]! + r.x * l.scale;
     const visible =
       top >= el.scrollTop + 8 &&
       top + r.height * l.scale <= el.scrollTop + el.clientHeight - 8 &&
       left >= el.scrollLeft &&
       left + r.width * l.scale <= el.scrollLeft + el.clientWidth;
-    if (!visible) this.goToPage(hit.page, r.y, r.x);
+    if (!visible) this.goToPage(page, r.y, r.x);
   }
 }
 

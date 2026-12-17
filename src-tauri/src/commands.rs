@@ -3,8 +3,8 @@
 
 use feuillet_core::{
     AnnotEdit, AnnotSpec, BlankPage, Color, DocId, DocInfo, DocState, Edited, Engine, Error, FieldValue,
-    FormFields, OutlineItem, PageAnnotations, PageContent, PageText, Point, Rect, RedactReport,
-    SearchOptions, SearchResults,
+    Findings, FormFields, OutlineItem, PageAnnotations, PageAreas, PageContent, PageText, Point, Rect,
+    RedactReport, SearchOptions, SearchResults, Sought,
 };
 use std::sync::Arc;
 use tauri::State;
@@ -346,4 +346,32 @@ pub async fn redact(
     rect: Rect,
 ) -> Result<Edited<RedactReport>, Error> {
     on_engine(state, move |e| e.redact(doc, page, rect)).await
+}
+
+#[tauri::command]
+pub async fn find_for_redaction(
+    state: State<'_, AppState>,
+    doc: DocId,
+    sought: Vec<Sought>,
+) -> Result<Findings, Error> {
+    on_engine(state, move |e| e.find_for_redaction(doc, sought)).await
+}
+
+#[tauri::command]
+pub async fn redact_areas(
+    state: State<'_, AppState>,
+    doc: DocId,
+    areas: Vec<PageAreas>,
+) -> Result<Edited<RedactReport>, Error> {
+    on_engine(state, move |e| e.redact_areas(doc, areas)).await
+}
+
+#[tauri::command]
+pub async fn redact_as_image(
+    state: State<'_, AppState>,
+    doc: DocId,
+    page: u32,
+    rects: Vec<Rect>,
+) -> Result<Edited<RedactReport>, Error> {
+    on_engine(state, move |e| e.redact_as_image(doc, page, rects)).await
 }

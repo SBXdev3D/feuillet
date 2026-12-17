@@ -62,6 +62,9 @@ fn main() {
             commands::add_image,
             commands::whiteout,
             commands::redact,
+            commands::find_for_redaction,
+            commands::redact_areas,
+            commands::redact_as_image,
             commands::ui_log,
             commands::smoke_mode,
         ])

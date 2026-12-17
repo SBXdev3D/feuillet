@@ -14,6 +14,7 @@
     isRedactTool,
   } from "../lib/editor.svelte";
   import { content } from "../lib/content.svelte";
+  import { finder } from "../lib/finder.svelte";
   import { KIND_LABELS } from "../lib/format";
 
   // Shown while a tool is active, or while an annotation is selected.
@@ -133,7 +134,16 @@
     {:else if tool === "image"}
       <span class="hint">Drag a box where the image goes, or click to place it.</span>
     {:else if tool === "redact"}
-      <span class="hint">Drag over what to remove. Text, images, form fields and annotations under the box are deleted from the file; drawings and text inside pictures are covered.</span>
+      <label class="check" title="Turn the page into an image with the box burned in: removes everything under it, but the page's text is no longer selectable">
+        <input type="checkbox" bind:checked={editor.redactAsImage} /> As image
+      </label>
+      <button onclick={() => finder.show()}>Find and Redact…</button>
+      <span class="sep"></span>
+      {#if editor.redactAsImage}
+        <span class="hint">Drag over what to remove. The page becomes an image with black boxes; its text is no longer selectable.</span>
+      {:else}
+        <span class="hint">Drag over what to remove. Text, images, form fields and annotations under the box are deleted from the file; drawings and text inside pictures are covered.</span>
+      {/if}
     {:else if tool === "whiteout"}
       <span class="hint">Drag to paint white over an area. What is underneath stays in the file: use Redact to remove it.</span>
     {:else if tool === "text" || tool === "note"}
@@ -174,6 +184,11 @@
   .segmented button.on {
     color: var(--text);
     background: var(--surface-hover);
+  }
+  .check {
+    display: flex;
+    align-items: center;
+    gap: 4px;
   }
   .sep {
     width: 1px;
