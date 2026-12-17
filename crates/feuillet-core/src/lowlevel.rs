@@ -25,8 +25,7 @@ pub(crate) fn rewrite<R>(
     password: Option<&str>,
     f: impl FnOnce(&mut Document) -> Result<R>,
 ) -> Result<(Vec<u8>, R)> {
-    let options = LoadOptions::with_password(password.unwrap_or(""));
-    let mut doc = Document::load_mem_with_options(pdf, options).map_err(low)?;
+    let mut doc = load(pdf, password)?;
     let value = f(&mut doc)?;
     doc.prune_objects();
     if let Some(state) = doc.encryption_state.take()
@@ -37,6 +36,12 @@ pub(crate) fn rewrite<R>(
     let mut out = Vec::with_capacity(pdf.len());
     doc.save_to(&mut out).map_err(|e| Error::Pdfium(format!("could not write the file: {e}")))?;
     Ok((out, value))
+}
+
+/// Reads `pdf`'s objects, decrypted.
+pub(crate) fn load(pdf: &[u8], password: Option<&str>) -> Result<Document> {
+    let options = LoadOptions::with_password(password.unwrap_or(""));
+    Document::load_mem_with_options(pdf, options).map_err(low)
 }
 
 /// Runs `f` on the open document's objects, then reloads the document from

@@ -36,7 +36,7 @@ A Rust core (`feuillet-core`) owns every PDF operation through [PDFium](https://
 ### Known limits
 
 - Redaction covers, but cannot remove, vector drawings and images that reach outside the area, and it cannot remove text inside pictures. The notice after redacting says when that happened; use Redact as image for those pages.
-- Editing page content rewrites the page's content stream. Colours are kept by converting them to RGB, so ICC profiles on that page are flattened. Marked content, such as tagged-PDF structure on the page, is not kept.
+- Editing page content rewrites the page's content stream. Objects keep their colours (CMYK, spot, Lab, ICC-based) and tagged-PDF marked content. New or redrawn objects, such as the rest of a partly redacted line, are written in RGB.
 
 ## Keyboard
 

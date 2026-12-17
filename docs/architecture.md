@@ -189,7 +189,7 @@ CI builds signed installers for each platform on every tag: `.msi`/`.exe`, `.dmg
 | Text editing limited by embedded font subsets | Some edits can't keep the original font | Offer replacement in a system font; say so clearly in the UI |
 | No paragraph reflow | Longer replacement text overflows its line | v1 edits one line at a time; reflow is a later research item |
 | Redaction misses text drawn as vector paths or inside images | Hidden content may remain | Warn on redact; offer to redact the page as an image |
-| PDFium's content writer drops colours outside the Device colour spaces (they turn black) | Pages look wrong after a content edit | Before rewriting a page, every object's colour is set again as DeviceRGB; a test covers it |
+| PDFium's content writer drops colours outside the Device colour spaces (they turn black) | Pages look wrong after a content edit | Before rewriting a page, every object's colour is set again as DeviceRGB, so nothing turns black. Afterwards the colour operators each object had are put back with `lopdf` (`colours.rs`), matching objects by handle, type and colour; when anything does not line up, the RGB stays. Tests cover both |
 | PDFium is single-threaded | Long renders block edits | Render jobs are cancellable and small; edits jump the queue |
 | Snapshot undo on very large files | Memory use and lag | Snapshots share unchanged chunks, so a step costs about what it changed (see Undo/redo) |
 | Linux webview (WebKitGTK) is slower than Chromium | Choppier scrolling on Linux | Tiles stay small; test on Ubuntu and Fedora in CI |

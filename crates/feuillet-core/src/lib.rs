@@ -5,6 +5,7 @@
 //! call its methods from any thread.
 
 mod annotate;
+mod colours;
 mod content;
 mod document;
 mod engine;
