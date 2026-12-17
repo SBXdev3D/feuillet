@@ -752,3 +752,87 @@ fn sanitize_removes_what_readers_do_not_see() {
     e.close(again).unwrap();
     e.close(doc).unwrap();
 }
+
+/// The page's content streams, joined.
+fn page_content(pdf: &[u8], page: u32) -> String {
+    let d = lopdf::Document::load_mem(pdf).unwrap();
+    let id = *d.get_pages().get(&(page + 1)).unwrap();
+    String::from_utf8_lossy(&d.get_page_content(id).unwrap()).replace('\n', " ")
+}
+
+#[test]
+fn content_edits_keep_colours_and_tags() {
+    let e = engine();
+    let pdf = handmade(&[
+        "<< /Type /Catalog /Pages 2 0 R /MarkInfo << /Marked true >> >>".into(),
+        "<< /Type /Pages /Kids [3 0 R] /Count 1 >>".into(),
+        "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 5 0 R >> \
+         /ColorSpace << /CS0 [/Separation /Spot /DeviceCMYK 6 0 R] /CS1 [/Lab << /WhitePoint [0.95 1 1.09] >>] >> >> \
+         /Contents [4 0 R 7 0 R] /StructParents 0 >>"
+            .into(),
+        stream(
+            "",
+            "/P << /MCID 0 >> BDC BT /F1 14 Tf 72 700 Td (Tagged text) Tj ET EMC \
+             /Span << /MCID 1 >> BDC /CS0 cs 0.7 scn BT /F1 14 Tf 72 650 Td (Spot text) Tj ET EMC \
+             /CS1 cs 50 20 30 scn 72 500 100 50 re f \
+             0.1 0.2 0.3 0.4 k 300 500 100 50 re f \
+             0 0 1 rg BT /F1 14 Tf 72 300 Td (Delete me) Tj ET \
+             BT /F1 14 Tf 72 250 Td (REDACTME and more) Tj ET",
+        ),
+        "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>".into(),
+        "<< /FunctionType 2 /Domain [0 1] /C0 [0 0 0 0] /C1 [0 0.5 1 0] /N 1 >>".into(),
+        stream("", "0.5 g 72 200 50 50 re f /CS0 CS 0.3 SCN 4 w 72 100 m 300 100 l S"),
+    ]);
+    let doc = e.open_bytes(pdf, None).unwrap().id;
+    let find = |text: &str| {
+        let objs = e.content_objects(doc, 0).unwrap();
+        objs.objects.iter().find(|o| o.text.as_deref() == Some(text)).map(|o| o.index)
+    };
+    let kept = |what: &str| {
+        let c = page_content(&e.to_bytes(doc).unwrap(), 0);
+        for op in [
+            "/CS0 cs 0.7 scn",
+            "/CS1 cs 50 20 30 scn",
+            "0.1 0.2 0.3 0.4 k",
+            "0.5 g",
+            "/CS0 CS 0.3 SCN",
+            "/MCID 0",
+            "/MCID 1",
+        ] {
+            assert!(c.contains(op), "after {what}, {op} is gone: {c}");
+        }
+        c
+    };
+
+    e.delete_object(doc, 0, find("Delete me").unwrap()).unwrap();
+    let c = kept("deleting");
+    assert!(!c.contains("Delete me") && !c.contains("44656C657465206D65"));
+
+    let spot = e
+        .content_objects(doc, 0)
+        .unwrap()
+        .objects
+        .into_iter()
+        .find(|o| o.text.as_deref() == Some("Spot text"))
+        .unwrap();
+    let r = spot.rect;
+    e.move_object(doc, 0, spot.index, Rect { left: r.left + 20.0, right: r.right + 20.0, ..r }).unwrap();
+    kept("moving");
+
+    e.edit_text(doc, 0, find("Spot text").unwrap(), "Spot words".into(), false).unwrap();
+    kept("editing text");
+    assert!(text_of(doc, 0).contains("Spot words"));
+
+    let area = hit(doc, "REDACTME");
+    e.redact(doc, 0, area).unwrap();
+    kept("redacting");
+    assert!(!text_of(doc, 0).contains("REDACTME"));
+
+    // Undo goes back through the same states.
+    for _ in 0..4 {
+        e.undo(doc).unwrap();
+    }
+    let c = kept("undoing");
+    assert!(text_of(doc, 0).contains("Delete me") && c.contains("0 0 1 rg"));
+    e.close(doc).unwrap();
+}

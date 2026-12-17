@@ -138,12 +138,11 @@ impl Engine {
                 }
                 let mut report = RedactReport::default();
                 for (&page, rects) in &by_page {
-                    with_raw_page(d, page, |_, raw| {
-                        raw.normalize_colors();
+                    content::change_page(d, pdfium, page, |_, raw| {
                         for &r in rects {
-                            report.add(&content::redact(&raw, r)?);
+                            report.add(&content::redact(raw, r)?);
                         }
-                        raw.generate_content()
+                        Ok(())
                     })?;
                 }
                 report.fields += lowlevel::apply(d, pdfium, |l| {

@@ -47,6 +47,15 @@ impl<'de> serde::Deserialize<'de> for Color {
     }
 }
 
+/// See [`RawPage::object_colours`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct ObjectColours {
+    pub handle: usize,
+    pub kind: i32,
+    pub fill: [u32; 4],
+    pub stroke: [u32; 4],
+}
+
 /// The raw handles for one loaded page.
 pub(crate) struct RawPage<'a> {
     pub(crate) b: &'a dyn PdfiumLibraryBindings,
@@ -183,6 +192,46 @@ impl<'a> RawPage<'a> {
                 }
             }
         }
+    }
+
+    /// Each object's handle, type and colours as PDFium shows them, in page
+    /// order. Used to recognise objects across an edit.
+    pub(crate) fn object_colours(&self) -> Vec<ObjectColours> {
+        let b = self.b;
+        let n = unsafe { b.FPDFPage_CountObjects(self.page) }.max(0);
+        (0..n)
+            .map(|i| {
+                let obj = unsafe { b.FPDFPage_GetObject(self.page, i) };
+                let mut fill = [0u32; 4];
+                let mut stroke = [0u32; 4];
+                unsafe {
+                    if obj.is_null()
+                        || b.FPDFPageObj_GetFillColor(
+                            obj,
+                            &mut fill[0],
+                            &mut fill[1],
+                            &mut fill[2],
+                            &mut fill[3],
+                        ) == 0
+                    {
+                        fill = [u32::MAX; 4];
+                    }
+                    if obj.is_null()
+                        || b.FPDFPageObj_GetStrokeColor(
+                            obj,
+                            &mut stroke[0],
+                            &mut stroke[1],
+                            &mut stroke[2],
+                            &mut stroke[3],
+                        ) == 0
+                    {
+                        stroke = [u32::MAX; 4];
+                    }
+                }
+                let kind = if obj.is_null() { -1 } else { unsafe { b.FPDFPageObj_GetType(obj) } };
+                ObjectColours { handle: obj as usize, kind, fill, stroke }
+            })
+            .collect()
     }
 
     /// Writes the page's objects back into its content stream.

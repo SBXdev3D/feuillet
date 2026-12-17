@@ -8,15 +8,18 @@
 use std::collections::{HashMap, HashSet};
 use std::ffi::{c_int, c_uchar, c_ulong, c_void};
 
+use pdfium_render::prelude::{PdfPage, Pdfium};
 use pdfium_render::raw::*;
 use serde::Serialize;
 
 use crate::annotate::{check_text, layout_text, with_raw_page};
-use crate::engine::{DocId, Engine, Workspace};
+use crate::colours::{self, Paint};
+use crate::engine::{DocId, Engine, OpenDocument, Workspace};
 use crate::error::{Error, Result};
-use crate::ffi::{Color, PageObject, RawPage, read_utf16, wide};
+use crate::ffi::{Color, ObjectColours, PageObject, RawPage, read_utf16, wide};
 use crate::geometry::{PageGeometry, Point, Rect};
 use crate::history::Edited;
+use crate::lowlevel;
 
 const MIN_SIZE: f32 = 1.0;
 const MAX_SIZE: f32 = 500.0;
@@ -129,10 +132,7 @@ impl Engine {
     ) -> Result<Edited<()>> {
         check_text(&text)?;
         let text = text.replace(['\r', '\n'], " ");
-        self.content_edit(doc, page, move |raw, _| {
-            raw.normalize_colors();
-            edit_text(raw, index, &text, replace_font)
-        })
+        self.content_change(doc, page, move |raw| edit_text(raw, index, &text, replace_font))
     }
 
     /// Moves and scales an object so its bounds become `rect`.
@@ -141,8 +141,7 @@ impl Engine {
         if !rect.is_finite() || rect.right - rect.left < 1.0 || rect.top - rect.bottom < 1.0 {
             return Err(Error::InvalidRequest("objects must be at least 1 point wide and high".into()));
         }
-        self.content_edit(doc, page, move |raw, _| {
-            raw.normalize_colors();
+        self.content_change(doc, page, move |raw| {
             let obj = object(raw, index)?;
             let old = bounds(raw, obj).ok_or_else(|| Error::Pdfium("the object has no bounds".into()))?;
             let (w, h) = (old.right - old.left, old.top - old.bottom);
@@ -155,8 +154,7 @@ impl Engine {
     }
 
     pub fn delete_object(&self, doc: DocId, page: u32, index: u32) -> Result<Edited<()>> {
-        self.content_edit(doc, page, move |raw, _| {
-            raw.normalize_colors();
+        self.content_change(doc, page, move |raw| {
             let obj = object(raw, index)?;
             remove(raw, obj)
         })
@@ -236,6 +234,70 @@ impl Engine {
             })
         })
     }
+
+    /// Like `content_edit`, for edits that change objects already on the
+    /// page: keeps their colours (see [`change_page`]).
+    fn content_change<R: Send + 'static>(
+        &self,
+        doc: DocId,
+        page: u32,
+        f: impl for<'a> FnOnce(&RawPage<'a>) -> Result<R> + Send + 'static,
+    ) -> Result<Edited<R>> {
+        self.call(move |ws: &mut Workspace<'_>| {
+            let pdfium = ws.pdfium;
+            ws.edit(doc, move |d| {
+                let value = change_page(d, pdfium, page, |_, raw| f(raw))?;
+                Ok((value, Some(vec![page])))
+            })
+        })
+    }
+}
+
+/// Runs `f`, which changes objects already on `page`, then writes the page
+/// again. PDFium writes every colour of a changed page as RGB; the colours
+/// objects had are put back afterwards (see `colours`). If that cannot be
+/// done, the RGB stays: the page looks the same.
+pub(crate) fn change_page<'p, R>(
+    d: &mut OpenDocument<'p>,
+    pdfium: &'p Pdfium,
+    page: u32,
+    f: impl FnOnce(&PdfPage<'_>, &RawPage<'_>) -> Result<R>,
+) -> Result<R> {
+    let original = d
+        .pdf
+        .save_to_bytes()
+        .ok()
+        .and_then(|bytes| lowlevel::load(&bytes, d.password.as_deref()).ok())
+        .and_then(|l| colours::read(&l, page).ok().flatten());
+    let (value, paints) = with_raw_page(d, page, |p, raw| {
+        let before = raw.object_colours();
+        // Colours PDFium cannot write come out black unless read back first.
+        raw.normalize_colors();
+        let value = f(p, &raw)?;
+        raw.generate_content()?;
+        let paints = original.filter(|o| o.len() == before.len()).map(|original| {
+            let known: HashMap<usize, (ObjectColours, Paint)> =
+                before.into_iter().zip(original).map(|(c, p)| (c.handle, (c, p))).collect();
+            raw.object_colours()
+                .into_iter()
+                .map(|now| {
+                    let (was, paint) = known.get(&now.handle)?;
+                    // A new object may reuse a removed one's handle: it must
+                    // also look the same.
+                    (was.kind == now.kind && was.fill == now.fill && was.stroke == now.stroke)
+                        .then(|| paint.clone())
+                })
+                .collect::<Vec<_>>()
+        });
+        Ok((value, paints))
+    })?;
+    if let Some(paints) = paints
+        && paints.iter().any(Option::is_some)
+    {
+        // Best effort: on failure the document is left as PDFium wrote it.
+        let _ = lowlevel::apply(d, pdfium, |l| colours::restore(l, page, &paints));
+    }
+    Ok(value)
 }
 
 fn check_size(size: f32) -> Result<()> {
