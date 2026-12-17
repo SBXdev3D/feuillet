@@ -17,6 +17,7 @@ mod history;
 mod pages;
 mod render;
 mod search;
+mod snapshot;
 mod subset;
 mod text;
 

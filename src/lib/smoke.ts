@@ -30,6 +30,7 @@ export async function runSmoke(mode: string, log: Log) {
 async function runViewer(log: Log) {
   const step = (msg: string) => log("smoke", `${(performance.now() / 1000).toFixed(1)}s ${msg}`);
   while (!viewer.doc) await wait(100);
+  await openedFresh();
   await wait(2000);
   step(`opened ${viewer.doc.pageCount} pages at ${Math.round(viewer.zoom * 100)}%`);
 
@@ -118,11 +119,23 @@ async function typeInto(text: string) {
   await tick();
 }
 
+/** Waits for the document, then shows its first page at the default zoom:
+ * a file opened before comes back at its saved view, which the steps below
+ * do not expect. */
+async function openedFresh() {
+  while (!viewer.doc || !viewer.scroller) await wait(100);
+  await wait(300);
+  viewer.setMode("auto");
+  await wait(200); // the zoom change scrolls once it has laid out
+  viewer.goToPage(0);
+}
+
 async function runEdit(savePath: string, log: Log) {
   const step = (msg: string) => log("smoke", `${(performance.now() / 1000).toFixed(1)}s ${msg}`);
   const count = async () => (await editApi.listAnnots(viewer.doc!.id, 0)).annotations.map((a) => a.kind).join(",");
   try {
     while (!viewer.doc) await wait(100);
+  await openedFresh();
     await wait(2000);
     step(`opened ${viewer.doc.pageCount} pages; dirty=${session.dirty}`);
 
@@ -233,6 +246,7 @@ async function runForms(savePath: string, log: Log) {
   const widths = () => viewer.doc!.pages.map((p) => Math.round(p.width)).join(",");
   try {
     while (!viewer.doc) await wait(100);
+  await openedFresh();
     await wait(2000);
     step(`opened ${viewer.doc.pageCount} pages; ${forms.fields.length} fields: ${await values()}`);
 
@@ -297,6 +311,7 @@ async function runContent(savePath: string, log: Log) {
   const texts = async () => (await objects()).filter((o) => o.kind === "text").map((o) => o.text);
   try {
     while (!viewer.doc) await wait(100);
+  await openedFresh();
     await wait(2000);
     step(`opened; page 1 has ${(await objects()).length} objects`);
 
