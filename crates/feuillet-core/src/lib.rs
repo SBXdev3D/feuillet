@@ -18,6 +18,7 @@ mod lowlevel;
 mod pages;
 mod redaction;
 mod render;
+mod sanitize;
 mod search;
 mod snapshot;
 mod subset;
@@ -35,6 +36,7 @@ pub use history::{DocState, Edited, MAX_UNDO_BYTES, MAX_UNDO_STEPS};
 pub use pages::BlankPage;
 pub use redaction::{Finding, Findings, MAX_FINDINGS, PageAreas, Sought};
 pub use render::{DEFAULT_CACHE_BYTES, PREVIEW_SCALE, RenderRequest, TILE_SIZE, Tile};
+pub use sanitize::{Sanitize, SanitizeReport};
 pub use search::{MAX_HITS, SearchHit, SearchOptions, SearchResults};
 pub use text::{PageText, TextRun};
 

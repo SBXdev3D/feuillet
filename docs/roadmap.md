@@ -22,7 +22,7 @@ Goal: lift the known limits of 1.0.
 
 - **Thorough redaction.** Removed content leaves the file too, not only the page (done: PDFium kept removed images and deleted pages as unreferenced objects). Text drawn by form XObjects and form fields with their values are redacted (done). An option turns the redacted page into an image, so vector drawings and text inside pictures cannot survive; it is offered when a redaction cannot remove something (done).
 - **Search and redact.** Every match of a word or pattern (emails, phone numbers, ID numbers) can be redacted, after review in a list (done: words, emails, phone numbers, card numbers checked with Luhn, IBANs checked with their check digits; one undo step).
-- **Sanitise before sharing.** Remove metadata, attachments, JavaScript, hidden layers and earlier incremental versions.
+- **Sanitise before sharing.** Remove metadata, attachments, JavaScript, hidden layers and earlier incremental versions (done: File › Remove Hidden Data, also from Document Info; earlier versions never survive a save).
 - **Keep colours and structure.** ICC colours and marked content survive a content edit. This likely needs the `lopdf` low-level writer the architecture plans, or a patch to PDFium's content writer.
 - **Paragraph editing.** Edit several lines as one block with simple wrapping. Full reflow stays a research item.
 

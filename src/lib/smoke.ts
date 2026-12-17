@@ -6,7 +6,10 @@
 //                                pages, undo, Save As to <path>
 //   FEUILLET_SMOKE=content:<path>  edit and add text, place pic.png from <path>'s
 //                                folder, move it, white out, redact, command
-//                                palette, Save As to <path>
+//                                palette, find and redact, redact as image,
+//                                Save As to <path>
+//   FEUILLET_SMOKE=sanitize:<path>  Remove Hidden Data from the palette, then
+//                                Save As to <path>
 // Each step logs a line; screenshots are taken from outside on a timer.
 
 import { tick } from "svelte";
@@ -25,6 +28,7 @@ export async function runSmoke(mode: string, log: Log) {
   if (mode.startsWith("edit")) return runEdit(mode.slice("edit:".length), log);
   if (mode.startsWith("forms")) return runForms(mode.slice("forms:".length), log);
   if (mode.startsWith("content")) return runContent(mode.slice("content:".length), log);
+  if (mode.startsWith("sanitize")) return runSanitize(mode.slice("sanitize:".length), log);
   return runViewer(log);
 }
 
@@ -407,7 +411,7 @@ async function runContent(savePath: string, log: Log) {
     const page2 = await viewerApi.pageText(viewer.doc.id, 1);
     step(`as image: ${editor.notice?.slice(0, 80)}…; page 2 text runs: ${page2.runs.length}; error: ${editor.error}`);
     editor.redactAsImage = false;
-    await wait(2500); // screenshot: page 2 as an image
+    await wait(1000);
 
     if (savePath) {
       const info = await editApi.saveAs(viewer.doc.id, savePath);
@@ -415,6 +419,45 @@ async function runContent(savePath: string, log: Log) {
       step(`saved as ${info.fileName}; dirty=${session.dirty}`);
     }
     await wait(2000);
+    step("done");
+  } catch (err) {
+    step(`FAILED: ${err instanceof Error ? err.stack : String(err)}`);
+  }
+}
+
+async function runSanitize(savePath: string, log: Log) {
+  const step = (msg: string) => log("smoke", `${(performance.now() / 1000).toFixed(1)}s ${msg}`);
+  try {
+    while (!viewer.doc) await wait(100);
+    await openedFresh();
+    await wait(1000);
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "k", metaKey: true, ctrlKey: true, bubbles: true }));
+    await tick();
+    const pal = document.querySelector<HTMLInputElement>(".palette input")!;
+    pal.value = "hidden data";
+    pal.dispatchEvent(new Event("input", { bubbles: true }));
+    await tick();
+    pal.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    await wait(1500);
+    const rows = [...document.querySelectorAll('[aria-label="Remove hidden data"] li')].map((li) =>
+      li.querySelector(".name")?.textContent + "=" + li.querySelector(".count")?.textContent,
+    );
+    const producer = session.doc?.metadata.producer;
+    step(`hidden data: ${rows.join(", ")}; producer before: ${producer}`);
+    document.querySelector<HTMLButtonElement>('[aria-label="Remove hidden data"] button.primary')?.click();
+    await wait(800);
+    await editor.settle();
+    step(`sanitized: ${editor.notice}; dialog open ${!!document.querySelector('[aria-label="Remove hidden data"]')}; producer now: ${session.doc?.metadata.producer}; error: ${editor.error}`);
+
+    editor.undo();
+    await editor.settle();
+    step(`undone: producer ${session.doc?.metadata.producer}`);
+    editor.redo();
+    await editor.settle();
+    if (savePath && viewer.doc) {
+      const info = await editApi.saveAs(viewer.doc.id, savePath);
+      step(`saved as ${info.fileName}`);
+    }
     step("done");
   } catch (err) {
     step(`FAILED: ${err instanceof Error ? err.stack : String(err)}`);

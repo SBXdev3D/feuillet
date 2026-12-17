@@ -20,11 +20,13 @@
   import CommandPalette, { type Command } from "./components/CommandPalette.svelte";
   import RecentFiles from "./components/RecentFiles.svelte";
   import RedactFinder from "./components/RedactFinder.svelte";
+  import SanitizeDialog from "./components/SanitizeDialog.svelte";
   import { finder } from "./lib/finder.svelte";
 
   let sidebarOpen = $state(true);
   let dragging = $state(false);
   let infoOpen = $state(false);
+  let sanitizeOpen = $state(false);
   let searchBar: SearchBar | undefined = $state();
   let paletteOpen = $state(false);
 
@@ -43,7 +45,7 @@
 
   $effect(() => {
     viewer.setDoc(session.doc);
-    if (!session.doc) infoOpen = false;
+    if (!session.doc) infoOpen = sanitizeOpen = false;
   });
 
   // Find and Redact belongs to the open document.
@@ -159,6 +161,13 @@
       { id: "save-as", group: "File", label: "Save As…", keys: `${shift}${modKey}S`, enabled: doc, run: () => session.saveAs() },
       { id: "close", group: "File", label: "Close Document", enabled: doc, run: () => session.close() },
       { id: "info", group: "File", label: "Document Info", enabled: doc, run: () => (infoOpen = true) },
+      {
+        id: "sanitize",
+        group: "File",
+        label: "Remove Hidden Data…",
+        enabled: doc,
+        run: () => (sanitizeOpen = true),
+      },
       { id: "undo", group: "Edit", label: "Undo", keys: `${modKey}Z`, enabled: !!state?.canUndo, run: () => editor.undo() },
       { id: "redo", group: "Edit", label: "Redo", keys: `${shift}${modKey}Z`, enabled: !!state?.canRedo, run: () => editor.redo() },
       { id: "find", group: "Edit", label: "Find", keys: `${modKey}F`, enabled: doc, run: () => openSearch() },
@@ -332,8 +341,18 @@
     <div class="drop" aria-hidden="true"><span>Drop to open</span></div>
   {/if}
 
+  {#if sanitizeOpen && session.doc}
+    <SanitizeDialog doc={session.doc.id} onClose={() => (sanitizeOpen = false)} />
+  {/if}
   {#if infoOpen && session.doc}
-    <DocumentInfo doc={session.doc} onClose={() => (infoOpen = false)} />
+    <DocumentInfo
+      doc={session.doc}
+      onClose={() => (infoOpen = false)}
+      onSanitize={() => {
+        infoOpen = false;
+        sanitizeOpen = true;
+      }}
+    />
   {/if}
 
   {#if paletteOpen}

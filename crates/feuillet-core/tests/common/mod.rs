@@ -510,7 +510,8 @@ pub fn file_contains(pdf: &[u8], needle: &str) -> bool {
         if hit(&out) {
             return true;
         }
-        at = end.max(start);
+        // Past "endstream", which itself contains "stream".
+        at = (end + 9).max(start);
     }
     false
 }
