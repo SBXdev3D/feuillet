@@ -1052,7 +1052,7 @@ dependencies = [
 
 [[package]]
 name = "feuillet"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "feuillet-core",
  "serde",
@@ -1065,7 +1065,7 @@ dependencies = [
 
 [[package]]
 name = "feuillet-core"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "flate2",
  "fontdb",

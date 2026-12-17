@@ -4,6 +4,8 @@ Version 1.0.0 covers the five phases in [architecture.md](architecture.md). This
 
 Each phase ends with a release. The order can change; 1.1 comes first because 1.0 can only be used by building it from source.
 
+1.1.0 was released early, with the finished parts of Phase 6 and the first three parts of Phase 7, because v1.0.0 left redacted and deleted content in saved files.
+
 ## Phase 6 · 1.1 Reliability and distribution
 
 Goal: people can install Feuillet and trust it on every platform.
