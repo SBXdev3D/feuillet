@@ -133,7 +133,7 @@
     {:else if tool === "image"}
       <span class="hint">Drag a box where the image goes, or click to place it.</span>
     {:else if tool === "redact"}
-      <span class="hint">Drag over what to remove. Text, images and annotations under the box are deleted from the file; drawings and text inside pictures are covered.</span>
+      <span class="hint">Drag over what to remove. Text, images, form fields and annotations under the box are deleted from the file; drawings and text inside pictures are covered.</span>
     {:else if tool === "whiteout"}
       <span class="hint">Drag to paint white over an area. What is underneath stays in the file: use Redact to remove it.</span>
     {:else if tool === "text" || tool === "note"}

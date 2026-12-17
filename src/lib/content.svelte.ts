@@ -121,6 +121,7 @@ class Content {
         r.characters && `${r.characters} character${r.characters === 1 ? "" : "s"}`,
         r.objects && `${r.objects} image${r.objects === 1 ? "" : "s"} or drawing${r.objects === 1 ? "" : "s"}`,
         r.annotations && `${r.annotations} annotation${r.annotations === 1 ? "" : "s"}`,
+        r.fields && `${r.fields} form field${r.fields === 1 ? "" : "s"} with ${r.fields === 1 ? "its value" : "their values"}`,
       ].filter(Boolean);
       let msg = parts.length ? `Redacted: removed ${parts.join(", ")}.` : "Redacted: nothing to remove under the box.";
       if (r.imagesCovered) msg += ` ${r.imagesCovered} image${r.imagesCovered === 1 ? " reaches" : "s reach"} outside the box and ${r.imagesCovered === 1 ? "is" : "are"} only covered.`;

@@ -5,7 +5,7 @@
 //! Every edit rewrites the page's content stream (FPDFPage_GenerateContent)
 //! and is one undo step.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::ffi::{c_int, c_uchar, c_ulong, c_void};
 
 use pdfium_render::raw::*;
@@ -17,6 +17,7 @@ use crate::error::{Error, Result};
 use crate::ffi::{Color, PageObject, RawPage, read_utf16, wide};
 use crate::geometry::{PageGeometry, Point, Rect};
 use crate::history::Edited;
+use crate::lowlevel;
 
 const MIN_SIZE: f32 = 1.0;
 const MAX_SIZE: f32 = 500.0;
@@ -67,6 +68,8 @@ pub struct RedactReport {
     pub annotations: u32,
     /// Images that reach outside the area: covered, not removed.
     pub images_covered: u32,
+    /// Form fields removed, with their values.
+    pub fields: u32,
 }
 
 impl Engine {
@@ -208,21 +211,30 @@ impl Engine {
         self.call(move |ws| {
             let pdfium = ws.pdfium;
             ws.edit(doc, move |d| {
-                let report = with_raw_page(d, page, |_, raw| {
+                // Text drawn by a form XObject: copy the form into the page
+                // first, so its text can go one character at a time.
+                if with_raw_page(d, page, |_, raw| Ok(nested_hits(&raw, rect)))? {
+                    lowlevel::apply(d, pdfium, |l| lowlevel::inline_text_forms(l, page))?;
+                }
+                let mut report = with_raw_page(d, page, |_, raw| {
                     raw.normalize_colors();
                     let report = redact(&raw, rect)?;
                     raw.generate_content()?;
                     Ok(report)
                 })?;
-                // Check what a reader would find in the saved file.
-                let bytes = d.pdf.save_to_bytes()?;
-                let copy = pdfium.load_pdf_from_byte_vec(bytes, d.password.as_deref())?;
-                let copy_page = copy.pages().get(page as i32)?;
-                let left = chars_in(&RawPage::new(&copy, &copy_page), rect);
+                // Form fields under the area, then whatever nothing refers to
+                // any more: the removed images, the old content, field values.
+                report.fields = lowlevel::apply(d, pdfium, |l| lowlevel::remove_fields(l, page, rect))?;
+
+                // Check what a reader would find in the file, now reloaded.
+                let (left, widgets) = with_raw_page(d, page, |_, raw| Ok((chars_in(&raw, rect), widgets_over(&raw, rect))))?;
                 if left > 0 {
                     return Err(Error::Pdfium(format!(
                         "{left} characters in the area are drawn in a way Feuillet cannot remove; nothing was redacted"
                     )));
+                }
+                if widgets > 0 {
+                    return Err(Error::Pdfium("a form field in the area could not be removed; nothing was redacted".into()));
                 }
                 Ok((report, Some(vec![page])))
             })
@@ -263,7 +275,7 @@ fn check_area(rect: Rect) -> Result<Rect> {
     Ok(rect)
 }
 
-fn intersects(a: &Rect, b: &Rect) -> bool {
+pub(crate) fn intersects(a: &Rect, b: &Rect) -> bool {
     a.left < b.right && b.left < a.right && a.bottom < b.top && b.bottom < a.top
 }
 
@@ -708,10 +720,11 @@ fn redact(raw: &RawPage<'_>, rect: Rect) -> Result<RedactReport> {
                 }
             }
             None => {
-                // Inside a form XObject: remove the whole run from its form.
-                if !remove_nested(raw, obj) {
-                    return Err(Error::Pdfium("some text in the area could not be removed".into()));
-                }
+                // Still inside a form XObject (see `nested_hits`): PDFium
+                // would not write the change to the form's stream.
+                return Err(Error::Pdfium(
+                    "some text in the area is drawn in a way Feuillet cannot remove".into(),
+                ));
             }
         }
     }
@@ -754,34 +767,27 @@ fn redact(raw: &RawPage<'_>, rect: Rect) -> Result<RedactReport> {
     Ok(report)
 }
 
-/// Removes `target` from whichever form XObject on the page holds it.
-fn remove_nested(raw: &RawPage<'_>, target: FPDF_PAGEOBJECT) -> bool {
-    fn search(
-        b: &dyn pdfium_render::prelude::PdfiumLibraryBindings,
-        form: FPDF_PAGEOBJECT,
-        target: FPDF_PAGEOBJECT,
-    ) -> bool {
-        let n = unsafe { b.FPDFFormObj_CountObjects(form) }.max(0);
-        for i in 0..n {
-            let child = unsafe { b.FPDFFormObj_GetObject(form, i as c_ulong) };
-            if child == target {
-                if unsafe { b.FPDFFormObj_RemoveObject(form, child) } != 0 {
-                    unsafe { b.FPDFPageObj_Destroy(child) };
-                    return true;
-                }
-                return false;
-            }
-            if unsafe { b.FPDFPageObj_GetType(child) } as u32 == FPDF_PAGEOBJ_FORM && search(b, child, target)
-            {
-                return true;
-            }
-        }
-        false
-    }
+/// Whether any character in `rect` is drawn by a form XObject rather than
+/// by the page itself.
+fn nested_hits(raw: &RawPage<'_>, rect: Rect) -> bool {
     let b = raw.b;
+    let tp = TextPage::load(raw);
+    if tp.h.is_null() {
+        return false;
+    }
     let n = unsafe { b.FPDFPage_CountObjects(raw.page) }.max(0);
-    (0..n).any(|i| {
-        let obj = unsafe { b.FPDFPage_GetObject(raw.page, i) };
-        (unsafe { b.FPDFPageObj_GetType(obj) }) as u32 == FPDF_PAGEOBJ_FORM && search(b, obj, target)
+    let top: HashSet<usize> = (0..n).map(|i| unsafe { b.FPDFPage_GetObject(raw.page, i) } as usize).collect();
+    (0..unsafe { b.FPDFText_CountChars(tp.h) }.max(0)).any(|i| {
+        let obj = unsafe { b.FPDFText_GetTextObject(tp.h, i) };
+        !obj.is_null() && !top.contains(&(obj as usize)) && char_hit(raw, &tp, i, &rect)
     })
+}
+
+/// Form field widgets over `rect`.
+fn widgets_over(raw: &RawPage<'_>, rect: Rect) -> u32 {
+    (0..raw.annot_count())
+        .filter_map(|i| raw.annot(i).ok())
+        .filter(|a| matches!(a.subtype(), FPDF_ANNOT_WIDGET | FPDF_ANNOT_XFAWIDGET))
+        .filter(|a| a.rect().is_some_and(|r| intersects(&rect, &r.normalized())))
+        .count() as u32
 }

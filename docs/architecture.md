@@ -53,6 +53,7 @@ All PDF work happens in `feuillet-core` on one dedicated engine thread, because 
 | `search` | Find text across pages; returns page index and highlight rectangles |
 | `annotate` | Create, list, edit, delete annotations |
 | `content` | Page objects: add text, add image, edit a text run, delete objects, redact |
+| `lowlevel` | Object-level work with `lopdf`: drop unreferenced objects, copy form XObjects into a page, remove form fields |
 | `forms` | List fields; set text, checkbox, choice values |
 | `pages` | Rotate, delete, insert blank, reorder, merge, extract |
 | `history` | Undo/redo snapshots and dirty state |
@@ -93,7 +94,7 @@ Every annotation Feuillet creates stores the spec it was built from under a priv
 | Edit existing text | Content | Click a text run, change its string in place; same font and position |
 | Insert image | Content | PNG/JPEG decoded, placed as an image object, resizable |
 | Whiteout | Content | White filled rectangle drawn over an area |
-| Redact | Content | Characters whose centre is in the area are removed (the rest of each run is redrawn in the same font and place); images, drawings and annotations in the area are removed, then a black box is drawn. The saved result is checked, and the redaction is refused if any text would survive |
+| Redact | Content | Characters whose centre is in the area are removed (the rest of each run is redrawn in the same font and place); images, drawings and annotations in the area are removed, then a black box is drawn. Form XObjects that draw text are first copied into the page, so their text can be removed too. Form fields over the area go with their values. Unreferenced objects are then dropped (see below), and the result is checked: the redaction is refused if any text or field would survive |
 | Fill forms | Form | Text, checkbox, radio and choice fields set through PDFium's form-fill API (focus and type, click, select), so PDFium updates values, appearances and radio groups |
 | Rotate, delete, insert blank page | Pages | Direct PDFium page operations |
 | Reorder pages | Pages | Drag thumbnails; the page order is rebuilt in one step |
@@ -109,6 +110,7 @@ Undo uses whole-document snapshots. This is the simplest approach that is always
 - Undo reloads the previous bytes, redo the next, and both bump `rev` so the view refreshes.
 - Documents are always opened from bytes in memory, never streamed from disk. Saving over the original file is then safe.
 - **Save** writes to a temporary file in the same folder, then renames it over the original, so a crash never leaves a half-written PDF.
+- PDFium writes every object it has loaded, even ones nothing refers to any more: a deleted page, a removed image, an old field value. Before writing, the bytes go through `lopdf`, which drops those objects and keeps the file's encryption. If that fails, or the result does not load back with the same pages, PDFium's bytes are written as they are. Redaction does not fall back: it fails instead.
 - **Save as** and **Export pages** write new files.
 - The window title shows a dot while there are unsaved changes, and closing asks first.
 
