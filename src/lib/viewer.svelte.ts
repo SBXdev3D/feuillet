@@ -31,6 +31,13 @@ export const ZOOM_STEPS = [0.1, 0.25, 0.5, 0.67, 0.75, 0.9, 1, 1.1, 1.25, 1.5, 1
 
 export type ZoomMode = "auto" | "fit-width" | "fit-page" | "custom";
 
+/** Where a document was left: its page and zoom. */
+export interface SavedView {
+  page: number;
+  zoomMode: ZoomMode;
+  zoom: number;
+}
+
 export interface Layout {
   /** CSS px per point. */
   scale: number;
@@ -132,6 +139,8 @@ class Viewer {
   private revs = new SvelteMap<number, number>();
 
   scroller: HTMLElement | null = null;
+  /** A saved view to show once the next document's pages are laid out. */
+  pendingView: SavedView | null = null;
   private wantedSeq = 0;
   private renderTimer: ReturnType<typeof setTimeout> | undefined;
   private textsPending = new Set<number>();
@@ -205,6 +214,25 @@ class Viewer {
     if (this.mode === "custom") return;
     const z = clampZoom(this.fitZoom(this.mode));
     if (Math.abs(z - this.zoom) > 0.001) void this.applyZoom(z);
+  }
+
+  /** The view to save for the open document. */
+  savedView(): SavedView {
+    return { page: this.currentPage, zoomMode: this.mode, zoom: this.zoom };
+  }
+
+  /** Shows `pendingView`, if any; called once the pages are mounted. */
+  async restoreView() {
+    const view = this.pendingView;
+    this.pendingView = null;
+    const pages = this.doc?.pageCount ?? 0;
+    if (!view || !this.scroller || !pages) return;
+    this.mode = view.zoomMode;
+    const zoom = clampZoom(view.zoomMode === "custom" ? view.zoom : this.fitZoom(view.zoomMode));
+    this.zoom = zoom;
+    this.renderZoom = zoom;
+    await tick();
+    this.goToPage(Math.min(view.page, pages - 1));
   }
 
   setMode(mode: Exclude<ZoomMode, "custom">) {

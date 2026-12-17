@@ -17,6 +17,7 @@ mod history;
 mod pages;
 mod render;
 mod search;
+mod subset;
 mod text;
 
 pub use annotate::{AnnotEdit, AnnotSpec, Annotation, MarkupStyle, PageAnnotations, ShapeKind};

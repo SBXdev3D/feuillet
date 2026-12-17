@@ -2,11 +2,20 @@
 
 import { message, open as openDialog, save as saveDialog } from "@tauri-apps/plugin-dialog";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { api, editApi, errorMessage, isCoreError, type DocInfo, type OutlineItem } from "./api";
+import {
+  api,
+  editApi,
+  errorMessage,
+  isCoreError,
+  recentApi,
+  type DocInfo,
+  type OutlineItem,
+  type RecentFile,
+} from "./api";
 import { editor } from "./editor.svelte";
 import { forms, pages } from "./pages.svelte";
 import { content } from "./content.svelte";
-import { viewer } from "./viewer.svelte";
+import { viewer, type SavedView } from "./viewer.svelte";
 
 export interface PasswordPrompt {
   path: string;
@@ -21,6 +30,8 @@ class Session {
   busy = $state(false);
   error = $state<string | null>(null);
   password = $state<PasswordPrompt | null>(null);
+  /** Recently opened files that still exist, most recent first. */
+  recent = $state<RecentFile[]>([]);
 
   /** Unsaved changes in the open document. */
   get dirty(): boolean {
@@ -46,6 +57,10 @@ class Session {
       const doc = await api.open(path, password);
       const outline = doc.hasOutline ? await api.outline(doc.id) : [];
       await this.closeCurrent();
+      // Reopen at the page and zoom the file was left at.
+      const view = await recentApi.view(doc.path ?? path).catch(() => null);
+      viewer.pendingView = view;
+      void this.remember(doc.path ?? path, view ?? { page: 0, zoomMode: "auto", zoom: 1 });
       this.doc = doc;
       this.outline = outline;
       this.password = null;
@@ -142,10 +157,36 @@ class Session {
     editor.docState = stateOf(info);
   }
 
+  async loadRecent() {
+    try {
+      this.recent = await recentApi.list();
+    } catch (err) {
+      console.warn("recent files failed", err);
+    }
+  }
+
+  /** Forgets one recent file, or all of them. */
+  async forgetRecent(path?: string) {
+    await recentApi.forget(path).catch(() => {});
+    await this.loadRecent();
+  }
+
+  private async remember(path: string, view: SavedView) {
+    try {
+      await recentApi.remember({ path, ...view, openedAt: 0 });
+    } catch (err) {
+      console.warn("remember failed", err);
+    }
+    await this.loadRecent();
+  }
+
   /** Closes without asking. */
   async closeCurrent() {
     const current = this.doc;
     if (!current) return;
+    if (current.path && viewer.doc?.id === current.id) {
+      await this.remember(current.path, viewer.savedView());
+    }
     this.doc = null;
     this.outline = [];
     editor.reset(null, -1);

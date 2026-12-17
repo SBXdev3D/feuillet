@@ -9,6 +9,8 @@ use feuillet_core::{
 use std::sync::Arc;
 use tauri::State;
 
+use crate::launch::Pending;
+use crate::recent::{Recent, RecentFile};
 use crate::state::AppState;
 
 async fn on_engine<R, F>(state: State<'_, AppState>, f: F) -> Result<R, Error>
@@ -44,13 +46,33 @@ pub async fn outline(state: State<'_, AppState>, doc: DocId) -> Result<Vec<Outli
     on_engine(state, move |e| e.outline(doc)).await
 }
 
-/// PDF paths passed on the command line, for example by "Open with".
+/// PDFs waiting to be opened: from the command line, "Open With", a
+/// double-click or a second launch. Each path is handed out once.
 #[tauri::command]
-pub fn launch_files() -> Vec<String> {
-    std::env::args()
-        .skip(1)
-        .filter(|a| !a.starts_with('-') && a.to_ascii_lowercase().ends_with(".pdf"))
-        .collect()
+pub fn launch_files(pending: State<'_, Pending>) -> Vec<String> {
+    pending.take()
+}
+
+#[tauri::command]
+pub fn recent_files(recent: State<'_, Recent>) -> Vec<RecentFile> {
+    recent.list()
+}
+
+/// The page and zoom `path` was left at, if it was opened before.
+#[tauri::command]
+pub fn recent_view(recent: State<'_, Recent>, path: String) -> Option<RecentFile> {
+    recent.get(&path)
+}
+
+#[tauri::command]
+pub fn remember_file(recent: State<'_, Recent>, entry: RecentFile) {
+    recent.remember(entry);
+}
+
+/// Drops `path` from the list, or every file when `path` is missing.
+#[tauri::command]
+pub fn forget_recent(recent: State<'_, Recent>, path: Option<String>) {
+    recent.forget(path.as_deref());
 }
 
 #[tauri::command]

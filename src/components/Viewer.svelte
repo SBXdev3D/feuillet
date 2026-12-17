@@ -57,6 +57,7 @@
     viewer.scroller = scroller;
     viewer.updateViewport();
     viewer.fit();
+    void viewer.restoreView();
     scroller.focus({ preventScroll: true });
 
     const resize = new ResizeObserver(() => {

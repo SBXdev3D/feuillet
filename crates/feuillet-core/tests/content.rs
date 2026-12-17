@@ -20,6 +20,12 @@ fn reloaded(doc: DocId) -> DocId {
     engine().open_bytes(engine().to_bytes(doc).unwrap(), None).unwrap().id
 }
 
+fn saved_size(doc: DocId) -> usize {
+    let size = engine().to_bytes(doc).unwrap().len();
+    eprintln!("saved size: {size}");
+    size
+}
+
 fn reddish(p: &[u8]) -> bool {
     p[0] > 150 && p[1] < 100 && p[2] < 100
 }
@@ -127,12 +133,53 @@ fn text_in_other_scripts_uses_a_system_font() {
             let copy = reloaded(doc);
             assert!(text_of(copy, 0).contains("Привет"), "{}", text_of(copy, 0));
             e.close(copy).unwrap();
+            // Only the glyphs used are embedded, not the whole font.
+            let size = saved_size(doc);
+            assert!(size < 60_000, "saved file is {size} bytes");
         }
         // No suitable font installed on this machine.
         Err(Error::InvalidRequest(msg)) => {
             assert!(msg.contains("font"), "{msg}");
             eprintln!("skipped: {msg}");
         }
+        Err(other) => panic!("{other}"),
+    }
+    e.close(doc).unwrap();
+}
+
+#[test]
+fn cjk_text_embeds_a_small_font() {
+    let e = engine();
+    let doc = e.open_bytes(PdfBuilder::new().page(595.0, 842.0).build(), None).unwrap().id;
+    let text = "日本語のテキスト 中文 한국어";
+    match e.add_text(doc, 0, Point { x: 72.0, y: 700.0 }, text.into(), 18.0, RED) {
+        Ok(placed) => {
+            // The subset font draws: plenty of red where the text is.
+            let copy = reloaded(doc);
+            let red = count_in(&render_rgb(copy, 0, 1.0), placed.value, reddish);
+            assert!(red > 400, "only {red} red pixels");
+            e.close(copy).unwrap();
+            let size = saved_size(doc);
+            assert!(size < 150_000, "saved file is {size} bytes");
+            let copy = reloaded(doc);
+            let back = text_of(copy, 0);
+            for word in ["日本語", "中文", "한국어"] {
+                assert!(back.contains(word), "{back}");
+            }
+            // A character outside the embedded subset is missing, so the
+            // edit asks for another font instead of drawing nothing.
+            let run =
+                e.content_objects(copy, 0).unwrap().objects.into_iter().find(|o| o.text.is_some()).unwrap();
+            let res = e.edit_text(copy, 0, run.index, "日本語の書類".into(), false);
+            assert!(
+                matches!(&res, Err(Error::MissingGlyphs { chars }) if chars.contains('書') && chars.contains('類')),
+                "{res:?}"
+            );
+            e.edit_text(copy, 0, run.index, "日本語の書類".into(), true).unwrap();
+            assert!(text_of(copy, 0).contains("日本語の書類"));
+            e.close(copy).unwrap();
+        }
+        Err(Error::InvalidRequest(msg)) => eprintln!("skipped: {msg}"),
         Err(other) => panic!("{other}"),
     }
     e.close(doc).unwrap();
