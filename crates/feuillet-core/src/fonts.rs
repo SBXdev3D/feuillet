@@ -46,8 +46,25 @@ pub(crate) fn win_ansi(c: char) -> bool {
         || "€‚ƒ„…†‡ˆ‰Š‹ŒŽ‘’“”•–—˜™š›œžŸ".contains(c)
 }
 
-/// The font to write `text` with.
+/// The font to write `text` with. A system font comes cut down to the
+/// characters of `text` (see `subset`), so only what is drawn is embedded.
 pub(crate) fn pick(text: &str) -> Result<FontChoice> {
+    match pick_full(text)? {
+        FontChoice::System { family, data } => {
+            // Spaces are kept even though no font is chosen for them.
+            let chars = text.chars().filter(|c| !c.is_control()).chain([' ']);
+            let data = match crate::subset::subset(&data, chars) {
+                Some(small) => Arc::new(small),
+                None => data, // unusual layout: embed it whole
+            };
+            Ok(FontChoice::System { family, data })
+        }
+        standard => Ok(standard),
+    }
+}
+
+/// Like `pick`, with the whole font.
+pub(crate) fn pick_full(text: &str) -> Result<FontChoice> {
     if text.chars().all(win_ansi) {
         return Ok(FontChoice::Standard);
     }

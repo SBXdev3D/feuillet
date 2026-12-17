@@ -195,3 +195,5 @@ CI builds signed installers for each platform on every tag: `.msi`/`.exe`, `.dmg
 *Diagram: v1.0 ships after five phases, viewing first and content editing last (Roadmap · 5 phases to v1.0)*
 
 Each phase ends with a usable build. Digital signatures, OCR and paragraph reflow come after v1.0.
+
+All five phases shipped in v1.0.0. What comes next is in [roadmap.md](roadmap.md).

@@ -84,6 +84,26 @@ export const api = {
   launchFiles: () => invoke<string[]>("launch_files"),
 };
 
+/** A recently opened file and the view it was left at. */
+export interface RecentFile {
+  path: string;
+  /** Zero-based page. */
+  page: number;
+  zoomMode: "auto" | "fit-width" | "fit-page" | "custom";
+  /** Used when `zoomMode` is "custom". */
+  zoom: number;
+  /** Seconds since 1970; set by the app. */
+  openedAt: number;
+}
+
+export const recentApi = {
+  list: () => invoke<RecentFile[]>("recent_files"),
+  view: (path: string) => invoke<RecentFile | null>("recent_view", { path }),
+  remember: (entry: RecentFile) => invoke<void>("remember_file", { entry }),
+  /** Forgets `path`, or every file. */
+  forget: (path?: string) => invoke<void>("forget_recent", { path: path ?? null }),
+};
+
 // ---- Viewer (Phase 2) -------------------------------------------------------
 
 /** Rectangle in PDF space: points, origin bottom-left of the unrotated page. */

@@ -2,18 +2,26 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod commands;
+mod launch;
 mod protocol;
+mod recent;
 mod state;
 
 use tauri::{Emitter, Manager, RunEvent};
 
 fn main() {
     tauri::Builder::default()
+        // First, so a second launch hands over its files before anything starts.
+        .plugin(tauri_plugin_single_instance::init(launch::second_instance))
         .plugin(tauri_plugin_dialog::init())
+        // Managed before setup: macOS can send "open this file" that early.
+        .manage(launch::Pending::from_args(std::env::args().skip(1), std::env::current_dir().ok()))
         .register_asynchronous_uri_scheme_protocol(protocol::SCHEME, protocol::handle)
         .setup(|app| {
             let state = state::AppState::start(app.handle());
             app.manage(state);
+            let store = app.path().app_config_dir().ok().map(|dir| dir.join("recent.json"));
+            app.manage(recent::Recent::load(store));
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -22,6 +30,10 @@ fn main() {
             commands::info,
             commands::outline,
             commands::launch_files,
+            commands::recent_files,
+            commands::recent_view,
+            commands::remember_file,
+            commands::forget_recent,
             commands::page_text,
             commands::search,
             commands::set_wanted_pages,
@@ -56,6 +68,10 @@ fn main() {
         .build(tauri::generate_context!())
         .expect("error while building Feuillet")
         .run(|app, event| {
+            #[cfg(any(target_os = "macos", target_os = "ios"))]
+            if let RunEvent::Opened { urls } = &event {
+                launch::opened(app, urls);
+            }
             // Quitting (⌘Q, or the last window going away) with unsaved changes:
             // stay open and let the window ask what to do. It closes the
             // document and the window itself once the user has decided.

@@ -4,7 +4,7 @@ A calm, open-source PDF reader and editor for Windows, macOS and Linux.
 
 A Rust core (`feuillet-core`) owns every PDF operation through [PDFium](https://pdfium.googlesource.com/pdfium/). A light Svelte UI runs inside a [Tauri 2](https://tauri.app) window. See [docs/architecture.md](docs/architecture.md) for the full design and roadmap.
 
-> **Status:** 1.0. All five roadmap phases are done.
+> **Status:** 1.0, with 1.1 in progress. The plan is in [docs/roadmap.md](docs/roadmap.md).
 
 ## What it does
 
@@ -22,18 +22,18 @@ A Rust core (`feuillet-core`) owns every PDF operation through [PDFium](https://
   - save chosen pages as a new file
 - **Edit content.**
   - Change a line of existing text in place. If its embedded font lacks a character, Feuillet offers to redraw the line in a system font.
-  - Add text that is part of the page, not an annotation. Text outside WinAnsi, such as Greek, Cyrillic or CJK, uses an installed font that has those characters, embedded in the file.
+  - Add text that is part of the page, not an annotation. Text outside WinAnsi, such as Greek, Cyrillic or CJK, uses an installed font that has those characters, embedded with only the characters used.
   - Place, move and resize images (PNG, JPEG, GIF or WebP).
   - White out an area.
   - Redact an area: the text underneath is removed character by character, along with images and drawings entirely inside the area and annotations over it. Then a black box is drawn. Before applying a redaction, Feuillet checks the saved result and refuses if any text would survive.
 - **Undo and save.** Every change is one undo step. Saving is atomic, and closing with unsaved changes asks first.
 - **Command palette.** ⌘/Ctrl+K reaches every action by name.
+- **Opening files.** Double-click a PDF, use "Open With", or drop one on the window. Opening a second file reuses the window. Recent files are listed on the start screen and in the palette, and each reopens at the page and zoom it was left at.
 
 ### Known limits
 
 - Redaction covers, but cannot remove, vector drawings and images that reach outside the area, and it cannot remove text inside pictures. The notice after redacting says when that happened. Form field values are not redacted.
 - Editing page content rewrites the page's content stream. Colours are kept by converting them to RGB, so ICC profiles on that page are flattened. Marked content, such as tagged-PDF structure on the page, is not kept.
-- A system font added for new text is embedded whole, which can add several megabytes for CJK fonts.
 
 ## Keyboard
 
@@ -94,7 +94,9 @@ For a scripted UI walk-through in a debug build, run the app with `FEUILLET_SMOK
 npm run tauri build
 ```
 
-The repo doesn't include CI workflows yet.
+On macOS, `npm run tauri build -- --bundles app,dmg` makes `Feuillet.app` and a `.dmg` under `target/release/bundle/`. They are not signed yet, so macOS asks for confirmation the first time the app opens: Control-click it and choose Open. Windows and Linux installers have to be built on those systems; the repo doesn't include CI workflows yet.
+
+To check that opening from the system works, run `open -a target/release/bundle/macos/Feuillet.app some.pdf`. It sends the same event as a double-click in the Finder.
 
 ## Layout
 

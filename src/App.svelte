@@ -18,6 +18,7 @@
   import DocumentInfo from "./components/DocumentInfo.svelte";
   import PasswordDialog from "./components/PasswordDialog.svelte";
   import CommandPalette, { type Command } from "./components/CommandPalette.svelte";
+  import RecentFiles from "./components/RecentFiles.svelte";
 
   let sidebarOpen = $state(true);
   let dragging = $state(false);
@@ -49,14 +50,22 @@
 
   const isPdf = (path: string) => path.toLowerCase().endsWith(".pdf");
 
+  /** Opens the first PDF the system sent: on the command line, through "Open
+   * With", a double-click, or a second launch. One document per window, so
+   * the rest are dropped. */
+  async function openLaunchFiles() {
+    try {
+      const paths = await api.launchFiles();
+      if (paths[0]) await session.openPath(paths[0]);
+    } catch (err) {
+      console.warn("launch files failed", err);
+    }
+  }
+
   onMount(() => {
-    // Files passed by "Open with" or on the command line.
-    api
-      .launchFiles()
-      .then((paths) => {
-        if (paths[0]) void session.openPath(paths[0]);
-      })
-      .catch(() => {});
+    void session.loadRecent();
+    const stopOpen = listen("feuillet://open-files", () => void openLaunchFiles());
+    void openLaunchFiles();
 
     // Drop a PDF anywhere on the window.
     const unlisten = getCurrentWebview().onDragDropEvent(({ payload }) => {
@@ -86,6 +95,7 @@
       void unlisten.then((stop) => stop());
       void stopClose.then((stop) => stop());
       void stopQuit.then((stop) => stop());
+      void stopOpen.then((stop) => stop());
     };
   });
 
@@ -129,6 +139,14 @@
     }));
     return [
       { id: "open", group: "File", label: "Open…", keys: `${modKey}O`, run: () => session.chooseFile() },
+      ...session.recent
+        .filter((r) => r.path !== session.doc?.path)
+        .map((r) => ({
+          id: `recent:${r.path}`,
+          group: "Open Recent",
+          label: r.path.split(/[\\/]/).pop() ?? r.path,
+          run: () => session.openPath(r.path),
+        })),
       { id: "save", group: "File", label: "Save", keys: `${modKey}S`, enabled: doc, run: () => session.save() },
       { id: "save-as", group: "File", label: "Save As…", keys: `${shift}${modKey}S`, enabled: doc, run: () => session.saveAs() },
       { id: "close", group: "File", label: "Close Document", enabled: doc, run: () => session.close() },
@@ -283,6 +301,7 @@
         <p>Drop a PDF here, or</p>
         <button class="primary" onclick={() => session.chooseFile()} disabled={session.busy}>Open a PDF…</button>
         <kbd>{modKey}O</kbd>
+        <RecentFiles />
       </div>
     {/if}
   </div>
