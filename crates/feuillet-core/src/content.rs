@@ -328,7 +328,7 @@ fn contains(outer: &Rect, inner: &Rect) -> bool {
 
 // ---- Reading objects ----------------------------------------------------------------
 
-fn object(raw: &RawPage<'_>, index: u32) -> Result<FPDF_PAGEOBJECT> {
+pub(crate) fn object(raw: &RawPage<'_>, index: u32) -> Result<FPDF_PAGEOBJECT> {
     let count = unsafe { raw.b.FPDFPage_CountObjects(raw.page) }.max(0) as u32;
     let obj = if index < count {
         unsafe { raw.b.FPDFPage_GetObject(raw.page, index as i32) }
@@ -341,7 +341,7 @@ fn object(raw: &RawPage<'_>, index: u32) -> Result<FPDF_PAGEOBJECT> {
     Ok(obj)
 }
 
-fn bounds(raw: &RawPage<'_>, obj: FPDF_PAGEOBJECT) -> Option<Rect> {
+pub(crate) fn bounds(raw: &RawPage<'_>, obj: FPDF_PAGEOBJECT) -> Option<Rect> {
     let (mut l, mut b, mut r, mut t) = (0.0, 0.0, 0.0, 0.0);
     (unsafe { raw.b.FPDFPageObj_GetBounds(obj, &mut l, &mut b, &mut r, &mut t) } != 0).then_some(Rect {
         left: l,
@@ -351,13 +351,13 @@ fn bounds(raw: &RawPage<'_>, obj: FPDF_PAGEOBJECT) -> Option<Rect> {
     })
 }
 
-fn matrix(raw: &RawPage<'_>, obj: FPDF_PAGEOBJECT) -> FS_MATRIX {
+pub(crate) fn matrix(raw: &RawPage<'_>, obj: FPDF_PAGEOBJECT) -> FS_MATRIX {
     let mut m = FS_MATRIX { a: 1.0, b: 0.0, c: 0.0, d: 1.0, e: 0.0, f: 0.0 };
     unsafe { raw.b.FPDFPageObj_GetMatrix(obj, &mut m) };
     m
 }
 
-fn fill_color(raw: &RawPage<'_>, obj: FPDF_PAGEOBJECT) -> Color {
+pub(crate) fn fill_color(raw: &RawPage<'_>, obj: FPDF_PAGEOBJECT) -> Color {
     let (mut r, mut g, mut b, mut a) = (0, 0, 0, 0);
     unsafe { raw.b.FPDFPageObj_GetFillColor(obj, &mut r, &mut g, &mut b, &mut a) };
     Color { r: r as u8, g: g as u8, b: b as u8 }
@@ -365,14 +365,14 @@ fn fill_color(raw: &RawPage<'_>, obj: FPDF_PAGEOBJECT) -> Color {
 
 /// The font size as set in the text state, before the text matrix scales it.
 /// (This is what FPDFTextObj_GetFontSize reports.)
-fn state_font_size(raw: &RawPage<'_>, obj: FPDF_PAGEOBJECT) -> f32 {
+pub(crate) fn state_font_size(raw: &RawPage<'_>, obj: FPDF_PAGEOBJECT) -> f32 {
     let mut size = 0.0;
     unsafe { raw.b.FPDFTextObj_GetFontSize(obj, &mut size) };
     size
 }
 
 /// The size a reader sees, in points: the state size scaled by the matrix.
-fn shown_font_size(raw: &RawPage<'_>, obj: FPDF_PAGEOBJECT) -> f32 {
+pub(crate) fn shown_font_size(raw: &RawPage<'_>, obj: FPDF_PAGEOBJECT) -> f32 {
     let m = matrix(raw, obj);
     state_font_size(raw, obj) * (m.c * m.c + m.d * m.d).sqrt()
 }
@@ -409,7 +409,7 @@ impl<'a> TextPage<'a> {
         TextPage { raw, h: unsafe { raw.b.FPDFText_LoadPage(raw.page) } }
     }
 
-    fn text_of(&self, obj: FPDF_PAGEOBJECT) -> String {
+    pub(crate) fn text_of(&self, obj: FPDF_PAGEOBJECT) -> String {
         if self.h.is_null() {
             return String::new();
         }
@@ -525,7 +525,7 @@ fn edit_text(raw: &RawPage<'_>, index: u32, text: &str, replace_font: bool) -> R
     Ok(())
 }
 
-fn dedup(s: &str) -> String {
+pub(crate) fn dedup(s: &str) -> String {
     let mut seen = Vec::new();
     for c in s.chars() {
         if !seen.contains(&c) {

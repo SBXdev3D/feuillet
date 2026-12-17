@@ -376,9 +376,22 @@ export const contentApi = {
     invoke<Edited<RedactReport>>("redact_as_image", { doc, page, rects }),
   find: (doc: DocId, sought: Sought[]) => invoke<Findings>("find_for_redaction", { doc, sought }),
   redactAreas: (doc: DocId, areas: PageAreas[]) => invoke<Edited<RedactReport>>("redact_areas", { doc, areas }),
+  paragraphAt: (doc: DocId, page: number, index: number) => invoke<Paragraph>("paragraph_at", { doc, page, index }),
+  editParagraph: (doc: DocId, page: number, indices: number[], text: string, replaceFont: boolean) =>
+    invoke<Edited<{ before: number; after: number }>>("edit_paragraph", { doc, page, indices, text, replaceFont }),
   hiddenData: (doc: DocId) => invoke<SanitizeReport>("hidden_data", { doc }),
   sanitize: (doc: DocId, what: Sanitize) => invoke<Edited<SanitizeReport>>("sanitize", { doc, what }),
 };
+
+/** A block of lines around a text run (see `paragraphAt`). */
+export interface Paragraph {
+  indices: number[];
+  /** Lines joined by spaces; a short line ends with a line break. */
+  text: string;
+  rect: Rect;
+  lines: number;
+  size: number;
+}
 
 /** Kinds of hidden data, chosen (`Sanitize`) or counted (`SanitizeReport`). */
 export interface Sanitize {

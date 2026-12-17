@@ -413,6 +413,35 @@ async function runContent(savePath: string, log: Log) {
     editor.redactAsImage = false;
     await wait(1000);
 
+    // 8. Edit a paragraph on page 4 as one block.
+    editor.setTool("edit");
+    viewer.goToPage(3);
+    await wait(800);
+    const objs4 = (await contentApi.objects(viewer.doc.id, 3)).objects.filter((o) => o.kind === "text");
+    let para = null;
+    for (const o of objs4) {
+      const p = await contentApi.paragraphAt(viewer.doc.id, 3, o.index);
+      if (p.lines >= 3) {
+        para = { o, p };
+        break;
+      }
+    }
+    if (!para) throw new Error("no paragraph of 3+ lines on page 4");
+    await content.beginEdit(3, para.o.index);
+    await wait(500);
+    const area = document.querySelector<HTMLTextAreaElement>(".paragraph-edit");
+    step(`paragraph: ${para.p.lines} lines, ${para.p.text.length} chars; text area ${!!area}`);
+    if (area) {
+      area.value = "EDITED " + area.value + " The end.";
+      area.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", metaKey: true, ctrlKey: true, bubbles: true }));
+    }
+    await wait(300);
+    await editor.settle();
+    const after = await contentApi.paragraphAt(viewer.doc.id, 3, para.o.index).catch(() => null);
+    const page4 = (await viewerApi.pageText(viewer.doc.id, 3)).runs.map((r) => r.text).join(" ");
+    step(`paragraph edited: ${page4.includes("EDITED") && page4.includes("The end.")}; lines now ${after?.lines}; notice: ${editor.notice}; error: ${editor.error}`);
+    await wait(1000);
+
     if (savePath) {
       const info = await editApi.saveAs(viewer.doc.id, savePath);
       await session.refreshInfo();

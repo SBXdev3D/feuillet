@@ -26,7 +26,7 @@ Goal: lift the known limits of 1.0.
 - **Search and redact.** Every match of a word or pattern (emails, phone numbers, ID numbers) can be redacted, after review in a list (done: words, emails, phone numbers, card numbers checked with Luhn, IBANs checked with their check digits; one undo step).
 - **Sanitise before sharing.** Remove metadata, attachments, JavaScript, hidden layers and earlier incremental versions (done: File › Remove Hidden Data, also from Document Info; earlier versions never survive a save).
 - **Keep colours and structure.** ICC colours and marked content survive a content edit (done: marked content already survived; colours are put back with `lopdf` after PDFium writes the page, which it only does in RGB).
-- **Paragraph editing.** Edit several lines as one block with simple wrapping. Full reflow stays a research item.
+- **Paragraph editing.** Edit several lines as one block with simple wrapping (done: lines in the same font, size and colour, evenly spaced and left-aligned, form a block; the new text is wrapped to its width in its font, and a short line keeps its line break). Full reflow stays a research item.
 
 ## Phase 8 · 1.3 Productivity
 

@@ -65,6 +65,8 @@ fn main() {
             commands::find_for_redaction,
             commands::redact_areas,
             commands::redact_as_image,
+            commands::paragraph_at,
+            commands::edit_paragraph,
             commands::hidden_data,
             commands::sanitize,
             commands::ui_log,

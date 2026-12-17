@@ -3,8 +3,8 @@
 
 use feuillet_core::{
     AnnotEdit, AnnotSpec, BlankPage, Color, DocId, DocInfo, DocState, Edited, Engine, Error, FieldValue,
-    Findings, FormFields, OutlineItem, PageAnnotations, PageAreas, PageContent, PageText, Point, Rect,
-    RedactReport, Sanitize, SanitizeReport, SearchOptions, SearchResults, Sought,
+    Findings, FormFields, LineCount, OutlineItem, PageAnnotations, PageAreas, PageContent, PageText,
+    Paragraph, Point, Rect, RedactReport, Sanitize, SanitizeReport, SearchOptions, SearchResults, Sought,
 };
 use std::sync::Arc;
 use tauri::State;
@@ -346,6 +346,28 @@ pub async fn redact(
     rect: Rect,
 ) -> Result<Edited<RedactReport>, Error> {
     on_engine(state, move |e| e.redact(doc, page, rect)).await
+}
+
+#[tauri::command]
+pub async fn paragraph_at(
+    state: State<'_, AppState>,
+    doc: DocId,
+    page: u32,
+    index: u32,
+) -> Result<Paragraph, Error> {
+    on_engine(state, move |e| e.paragraph_at(doc, page, index)).await
+}
+
+#[tauri::command]
+pub async fn edit_paragraph(
+    state: State<'_, AppState>,
+    doc: DocId,
+    page: u32,
+    indices: Vec<u32>,
+    text: String,
+    replace_font: bool,
+) -> Result<Edited<LineCount>, Error> {
+    on_engine(state, move |e| e.edit_paragraph(doc, page, indices, text, replace_font)).await
 }
 
 #[tauri::command]
