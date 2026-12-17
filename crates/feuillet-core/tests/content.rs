@@ -274,6 +274,13 @@ fn redaction_removes_what_is_under_the_box() {
 
     let text = text_of(doc, 0);
     assert!(!text.contains("1234") && !text.contains("5678"), "{text}");
+    // Gone from the file itself, not only from the page.
+    let bytes = e.to_bytes(doc).unwrap();
+    assert!(
+        common::file_contains(&e.to_bytes(doc).unwrap(), "Unrelated"),
+        "the search finds text that is there"
+    );
+    assert!(!common::file_contains(&bytes, "12345678"), "redacted number still in the file");
     assert!(
         text.contains("Account") && text.contains("is closed") && text.contains("Unrelated line"),
         "{text}"
@@ -362,5 +369,171 @@ fn redaction_keeps_letters_that_only_touch_the_area() {
     let text = text_of(doc, 0);
     assert!(!text.contains("Remove"), "{text}");
     assert!(text.contains("fiddly ligatures kept below"), "{text}");
+    e.close(doc).unwrap();
+}
+
+/// `pdf` protected with user password `password` (RC4, 128 bits).
+fn encrypted(pdf: Vec<u8>, password: &str) -> Vec<u8> {
+    use lopdf::encryption::{EncryptionState, EncryptionVersion, Permissions};
+    let mut doc = lopdf::Document::load_mem(&pdf).unwrap();
+    let id = lopdf::Object::String(b"0123456789abcdef".to_vec(), lopdf::StringFormat::Hexadecimal);
+    doc.trailer.set("ID", lopdf::Object::Array(vec![id.clone(), id]));
+    let state = EncryptionState::try_from(EncryptionVersion::V2 {
+        document: &doc,
+        owner_password: "owner",
+        user_password: password,
+        key_length: 128,
+        permissions: Permissions::default(),
+    })
+    .unwrap();
+    doc.encrypt(&state).unwrap();
+    let mut out = Vec::new();
+    doc.save_to(&mut out).unwrap();
+    out
+}
+
+/// A PDF written by hand from object bodies (object n is `objects[n - 1]`).
+fn handmade(objects: &[String]) -> Vec<u8> {
+    let mut out = b"%PDF-1.7\n".to_vec();
+    let mut offsets = Vec::new();
+    for (i, body) in objects.iter().enumerate() {
+        offsets.push(out.len());
+        out.extend_from_slice(format!("{} 0 obj\n{body}\nendobj\n", i + 1).as_bytes());
+    }
+    let xref = out.len();
+    out.extend_from_slice(format!("xref\n0 {}\n0000000000 65535 f \n", objects.len() + 1).as_bytes());
+    for o in offsets {
+        out.extend_from_slice(format!("{o:010} 00000 n \n").as_bytes());
+    }
+    out.extend_from_slice(
+        format!("trailer\n<< /Size {} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n", objects.len() + 1)
+            .as_bytes(),
+    );
+    out
+}
+
+fn stream(dict: &str, data: &str) -> String {
+    format!("<< {dict} /Length {} >>\nstream\n{data}\nendstream", data.len())
+}
+
+#[test]
+fn redacted_text_is_gone_from_the_file_whatever_holds_it() {
+    let e = engine();
+    let res = "/Resources << /Font << /F1 6 0 R >> /XObject << /Fm1 7 0 R /Fm2 10 0 R >> >>";
+    let form = |text: &str| {
+        stream(
+            "/Type /XObject /Subtype /Form /BBox [0 0 595 842] /Resources << /Font << /F1 6 0 R >> >>",
+            &format!("BT /F1 14 Tf 72 {text} Tj ET"),
+        )
+    };
+    let pdf = handmade(&[
+        "<< /Type /Catalog /Pages 2 0 R >>".into(),
+        "<< /Type /Pages /Kids [3 0 R 8 0 R] /Count 2 >>".into(),
+        format!("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] {res} /Contents [4 0 R 5 0 R] >>"),
+        stream("", "BT /F1 14 Tf 72 700 Td (Split SECRETA here) Tj ET"),
+        stream("", "BT /F1 14 Tf 72 650 Td (Other SECRETB line) Tj ET q /Fm1 Do Q q /Fm2 Do Q"),
+        "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>".into(),
+        // Only page 1 draws this form.
+        form("600 Td (Form SECRETC text)"),
+        format!("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] {res} /Contents 9 0 R >>"),
+        stream("", "q /Fm2 Do Q"),
+        // Both pages draw this one.
+        form("550 Td (Shared SECRETD text)"),
+    ]);
+    let doc = e.open_bytes(pdf, None).unwrap().id;
+    for word in ["SECRETA", "SECRETB", "SECRETC", "SECRETD"] {
+        let area = hit(doc, word);
+        if let Err(err) = e.redact(doc, 0, area) {
+            panic!("{word}: {err}");
+        }
+    }
+    let text = text_of(doc, 0);
+    for kept in ["Split", "here", "Other", "line", "Form", "Shared", "text"] {
+        assert!(text.contains(kept), "{kept} missing: {text}");
+    }
+    let bytes = e.to_bytes(doc).unwrap();
+    for word in ["SECRETA", "SECRETB", "SECRETC", "SECRETD"] {
+        assert!(!text.contains(word), "{word} still on the page");
+    }
+    for word in ["SECRETA", "SECRETB", "SECRETC"] {
+        assert!(!common::file_contains(&bytes, word), "{word} still in the file");
+    }
+    // Page 2 is not redacted: the shared form still draws its text there.
+    assert!(text_of(doc, 1).contains("Shared SECRETD text"), "{}", text_of(doc, 1));
+    let copy = reloaded(doc);
+    assert!(!text_of(copy, 0).contains("SECRET") && text_of(copy, 1).contains("SECRETD"));
+    e.close(copy).unwrap();
+    e.close(doc).unwrap();
+}
+
+#[test]
+fn redacted_images_and_deleted_pages_leave_no_data_behind() {
+    let e = engine();
+    let doc = e
+        .open_bytes(
+            PdfBuilder::new()
+                .page(400.0, 400.0)
+                .page(400.0, 400.0)
+                .text(40.0, 40.0, 12.0, "PAGETWOSECRET")
+                .build(),
+            None,
+        )
+        .unwrap()
+        .id;
+    let area = Rect { left: 100.0, bottom: 100.0, right: 300.0, top: 300.0 };
+    e.add_image_bytes(doc, 0, png(30, 30, [10, 200, 10, 255]), area).unwrap();
+    let images =
+        |b: &[u8]| b.windows(13).filter(|w| *w == b"/Subtype/Imag" || *w == b"/Subtype /Ima").count();
+    assert_eq!(images(&e.to_bytes(doc).unwrap()), 1);
+    let report = e.redact(doc, 0, Rect { left: 90.0, bottom: 90.0, right: 310.0, top: 310.0 }).unwrap().value;
+    assert_eq!(report.objects, 1);
+    assert_eq!(images(&e.to_bytes(doc).unwrap()), 0, "the image's data is still in the file");
+
+    e.delete_pages(doc, vec![1]).unwrap();
+    assert!(
+        !common::file_contains(&e.to_bytes(doc).unwrap(), "PAGETWOSECRET"),
+        "the deleted page is still in the file"
+    );
+    e.close(doc).unwrap();
+}
+
+#[test]
+fn redaction_removes_form_fields_and_keeps_passwords() {
+    let e = engine();
+    let mut b = PdfBuilder::new().page(400.0, 400.0).text(40.0, 350.0, 12.0, "Name:");
+    let name = b.object(
+        "<< /FT /Tx /T (name) /V (FIELDSECRET) /Subtype /Widget /Type /Annot /Rect [100 300 300 320] /F 4 >>",
+    );
+    let other = b.object(
+        "<< /FT /Tx /T (city) /V (Lyon) /Subtype /Widget /Type /Annot /Rect [100 100 300 120] /F 4 >>",
+    );
+    for t in [&name, &other] {
+        b.field(t);
+        b.widget(t);
+    }
+    let doc = e.open_bytes(b.build(), None).unwrap().id;
+    let report =
+        e.redact(doc, 0, Rect { left: 90.0, bottom: 290.0, right: 310.0, top: 330.0 }).unwrap().value;
+    assert_eq!(report.fields, 1, "{report:?}");
+    let fields = e.form_fields(doc).unwrap();
+    let names: Vec<_> = fields.fields.iter().map(|f| f.name.as_str()).collect();
+    assert_eq!(names, ["city"]);
+    let bytes = e.to_bytes(doc).unwrap();
+    assert!(!common::file_contains(&bytes, "FIELDSECRET") && common::file_contains(&bytes, "Lyon"));
+    e.close(doc).unwrap();
+
+    // A password-protected file stays protected after redacting and saving.
+    let pdf = encrypted(
+        PdfBuilder::new().page(400.0, 400.0).text(40.0, 300.0, 14.0, "Locked 987654 away").build(),
+        "pw",
+    );
+    let doc = e.open_bytes(pdf, Some("pw".into())).unwrap().id;
+    e.redact(doc, 0, hit(doc, "987654")).unwrap();
+    let bytes = e.to_bytes(doc).unwrap();
+    assert!(matches!(e.open_bytes(bytes.clone(), None), Err(Error::PasswordRequired)), "no longer protected");
+    let again = e.open_bytes(bytes, Some("pw".into())).unwrap().id;
+    let text = text_of(again, 0);
+    assert!(text.contains("Locked") && text.contains("away") && !text.contains("987654"), "{text}");
+    e.close(again).unwrap();
     e.close(doc).unwrap();
 }

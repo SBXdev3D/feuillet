@@ -20,7 +20,7 @@ Goal: people can install Feuillet and trust it on every platform.
 
 Goal: lift the known limits of 1.0.
 
-- **Thorough redaction.** An option turns the redacted page into an image, so vector drawings and text inside pictures cannot survive. Form field values are redacted too.
+- **Thorough redaction.** Removed content leaves the file too, not only the page (done: PDFium kept removed images and deleted pages as unreferenced objects). Text drawn by form XObjects and form fields with their values are redacted (done). Next: an option turns the redacted page into an image, so vector drawings and text inside pictures cannot survive.
 - **Search and redact.** Every match of a word or pattern (emails, phone numbers, ID numbers) can be redacted, after review in a list.
 - **Sanitise before sharing.** Remove metadata, attachments, JavaScript, hidden layers and earlier incremental versions.
 - **Keep colours and structure.** ICC colours and marked content survive a content edit. This likely needs the `lopdf` low-level writer the architecture plans, or a patch to PDFium's content writer.

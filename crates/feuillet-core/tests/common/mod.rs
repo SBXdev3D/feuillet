@@ -473,3 +473,44 @@ impl Drop for TempDir {
         let _ = std::fs::remove_dir_all(&self.0);
     }
 }
+
+/// Whether `needle` appears anywhere in a PDF file: in its raw bytes or inside
+/// any stream once inflated. For checking that removed content is really gone
+/// from the file, not just from the page.
+pub fn file_contains(pdf: &[u8], needle: &str) -> bool {
+    use std::io::Read;
+    let find = |hay: &[u8], n: &[u8]| hay.windows(n.len()).any(|w| w == n);
+    // Text can be written as a literal string or as hex.
+    let hex: String = needle.bytes().map(|b| format!("{b:02x}")).collect();
+    let hex_upper = hex.to_uppercase();
+    let utf16: String = needle.encode_utf16().map(|u| format!("{u:04x}")).collect();
+    let hit = |hay: &[u8]| {
+        let lower = hay.to_ascii_lowercase();
+        find(hay, needle.as_bytes())
+            || find(&lower, hex.as_bytes())
+            || find(hay, hex_upper.as_bytes())
+            || find(&lower, utf16.as_bytes())
+    };
+    if hit(pdf) {
+        return true;
+    }
+    let mut at = 0;
+    while let Some(pos) = pdf[at..].windows(6).position(|w| w == b"stream") {
+        let mut start = at + pos + 6;
+        if pdf.get(start) == Some(&b'\r') {
+            start += 1;
+        }
+        if pdf.get(start) == Some(&b'\n') {
+            start += 1;
+        }
+        let end = pdf[start..].windows(9).position(|w| w == b"endstream").map_or(pdf.len(), |p| start + p);
+        let mut out = Vec::new();
+        // A partly readable stream still counts: check what came out.
+        let _ = flate2::read::ZlibDecoder::new(&pdf[start..end]).read_to_end(&mut out);
+        if hit(&out) {
+            return true;
+        }
+        at = end.max(start);
+    }
+    false
+}

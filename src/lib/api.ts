@@ -354,6 +354,8 @@ export interface RedactReport {
   objects: number;
   annotations: number;
   imagesCovered: number;
+  /** Form fields removed, with their values. */
+  fields: number;
 }
 
 export const contentApi = {

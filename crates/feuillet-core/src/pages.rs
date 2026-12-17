@@ -189,7 +189,7 @@ impl Engine {
             if ok == 0 {
                 return Err(Error::Pdfium("could not copy the pages".into()));
             }
-            Ok(target.save_to_bytes()?)
+            Ok(crate::lowlevel::cleaned(pdfium, target.save_to_bytes()?, None))
         })?;
         write_atomic(path.as_ref(), &bytes)
     }

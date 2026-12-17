@@ -25,14 +25,14 @@ A Rust core (`feuillet-core`) owns every PDF operation through [PDFium](https://
   - Add text that is part of the page, not an annotation. Text outside WinAnsi, such as Greek, Cyrillic or CJK, uses an installed font that has those characters, embedded with only the characters used.
   - Place, move and resize images (PNG, JPEG, GIF or WebP).
   - White out an area.
-  - Redact an area: the text underneath is removed character by character, along with images and drawings entirely inside the area and annotations over it. Then a black box is drawn. Before applying a redaction, Feuillet checks the saved result and refuses if any text would survive.
-- **Undo and save.** Every change is one undo step. Saving is atomic, and closing with unsaved changes asks first.
+  - Redact an area: the text underneath is removed character by character, including text drawn by form XObjects, along with images and drawings entirely inside the area, form fields with their values, and annotations over it. Then a black box is drawn. What was removed is gone from the file too, not only from the page. Before applying a redaction, Feuillet checks the result and refuses if any text would survive.
+- **Undo and save.** Every change is one undo step. Saving is atomic, and closing with unsaved changes asks first. Saved files leave out what nothing refers to any more, such as deleted pages and removed images.
 - **Command palette.** ⌘/Ctrl+K reaches every action by name.
 - **Opening files.** Double-click a PDF, use "Open With", or drop one on the window. Opening a second file reuses the window. Recent files are listed on the start screen and in the palette, and each reopens at the page and zoom it was left at.
 
 ### Known limits
 
-- Redaction covers, but cannot remove, vector drawings and images that reach outside the area, and it cannot remove text inside pictures. The notice after redacting says when that happened. Form field values are not redacted.
+- Redaction covers, but cannot remove, vector drawings and images that reach outside the area, and it cannot remove text inside pictures. The notice after redacting says when that happened.
 - Editing page content rewrites the page's content stream. Colours are kept by converting them to RGB, so ICC profiles on that page are flattened. Marked content, such as tagged-PDF structure on the page, is not kept.
 
 ## Keyboard

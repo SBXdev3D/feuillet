@@ -210,7 +210,7 @@ impl Engine {
                 .path
                 .clone()
                 .ok_or_else(|| Error::InvalidRequest("this document has no file yet; use Save As".into()))?;
-            Ok((d.pdf.save_to_bytes()?, path, d.history.state))
+            Ok((saved_bytes(ws.pdfium, d)?, path, d.history.state))
         })?;
         // Write on the calling thread, so the engine keeps rendering meanwhile.
         write_atomic(&path, &bytes)?;
@@ -226,7 +226,7 @@ impl Engine {
         let path = path.as_ref().to_path_buf();
         let (bytes, state) = self.call(move |ws| {
             let d = ws.doc(doc)?;
-            Ok((d.pdf.save_to_bytes()?, d.history.state))
+            Ok((saved_bytes(ws.pdfium, d)?, d.history.state))
         })?;
         write_atomic(&path, &bytes)?;
         self.call(move |ws| {
@@ -249,10 +249,16 @@ impl Engine {
         self.call(move |ws| Ok(ws.doc(doc)?.history.held_bytes()))
     }
 
-    /// The document as it is now, as PDF bytes.
+    /// The document as it is now, as PDF bytes: what Save would write.
     pub fn to_bytes(&self, doc: DocId) -> Result<Vec<u8>> {
-        self.call(move |ws| Ok(ws.doc(doc)?.pdf.save_to_bytes()?))
+        self.call(move |ws| saved_bytes(ws.pdfium, ws.doc(doc)?))
     }
+}
+
+/// The file to write for `d`. Objects nothing refers to any more, such as a
+/// deleted page or a removed image, are left out.
+fn saved_bytes(pdfium: &pdfium_render::prelude::Pdfium, d: &OpenDocument<'_>) -> Result<Vec<u8>> {
+    Ok(crate::lowlevel::cleaned(pdfium, d.pdf.save_to_bytes()?, d.password.as_deref()))
 }
 
 /// Writes `bytes` to a temporary file in `path`'s folder, flushes it to disk,
