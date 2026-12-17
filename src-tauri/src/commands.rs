@@ -4,7 +4,7 @@
 use feuillet_core::{
     AnnotEdit, AnnotSpec, BlankPage, Color, DocId, DocInfo, DocState, Edited, Engine, Error, FieldValue,
     Findings, FormFields, OutlineItem, PageAnnotations, PageAreas, PageContent, PageText, Point, Rect,
-    RedactReport, SearchOptions, SearchResults, Sought,
+    RedactReport, Sanitize, SanitizeReport, SearchOptions, SearchResults, Sought,
 };
 use std::sync::Arc;
 use tauri::State;
@@ -346,6 +346,20 @@ pub async fn redact(
     rect: Rect,
 ) -> Result<Edited<RedactReport>, Error> {
     on_engine(state, move |e| e.redact(doc, page, rect)).await
+}
+
+#[tauri::command]
+pub async fn hidden_data(state: State<'_, AppState>, doc: DocId) -> Result<SanitizeReport, Error> {
+    on_engine(state, move |e| e.hidden_data(doc)).await
+}
+
+#[tauri::command]
+pub async fn sanitize(
+    state: State<'_, AppState>,
+    doc: DocId,
+    what: Sanitize,
+) -> Result<Edited<SanitizeReport>, Error> {
+    on_engine(state, move |e| e.sanitize(doc, what)).await
 }
 
 #[tauri::command]

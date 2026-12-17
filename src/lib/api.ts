@@ -376,7 +376,19 @@ export const contentApi = {
     invoke<Edited<RedactReport>>("redact_as_image", { doc, page, rects }),
   find: (doc: DocId, sought: Sought[]) => invoke<Findings>("find_for_redaction", { doc, sought }),
   redactAreas: (doc: DocId, areas: PageAreas[]) => invoke<Edited<RedactReport>>("redact_areas", { doc, areas }),
+  hiddenData: (doc: DocId) => invoke<SanitizeReport>("hidden_data", { doc }),
+  sanitize: (doc: DocId, what: Sanitize) => invoke<Edited<SanitizeReport>>("sanitize", { doc, what }),
 };
+
+/** Kinds of hidden data, chosen (`Sanitize`) or counted (`SanitizeReport`). */
+export interface Sanitize {
+  metadata: boolean;
+  attachments: boolean;
+  scripts: boolean;
+  hiddenLayers: boolean;
+}
+
+export type SanitizeReport = { [K in keyof Sanitize]: number };
 
 /** What to look for before redacting. */
 export type Sought =

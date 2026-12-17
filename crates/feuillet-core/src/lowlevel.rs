@@ -64,12 +64,12 @@ pub(crate) fn cleaned(pdfium: &Pdfium, pdf: Vec<u8>, password: Option<&str>) -> 
     }
 }
 
-fn low(err: lopdf::Error) -> Error {
+pub(crate) fn low(err: lopdf::Error) -> Error {
     Error::Pdfium(format!("could not rewrite the file: {err}"))
 }
 
 /// The page object of zero-based page `index`.
-fn page_id(doc: &Document, index: u32) -> Result<ObjectId> {
+pub(crate) fn page_id(doc: &Document, index: u32) -> Result<ObjectId> {
     doc.get_pages()
         .get(&(index + 1))
         .copied()
@@ -310,7 +310,7 @@ fn forget_undrawn(doc: &mut Document, mut candidates: HashSet<ObjectId>) -> Resu
 /// The page's resources, inherited ones included, as one direct dictionary
 /// whose category dictionaries are direct too, so names can be added to it
 /// without touching other pages.
-fn effective_resources(doc: &Document, page: ObjectId) -> Result<Dictionary> {
+pub(crate) fn effective_resources(doc: &Document, page: ObjectId) -> Result<Dictionary> {
     let mut node = Some(page);
     let mut seen = HashSet::new();
     while let Some(id) = node {
@@ -335,7 +335,7 @@ fn direct_categories(doc: &Document, mut res: Dictionary) -> Dictionary {
     res
 }
 
-fn deref_dict(doc: &Document, obj: &Object) -> Option<Dictionary> {
+pub(crate) fn deref_dict(doc: &Document, obj: &Object) -> Option<Dictionary> {
     match obj {
         Object::Dictionary(d) => Some(d.clone()),
         Object::Reference(id) => doc.get_dictionary(*id).ok().cloned(),
@@ -344,7 +344,7 @@ fn deref_dict(doc: &Document, obj: &Object) -> Option<Dictionary> {
 }
 
 /// The page's content streams, decoded and joined.
-fn page_operations(doc: &Document, page: ObjectId) -> Result<Vec<Operation>> {
+pub(crate) fn page_operations(doc: &Document, page: ObjectId) -> Result<Vec<Operation>> {
     let mut data = Vec::new();
     for id in doc.get_page_contents(page) {
         let stream = doc.get_object(id).and_then(Object::as_stream).map_err(low)?;
@@ -354,7 +354,7 @@ fn page_operations(doc: &Document, page: ObjectId) -> Result<Vec<Operation>> {
     decode(&data)
 }
 
-fn content_of(stream: &Stream) -> Result<Vec<u8>> {
+pub(crate) fn content_of(stream: &Stream) -> Result<Vec<u8>> {
     if stream.dict.get(b"Filter").is_ok() {
         stream.decompressed_content().map_err(low)
     } else {
@@ -362,7 +362,7 @@ fn content_of(stream: &Stream) -> Result<Vec<u8>> {
     }
 }
 
-fn decode(data: &[u8]) -> Result<Vec<Operation>> {
+pub(crate) fn decode(data: &[u8]) -> Result<Vec<Operation>> {
     let ops = Content::decode(data).map_err(low)?.operations;
     // An inline image lopdf could not read comes back empty: refuse rather
     // than drop it.
@@ -487,7 +487,7 @@ fn inline(
 }
 
 /// Writes operations as content, with inline images in their own syntax.
-fn encode(ops: &[Operation]) -> Result<Vec<u8>> {
+pub(crate) fn encode(ops: &[Operation]) -> Result<Vec<u8>> {
     let mut out = Vec::new();
     let mut plain = Vec::new();
     let flush = |plain: &mut Vec<Operation>, out: &mut Vec<u8>| -> Result<()> {

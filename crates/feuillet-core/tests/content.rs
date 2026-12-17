@@ -639,3 +639,116 @@ fn a_page_turned_into_an_image_keeps_nothing_under_the_box() {
     e.close(copy).unwrap();
     e.close(doc).unwrap();
 }
+
+/// A one-page PDF holding every kind of hidden data Sanitize removes.
+fn full_of_hidden_data() -> Vec<u8> {
+    let objects: Vec<String> = vec![
+        "<< /Type /Catalog /Pages 2 0 R /Metadata 7 0 R /OpenAction 8 0 R /AA << /WC 8 0 R >> \
+         /Names << /JavaScript 9 0 R /EmbeddedFiles 11 0 R >> \
+         /OCProperties << /OCGs [14 0 R 15 0 R] /D << /OFF [14 0 R] >> >> >>"
+            .into(),
+        "<< /Type /Pages /Kids [3 0 R] /Count 1 >>".into(),
+        "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] \
+         /Resources << /Font << /F1 6 0 R >> /Properties << /Hid 14 0 R /Vis 15 0 R >> >> \
+         /Contents 4 0 R /Annots [16 0 R 17 0 R 18 0 R 19 0 R] /Thumb 20 0 R \
+         /PieceInfo << /App << /Private (PIECESECRET) >> >> >>"
+            .into(),
+        stream(
+            "",
+            "BT /F1 14 Tf 72 700 Td (Plain text) Tj ET \
+             /OC /Hid BDC BT /F1 14 Tf 72 650 Td (HIDDENLAYER) Tj ET EMC \
+             /OC /Vis BDC BT /F1 14 Tf 72 600 Td (VISIBLELAYER) Tj ET EMC",
+        ),
+        "<< /Title (INFOTITLE) /Author (Ada) /Producer (Something) >>".into(),
+        "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>".into(),
+        stream("/Type /Metadata /Subtype /XML", "<x:xmpmeta>XMPSECRET</x:xmpmeta>"),
+        "<< /S /JavaScript /JS (app.alert('OPENSCRIPT')) >>".into(),
+        "<< /Names [(a) 10 0 R] >>".into(),
+        "<< /S /JavaScript /JS (DOCSCRIPT) >>".into(),
+        "<< /Names [(f.txt) 12 0 R] >>".into(),
+        "<< /Type /Filespec /F (f.txt) /EF << /F 13 0 R >> >>".into(),
+        stream("/Type /EmbeddedFile", "ATTACHEDSECRET"),
+        "<< /Type /OCG /Name (Hidden) >>".into(),
+        "<< /Type /OCG /Name (Shown) >>".into(),
+        "<< /Type /Annot /Subtype /Link /Rect [72 700 200 720] /A << /S /JavaScript /JS (LINKSCRIPT) >> >>".into(),
+        "<< /Type /Annot /Subtype /Link /Rect [72 600 200 620] /A << /S /URI /URI (https://example.org/) >> >>".into(),
+        "<< /Type /Annot /Subtype /FileAttachment /Rect [300 700 320 720] \
+         /FS << /Type /Filespec /F (g.txt) /EF << /F 21 0 R >> >> >>"
+            .into(),
+        "<< /Type /Annot /Subtype /Square /Rect [300 600 350 650] /OC 14 0 R /Contents (HIDDENNOTE) >>".into(),
+        stream(
+            "/Type /XObject /Subtype /Image /Width 11 /Height 1 /ColorSpace /DeviceGray /BitsPerComponent 8",
+            "THUMBSECRET",
+        ),
+        stream("/Type /EmbeddedFile", "ANNOTATTACHED"),
+    ];
+    let pdf = handmade(&objects);
+    let at = pdf.windows(11).rposition(|w| w == b"/Root 1 0 R").unwrap() + 11;
+    [&pdf[..at], b" /Info 5 0 R", &pdf[at..]].concat()
+}
+
+#[test]
+fn sanitize_removes_what_readers_do_not_see() {
+    use feuillet_core::{Sanitize, SanitizeReport};
+    let e = engine();
+    let doc = e.open_bytes(full_of_hidden_data(), None).unwrap().id;
+    assert_eq!(e.info(doc).unwrap().metadata.title.as_deref(), Some("INFOTITLE"));
+    let secrets = [
+        "INFOTITLE",
+        "XMPSECRET",
+        "PIECESECRET",
+        "THUMBSECRET",
+        "OPENSCRIPT",
+        "DOCSCRIPT",
+        "LINKSCRIPT",
+        "ATTACHEDSECRET",
+        "ANNOTATTACHED",
+        "HIDDENLAYER",
+        "HIDDENNOTE",
+    ];
+    let before = e.to_bytes(doc).unwrap();
+    for s in secrets {
+        assert!(common::file_contains(&before, s), "{s} should be there to begin with");
+    }
+
+    let found = e.hidden_data(doc).unwrap();
+    assert_eq!(found, SanitizeReport { metadata: 6, attachments: 2, scripts: 4, hidden_layers: 1 });
+
+    // Only scripts first: the rest stays.
+    let only = Sanitize { metadata: false, attachments: false, scripts: true, hidden_layers: false };
+    assert_eq!(e.sanitize(doc, only).unwrap().value.scripts, 4);
+    let bytes = e.to_bytes(doc).unwrap();
+    assert!(!common::file_contains(&bytes, "OPENSCRIPT") && common::file_contains(&bytes, "INFOTITLE"));
+
+    let report = e.sanitize(doc, Sanitize::ALL).unwrap();
+    assert_eq!(report.state.changed, None);
+    assert_eq!(report.value, SanitizeReport { metadata: 6, attachments: 2, scripts: 0, hidden_layers: 1 });
+    let bytes = e.to_bytes(doc).unwrap();
+    for s in secrets {
+        assert!(!common::file_contains(&bytes, s), "{s} is still in the file");
+    }
+    // What readers see stays.
+    assert!(common::file_contains(&bytes, "https://example.org/"));
+    let text = text_of(doc, 0);
+    assert!(text.contains("Plain text") && text.contains("VISIBLELAYER"), "{text}");
+    assert_eq!(e.info(doc).unwrap().metadata.title, None);
+    assert!(e.hidden_data(doc).unwrap().is_empty());
+
+    // Undo brings it all back.
+    e.undo(doc).unwrap();
+    e.undo(doc).unwrap();
+    assert_eq!(e.hidden_data(doc).unwrap(), found);
+    e.close(doc).unwrap();
+
+    // A password stays on.
+    let locked = encrypted(full_of_hidden_data(), "pw");
+    let doc = e.open_bytes(locked, Some("pw".into())).unwrap().id;
+    e.sanitize(doc, Sanitize::ALL).unwrap();
+    assert!(e.hidden_data(doc).unwrap().is_empty());
+    let bytes = e.to_bytes(doc).unwrap();
+    assert!(e.open_bytes(bytes.clone(), None).is_err());
+    let again = e.open_bytes(bytes, Some("pw".into())).unwrap().id;
+    assert!(text_of(again, 0).contains("VISIBLELAYER"));
+    e.close(again).unwrap();
+    e.close(doc).unwrap();
+}

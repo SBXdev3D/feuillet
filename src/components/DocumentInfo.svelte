@@ -2,7 +2,7 @@
   import type { DocInfo } from "../lib/api";
   import { formatDate, pageSizeSummary } from "../lib/format";
 
-  let { doc, onClose }: { doc: DocInfo; onClose: () => void } = $props();
+  let { doc, onClose, onSanitize }: { doc: DocInfo; onClose: () => void; onSanitize?: () => void } = $props();
 
   const sizes = $derived(pageSizeSummary(doc.pages));
   const rows = $derived(
@@ -44,7 +44,12 @@
     {/each}
   </dl>
 
-  <div class="actions"><button onclick={onClose}>Done</button></div>
+  <div class="actions">
+    {#if onSanitize}
+      <button onclick={onSanitize}>Remove Hidden Data…</button>
+    {/if}
+    <button onclick={onClose}>Done</button>
+  </div>
 </div>
 </div>
 
@@ -101,6 +106,7 @@
   .actions {
     display: flex;
     justify-content: flex-end;
+    gap: 8px;
     margin-top: 24px;
   }
 </style>
