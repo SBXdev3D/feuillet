@@ -10,7 +10,7 @@ use pdfium_render::prelude::{PdfPage, PdfPageRenderRotation, PdfRect};
 use serde::{Deserialize, Serialize};
 
 /// An axis-aligned rectangle in PDF space.
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
 pub struct Rect {
     pub left: f32,
     pub bottom: f32,

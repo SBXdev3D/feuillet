@@ -98,7 +98,7 @@
     e.preventDefault();
     content.selected = { page: index, index: o.index };
     if (o.kind === "text") {
-      content.editing = { page: index, index: o.index };
+      void content.beginEdit(index, o.index);
       return;
     }
     content.editing = null;
@@ -142,9 +142,43 @@
 
   const editingBox = $derived.by(() => {
     const ref = content.editing;
-    if (!ref || ref.page !== index) return null;
+    if (!ref || ref.page !== index || ref.paragraph) return null;
     return boxes.find((b) => b.o.index === ref.index) ?? null;
   });
+
+  // A paragraph is edited in a text area over the whole block.
+  const paragraphBox = $derived.by(() => {
+    const ref = content.editing;
+    const p = ref?.paragraph;
+    if (!ref || ref.page !== index || !p || !page) return null;
+    const r = toView(page.geometry, p.rect);
+    return { p, x: r.x * scale, y: r.y * scale, w: r.width * scale, h: r.height * scale };
+  });
+
+  let area = $state<HTMLTextAreaElement | null>(null);
+  $effect(() => {
+    if (paragraphBox && area) void tick().then(() => area?.focus());
+  });
+
+  function commitParagraph(value: string) {
+    const ref = content.editing;
+    if (!ref?.paragraph) return;
+    if (value === ref.paragraph.text) {
+      content.editing = null;
+      return;
+    }
+    void content.editParagraph(index, ref.paragraph, value);
+  }
+
+  function onParagraphKey(e: KeyboardEvent) {
+    e.stopPropagation();
+    if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
+      e.preventDefault();
+      commitParagraph((e.currentTarget as HTMLTextAreaElement).value);
+    } else if (e.key === "Escape") {
+      content.editing = null;
+    }
+  }
 
   let input = $state<HTMLInputElement | null>(null);
   $effect(() => {
@@ -228,6 +262,25 @@
     />
   {/if}
 
+  {#if paragraphBox}
+    {@const pb = paragraphBox}
+    <textarea
+      bind:this={area}
+      class="run-edit paragraph-edit"
+      style:left="{pb.x - 4}px"
+      style:top="{pb.y - 4}px"
+      style:width="{pb.w + 8}px"
+      style:min-height="{pb.h + 8}px"
+      style:font-size="{Math.max(8, pb.p.size * scale * 0.9)}px"
+      value={pb.p.text}
+      aria-label="Paragraph"
+      title="⌘/Ctrl+Enter to apply, Esc to cancel. Return starts a new line."
+      onpointerdown={(e) => e.stopPropagation()}
+      onkeydown={onParagraphKey}
+      onblur={(e) => commitParagraph(e.currentTarget.value)}
+    ></textarea>
+  {/if}
+
   {#if drag?.mode === "box" && preview}
     <div
       class="box-preview {tool}"
@@ -291,6 +344,12 @@
     outline: 2px solid var(--accent);
     background: #fff;
     font-family: Helvetica, Arial, sans-serif;
+  }
+  .paragraph-edit {
+    padding: 2px;
+    resize: none;
+    line-height: 1.25;
+    field-sizing: content;
   }
   .box-preview {
     position: absolute;

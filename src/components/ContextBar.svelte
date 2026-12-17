@@ -130,7 +130,7 @@
       <button class="danger" onclick={() => content.deleteSelected()} title="Delete (⌫)">Delete image</button>
       <span class="hint">Drag to move, drag the corner to resize.</span>
     {:else if tool === "edit"}
-      <span class="hint">Click text to change it, or empty space to add text. Drag images to move them.</span>
+      <span class="hint">Click text to change it (a paragraph opens as one block: ⌘/Ctrl+Enter applies), or empty space to add text. Drag images to move them.</span>
     {:else if tool === "image"}
       <span class="hint">Drag a box where the image goes, or click to place it.</span>
     {:else if tool === "redact"}

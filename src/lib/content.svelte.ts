@@ -4,12 +4,15 @@
 
 import { ask, open as openDialog } from "@tauri-apps/plugin-dialog";
 import { SvelteMap } from "svelte/reactivity";
-import { type PageAreas, type PageContent, type Rect, type RedactReport, contentApi, isCoreError } from "./api";
+import { type PageAreas, type PageContent, type Paragraph, type Rect, type RedactReport, contentApi, isCoreError } from "./api";
 import { editor } from "./editor.svelte";
+import { session } from "./stores.svelte";
 
 export interface ObjectRef {
   page: number;
   index: number;
+  /** Set when the run is part of a paragraph edited as one block. */
+  paragraph?: Paragraph;
 }
 
 const IMAGE_TYPES = ["png", "jpg", "jpeg", "gif", "webp"];
@@ -75,6 +78,49 @@ class Content {
           { title: "Missing characters", kind: "warning", okLabel: "Replace Font", cancelLabel: "Cancel" },
         );
         if (replace) await editor.apply((await contentApi.editText(doc, ref.page, ref.index, text, true)).state);
+      }
+      this.selected = null;
+    });
+  }
+
+  /** Starts editing a text run, or the paragraph it belongs to. */
+  async beginEdit(page: number, index: number) {
+    const doc = session.doc?.id;
+    this.editing = { page, index };
+    if (doc === undefined) return;
+    try {
+      const paragraph = await contentApi.paragraphAt(doc, page, index);
+      if (paragraph.lines > 1 && this.editing?.page === page && this.editing.index === index) {
+        this.editing = { page, index, paragraph };
+      }
+    } catch {
+      // Not straight text: edit the run alone.
+    }
+  }
+
+  /** Changes a paragraph, wrapped to its width. Offers a system font when
+   * its font lacks a character, as for single runs. */
+  editParagraph(page: number, paragraph: Paragraph, text: string) {
+    this.editing = null;
+    return editor.run(async (doc) => {
+      const go = async (replace: boolean) => {
+        const res = await contentApi.editParagraph(doc, page, paragraph.indices, text, replace);
+        await editor.apply(res.state);
+        const { before, after } = res.value;
+        if (after > before) {
+          editor.notice = `The paragraph now has ${after} lines, ${after - before} more than before. Check it doesn't overlap what follows.`;
+        }
+      };
+      try {
+        await go(false);
+      } catch (err) {
+        if (!isCoreError(err) || err.kind !== "missingGlyphs") throw err;
+        const missing = err.message.match(/has no (.*);/)?.[1] ?? "some of these characters";
+        const replace = await ask(
+          `The font of this paragraph has no ${missing}.\n\nRedraw the paragraph in a system font instead? Its look may change.`,
+          { title: "Missing characters", kind: "warning", okLabel: "Replace Font", cancelLabel: "Cancel" },
+        );
+        if (replace) await go(true);
       }
       this.selected = null;
     });

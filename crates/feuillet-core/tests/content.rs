@@ -836,3 +836,82 @@ fn content_edits_keep_colours_and_tags() {
     assert!(text_of(doc, 0).contains("Delete me") && c.contains("0 0 1 rg"));
     e.close(doc).unwrap();
 }
+
+#[test]
+fn a_paragraph_is_edited_as_one_block() {
+    let e = engine();
+    let pdf = PdfBuilder::new()
+        .page(595.0, 842.0)
+        .text(72.0, 760.0, 20.0, "Heading")
+        .text(72.0, 720.0, 12.0, "The quick brown fox jumps over")
+        .text(72.0, 706.0, 12.0, "the lazy dog while the farmer")
+        .text(72.0, 692.0, 12.0, "watches from a distance and")
+        .text(72.0, 678.0, 12.0, "says nothing.")
+        .text(340.0, 720.0, 12.0, "Other column text")
+        .text(340.0, 706.0, 12.0, "stays where it is")
+        .text(72.0, 640.0, 12.0, "Next paragraph after a gap.")
+        .build();
+    let doc = e.open_bytes(pdf, None).unwrap().id;
+    let idx = |t: &str| {
+        e.content_objects(doc, 0)
+            .unwrap()
+            .objects
+            .iter()
+            .find(|o| o.text.as_deref() == Some(t))
+            .unwrap()
+            .index
+    };
+    let p = e.paragraph_at(doc, 0, idx("watches from a distance and")).unwrap();
+    assert_eq!(p.lines, 4);
+    assert_eq!(
+        p.text,
+        "The quick brown fox jumps over the lazy dog while the farmer watches from a distance and says nothing."
+    );
+    let block = p.rect;
+
+    // Longer: more lines, each inside the block, at the same pitch.
+    let long = "The quick brown fox jumps over the lazy dog while the farmer watches from a distance, \
+                says nothing, and then goes back inside for a cup of tea and a long nap.";
+    let grown = e.edit_paragraph(doc, 0, p.indices.clone(), long.into(), false).unwrap().value;
+    assert_eq!(grown.before, 4);
+    let objs = e.content_objects(doc, 0).unwrap().objects;
+    let mut lines: Vec<_> = objs
+        .iter()
+        .filter(|o| o.size.is_some_and(|s| (s - 12.0).abs() < 0.1) && o.rect.left < 300.0)
+        .filter(|o| o.text.as_deref() != Some("Next paragraph after a gap."))
+        .collect();
+    lines.sort_by(|a, b| b.rect.top.total_cmp(&a.rect.top));
+    assert!(lines.len() > 4 && lines.len() == grown.after as usize, "{lines:?}");
+    for l in &lines {
+        assert!(l.rect.right <= block.right + 1.0 && (l.rect.left - 72.0).abs() < 1.0, "{l:?}");
+    }
+    for w in lines.windows(2) {
+        assert!((w[0].rect.bottom - w[1].rect.bottom - 14.0).abs() < 1.0, "{w:?}");
+    }
+    let joined: Vec<&str> = lines.iter().map(|l| l.text.as_deref().unwrap().trim()).collect();
+    assert_eq!(joined.join(" "), long);
+    // Neighbours are left alone.
+    let text = text_of(doc, 0);
+    for kept in ["Heading", "Other column text", "stays where it is", "Next paragraph after a gap."] {
+        assert!(text.contains(kept), "{kept} lost: {text}");
+    }
+
+    // Shorter, with a line break kept.
+    let p = e.paragraph_at(doc, 0, lines[1].index).unwrap();
+    e.edit_paragraph(doc, 0, p.indices, "Short now.\nThe second line is long enough to fill.".into(), false)
+        .unwrap();
+    let p = e.paragraph_at(doc, 0, idx("Short now.")).unwrap();
+    assert_eq!(p.text, "Short now.\nThe second line is long enough to fill.");
+
+    // A character the font lacks: refused, or redrawn in a system font.
+    let err = e.edit_paragraph(doc, 0, p.indices.clone(), "書類 here".into(), false).unwrap_err();
+    assert_eq!(err.kind(), "missingGlyphs");
+    e.edit_paragraph(doc, 0, p.indices, "書類 here and there".into(), true).unwrap();
+    assert!(text_of(doc, 0).contains("書類 here and there"));
+
+    for _ in 0..3 {
+        e.undo(doc).unwrap();
+    }
+    assert!(text_of(doc, 0).contains("watches from a distance and"));
+    e.close(doc).unwrap();
+}
