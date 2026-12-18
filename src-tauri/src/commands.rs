@@ -643,6 +643,34 @@ pub async fn pdfa_convert(
     on_engine(state, move |e| e.pdfa_convert(doc)).await
 }
 
+/// Set to stop the comparison running, if any.
+#[derive(Default)]
+pub struct CompareCancel(Arc<std::sync::atomic::AtomicBool>);
+
+/// Compares document `old` with `new`; progress arrives as
+/// `feuillet://compare-progress`.
+#[tauri::command]
+pub async fn compare_documents(
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+    cancel: State<'_, CompareCancel>,
+    old: DocId,
+    new: DocId,
+) -> Result<feuillet_core::Comparison, Error> {
+    use tauri::Emitter;
+    let flag = cancel.0.clone();
+    flag.store(false, std::sync::atomic::Ordering::Relaxed);
+    on_engine(state, move |e| {
+        e.compare(old, new, |p| drop(app.emit("feuillet://compare-progress", p)), &flag)
+    })
+    .await
+}
+
+#[tauri::command]
+pub fn compare_cancel(cancel: State<'_, CompareCancel>) {
+    cancel.0.store(true, std::sync::atomic::Ordering::Relaxed);
+}
+
 #[tauri::command]
 pub fn ocr_status(ocr: State<'_, crate::ocr::Ocr>) -> crate::ocr::ModelStatus {
     ocr.status()

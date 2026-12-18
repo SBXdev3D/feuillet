@@ -5,6 +5,36 @@ import { invoke } from "@tauri-apps/api/core";
 
 export type DocId = number;
 
+export type ChangeKind = "inserted" | "deleted" | "replaced" | "visual" | "pageAdded" | "pageRemoved";
+/** An area in view space: points from the top left of the page as shown. */
+export interface PageArea {
+  page: number;
+  rect: ViewRect;
+}
+export interface ChangeSide {
+  page: number;
+  text: string;
+  areas: PageArea[];
+}
+export interface Change {
+  kind: ChangeKind;
+  old: ChangeSide | null;
+  new: ChangeSide | null;
+}
+export interface Comparison {
+  oldPages: number;
+  newPages: number;
+  /** [old page, new page] compared with each other. */
+  pairs: [number, number][];
+  changes: Change[];
+  /** Too different to compare word by word everywhere. */
+  coarse: boolean;
+}
+export interface CompareProgress {
+  done: number;
+  total: number;
+}
+
 /** One PDF/A-2b requirement the document does not meet. */
 export interface PdfaIssue {
   id: string;
@@ -382,6 +412,8 @@ export const editApi = {
   addField: (doc: DocId, page: number, rect: Rect, spec: FieldSpec) => invoke<DocState>("add_field", { doc, page, rect, spec }),
   updateField: (doc: DocId, name: string, spec: FieldSpec) => invoke<DocState>("update_field", { doc, name, spec }),
   deleteField: (doc: DocId, name: string) => invoke<DocState>("delete_field", { doc, name }),
+  compare: (old: DocId, newDoc: DocId) => invoke<Comparison>("compare_documents", { old, new: newDoc }),
+  compareCancel: () => invoke<void>("compare_cancel"),
   pdfaCheck: (doc: DocId) => invoke<PdfaReport>("pdfa_check", { doc }),
   pdfaConvert: (doc: DocId) => invoke<Edited<PdfaReport>>("pdfa_convert", { doc }),
   addLink: (doc: DocId, page: number, rect: Rect, target: LinkTarget) =>

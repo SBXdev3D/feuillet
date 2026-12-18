@@ -38,6 +38,7 @@ signature = "3"
 getrandom = "0.4"
 rsa = { version = "0.10", features = ["pkcs1v15", "sha1"] }
 memchr = "2"
+similar = "2"
 
 [dev-dependencies]
 flate2 = "1"

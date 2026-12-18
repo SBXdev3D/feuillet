@@ -31,6 +31,8 @@
   import DigitalSignDialog from "./components/DigitalSignDialog.svelte";
   import PdfaDialog from "./components/PdfaDialog.svelte";
   import SignaturesBar from "./components/SignaturesBar.svelte";
+  import CompareBar from "./components/CompareBar.svelte";
+  import { compare } from "./lib/compare.svelte";
   import TabBar from "./components/TabBar.svelte";
   import ComparePane from "./components/ComparePane.svelte";
   import { finder } from "./lib/finder.svelte";
@@ -246,6 +248,7 @@
       { id: "print", group: "File", label: "Print…", keys: `${modKey}P`, enabled: doc, run: () => (printOpen = true) },
       { id: "digital-sign", group: "File", label: "Sign with Digital ID…", enabled: doc, run: () => (digitalSignOpen = true) },
       { id: "ocr", group: "File", label: "Recognize Text (OCR)…", enabled: doc, run: () => (ocrOpen = true) },
+      { id: "compare", group: "File", label: "Compare Documents…", enabled: doc && !compare.running, run: () => void compare.start() },
       { id: "pdfa", group: "File", label: "PDF/A Archive…", enabled: doc, run: () => (pdfaOpen = true) },
       { id: "flatten", group: "File", label: "Flatten Annotations…", enabled: doc, run: () => void flattenAll() },
       { id: "merge", group: "Pages", label: "Insert Pages from PDF…", enabled: doc, run: () => pages.merge() },
@@ -398,6 +401,7 @@
     <TabBar />
   {/if}
   <SignaturesBar />
+  {#if compare.active}<CompareBar />{/if}
   <div class="main">
     {#if session.doc && viewer.doc}
       {#if sidebarOpen}
