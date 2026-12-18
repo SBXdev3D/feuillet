@@ -10,6 +10,8 @@
 //                                Save As to <path>
 //   FEUILLET_SMOKE=marks:<path>  Headers, Footers & Watermark from the palette
 //                                on every page, then Save As to <path>
+//   FEUILLET_SMOKE=tools:<folder>  Split into Files (every 10 pages) into
+//                                <folder>, then Compress from the palette
 //   FEUILLET_SMOKE=sanitize:<path>  Remove Hidden Data from the palette, then
 //                                Save As to <path>
 // Each step logs a line; screenshots are taken from outside on a timer.
@@ -32,6 +34,7 @@ export async function runSmoke(mode: string, log: Log) {
   if (mode.startsWith("content")) return runContent(mode.slice("content:".length), log);
   if (mode.startsWith("sanitize")) return runSanitize(mode.slice("sanitize:".length), log);
   if (mode.startsWith("marks")) return runMarks(mode.slice("marks:".length), log);
+  if (mode.startsWith("tools")) return runTools(mode.slice("tools:".length), log);
   return runViewer(log);
 }
 
@@ -530,6 +533,56 @@ async function runMarks(savePath: string, log: Log) {
       const info = await editApi.saveAs(viewer.doc.id, savePath);
       step(`saved as ${info.fileName}`);
     }
+    step("done");
+  } catch (err) {
+    step(`FAILED: ${err instanceof Error ? err.stack : String(err)}`);
+  }
+}
+
+async function palette(query: string) {
+  window.dispatchEvent(new KeyboardEvent("keydown", { key: "k", metaKey: true, ctrlKey: true, bubbles: true }));
+  await tick();
+  const pal = document.querySelector<HTMLInputElement>(".palette input")!;
+  pal.value = query;
+  pal.dispatchEvent(new Event("input", { bubbles: true }));
+  await tick();
+  pal.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+  await wait(600);
+}
+
+async function runTools(folder: string, log: Log) {
+  const step = (msg: string) => log("smoke", `${(performance.now() / 1000).toFixed(1)}s ${msg}`);
+  try {
+    while (!viewer.doc) await wait(100);
+    await openedFresh();
+    await wait(1000);
+    // Split: the dialog's preview, then the same split it would run (the
+    // folder picker is a native window a script cannot answer).
+    await palette("split into files");
+    const dialog = document.querySelector('[aria-label="Split"]');
+    const every = dialog?.querySelector<HTMLInputElement>('input[type="number"]');
+    if (every) {
+      every.value = "10";
+      every.dispatchEvent(new Event("input", { bubbles: true }));
+    }
+    await tick();
+    step(`split dialog: ${dialog?.querySelector(".preview")?.textContent}`);
+    dialog?.querySelectorAll<HTMLButtonElement>(".actions button")[0]?.click();
+    const n = viewer.doc.pageCount;
+    const parts: [number[], string][] = [];
+    for (let p = 0; p < n; p += 10) {
+      const pages = Array.from({ length: Math.min(10, n - p) }, (_, i) => p + i);
+      parts.push([pages, `${folder}/part ${parts.length + 1}.pdf`]);
+    }
+    step(`split wrote ${await contentApi.split(viewer.doc.id, parts)} files`);
+
+    // Compress, Standard.
+    await palette("compress");
+    const started = performance.now();
+    document.querySelector<HTMLButtonElement>('[aria-label="Compress"] button.primary')?.click();
+    await wait(300);
+    await editor.settle();
+    step(`compressed in ${((performance.now() - started) / 1000).toFixed(1)}s: ${editor.notice}; error: ${editor.error}`);
     step("done");
   } catch (err) {
     step(`FAILED: ${err instanceof Error ? err.stack : String(err)}`);

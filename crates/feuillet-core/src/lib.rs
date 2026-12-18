@@ -6,6 +6,7 @@
 
 mod annotate;
 mod colours;
+mod compress;
 mod content;
 mod document;
 mod engine;
@@ -28,6 +29,7 @@ mod subset;
 mod text;
 
 pub use annotate::{AnnotEdit, AnnotSpec, Annotation, MarkupStyle, PageAnnotations, ShapeKind};
+pub use compress::{Compress, CompressReport};
 pub use content::{ContentObject, ObjectKind, PageContent, RedactReport};
 pub use document::{DocInfo, Metadata, OutlineItem, PageSize, parse_pdf_date};
 pub use engine::{DocId, Engine};

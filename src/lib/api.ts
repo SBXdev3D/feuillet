@@ -381,6 +381,9 @@ export const contentApi = {
     invoke<Edited<{ before: number; after: number }>>("edit_paragraph", { doc, page, indices, text, replaceFont }),
   addPageMarks: (doc: DocId, marks: PageMarks) => invoke<Edited<number>>("add_page_marks", { doc, marks }),
   removePageMarks: (doc: DocId) => invoke<Edited<number>>("remove_page_marks", { doc }),
+  compress: (doc: DocId, options: { maxDpi: number; quality: number }) =>
+    invoke<Edited<{ images: number; streams: number; before: number; after: number }>>("compress", { doc, options }),
+  split: (doc: DocId, parts: [number[], string][]) => invoke<number>("split", { doc, parts }),
   hiddenData: (doc: DocId) => invoke<SanitizeReport>("hidden_data", { doc }),
   sanitize: (doc: DocId, what: Sanitize) => invoke<Edited<SanitizeReport>>("sanitize", { doc, what }),
 };

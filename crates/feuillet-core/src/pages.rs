@@ -170,28 +170,29 @@ impl Engine {
     /// Writes `pages`, in that order, to a new PDF at `path`. The open
     /// document does not change.
     pub fn extract(&self, doc: DocId, pages: Vec<u32>, path: impl AsRef<Path>) -> Result<()> {
-        let bytes = self.call(move |ws| {
-            let pdfium = ws.pdfium;
-            let d = ws.doc(doc)?;
-            let pages = check_pages(d, &pages, false)?;
-            let target = pdfium.create_new_pdf()?;
-            let indices: Vec<i32> = pages.iter().map(|&p| p as i32).collect();
-            let b = raw::bindings(&d.pdf);
-            let ok = unsafe {
-                b.FPDF_ImportPagesByIndex(
-                    raw::document(&target),
-                    raw::document(&d.pdf),
-                    indices.as_ptr(),
-                    indices.len() as _,
-                    0,
-                )
-            };
-            if ok == 0 {
-                return Err(Error::Pdfium("could not copy the pages".into()));
-            }
-            Ok(crate::lowlevel::cleaned(pdfium, target.save_to_bytes()?, None))
-        })?;
+        let bytes = self.call(move |ws| extracted(ws, doc, &pages))?;
         write_atomic(path.as_ref(), &bytes)
+    }
+
+    /// Writes each group of pages to its own new PDF. Refuses, writing
+    /// nothing, if any of the files exists already or a group is empty.
+    pub fn split(&self, doc: DocId, parts: Vec<(Vec<u32>, std::path::PathBuf)>) -> Result<u32> {
+        if parts.is_empty() || parts.iter().any(|(p, _)| p.is_empty()) {
+            return Err(Error::InvalidRequest("every part needs at least one page".into()));
+        }
+        if let Some((_, path)) = parts.iter().find(|(_, path)| path.exists()) {
+            return Err(Error::InvalidRequest(format!("{} exists already", path.display())));
+        }
+        let files = self.call(move |ws| {
+            parts
+                .into_iter()
+                .map(|(pages, path)| Ok((extracted(ws, doc, &pages)?, path)))
+                .collect::<Result<Vec<_>>>()
+        })?;
+        for (bytes, path) in &files {
+            write_atomic(path, bytes)?;
+        }
+        Ok(files.len() as u32)
     }
 
     fn page_edit(
@@ -258,4 +259,27 @@ fn neighbour_size(d: &OpenDocument<'_>, at: u32, count: u32) -> Result<PageSize>
             _ => s,
         }
     })
+}
+
+/// A new PDF of `pages` of the document, in that order.
+fn extracted(ws: &mut crate::engine::Workspace<'_>, doc: DocId, pages: &[u32]) -> Result<Vec<u8>> {
+    let pdfium = ws.pdfium;
+    let d = ws.doc(doc)?;
+    let pages = check_pages(d, pages, false)?;
+    let target = pdfium.create_new_pdf()?;
+    let indices: Vec<i32> = pages.iter().map(|&p| p as i32).collect();
+    let b = raw::bindings(&d.pdf);
+    let ok = unsafe {
+        b.FPDF_ImportPagesByIndex(
+            raw::document(&target),
+            raw::document(&d.pdf),
+            indices.as_ptr(),
+            indices.len() as _,
+            0,
+        )
+    };
+    if ok == 0 {
+        return Err(Error::Pdfium("could not copy the pages".into()));
+    }
+    Ok(crate::lowlevel::cleaned(pdfium, target.save_to_bytes()?, None))
 }

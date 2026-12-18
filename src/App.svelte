@@ -22,6 +22,8 @@
   import RedactFinder from "./components/RedactFinder.svelte";
   import SanitizeDialog from "./components/SanitizeDialog.svelte";
   import PageMarksDialog from "./components/PageMarksDialog.svelte";
+  import CompressDialog from "./components/CompressDialog.svelte";
+  import SplitDialog from "./components/SplitDialog.svelte";
   import { finder } from "./lib/finder.svelte";
 
   let sidebarOpen = $state(true);
@@ -29,6 +31,8 @@
   let infoOpen = $state(false);
   let sanitizeOpen = $state(false);
   let marksOpen = $state(false);
+  let compressOpen = $state(false);
+  let splitOpen = $state(false);
   let searchBar: SearchBar | undefined = $state();
   let paletteOpen = $state(false);
 
@@ -47,7 +51,7 @@
 
   $effect(() => {
     viewer.setDoc(session.doc);
-    if (!session.doc) infoOpen = sanitizeOpen = marksOpen = false;
+    if (!session.doc) infoOpen = sanitizeOpen = marksOpen = compressOpen = splitOpen = false;
   });
 
   // Find and Redact belongs to the open document.
@@ -203,6 +207,8 @@
         enabled: doc,
         run: () => (marksOpen = true),
       },
+      { id: "split", group: "Pages", label: "Split into Files…", enabled: doc, run: () => (splitOpen = true) },
+      { id: "compress", group: "File", label: "Compress…", enabled: doc, run: () => (compressOpen = true) },
       { id: "merge", group: "Pages", label: "Insert Pages from PDF…", enabled: doc, run: () => pages.merge() },
       { id: "extract", group: "Pages", label: "Save Pages as PDF…", enabled: doc, run: () => pages.extract() },
       { id: "delete-pages", group: "Pages", label: "Delete Pages", enabled: doc && (viewer.doc?.pageCount ?? 0) > 1, run: () => pages.remove() },
@@ -350,6 +356,12 @@
     <div class="drop" aria-hidden="true"><span>Drop to open</span></div>
   {/if}
 
+  {#if compressOpen && session.doc}
+    <CompressDialog onClose={() => (compressOpen = false)} />
+  {/if}
+  {#if splitOpen && session.doc}
+    <SplitDialog onClose={() => (splitOpen = false)} />
+  {/if}
   {#if marksOpen && session.doc}
     <PageMarksDialog onClose={() => (marksOpen = false)} />
   {/if}

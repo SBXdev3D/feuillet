@@ -1000,3 +1000,136 @@ fn headers_footers_and_watermarks() {
     assert!(!text_of(doc, 0).contains("Confidential"));
     e.close(doc).unwrap();
 }
+
+/// Two pages drawing one large photo-like image at 200 × 150 pt, plus a
+/// small JPEG on the first page.
+fn photo_pdf() -> Vec<u8> {
+    use lopdf::{Document, Object, Stream, dictionary};
+    let (w, h) = (2000u32, 1500u32);
+    let mut px = Vec::with_capacity((w * h * 3) as usize);
+    let mut seed = 7u32;
+    for y in 0..h {
+        for x in 0..w {
+            seed = seed.wrapping_mul(1_103_515_245).wrapping_add(12_345);
+            let n = (seed >> 24) as u8 / 8;
+            px.extend_from_slice(&[
+                ((x * 200 / w) as u8).wrapping_add(n / 2),
+                ((y * 200 / h) as u8 / 2).wrapping_add(n),
+                120u8.wrapping_add(n),
+            ]);
+        }
+    }
+    let mut small = Vec::new();
+    image::RgbImage::from_fn(64, 48, |x, y| image::Rgb([x as u8 * 4, y as u8 * 5, 90]))
+        .write_to(&mut std::io::Cursor::new(&mut small), image::ImageFormat::Jpeg)
+        .unwrap();
+    let mut doc = Document::with_version("1.7");
+    let mut photo = Stream::new(
+        dictionary! { "Type" => "XObject", "Subtype" => "Image", "Width" => w as i64, "Height" => h as i64,
+        "ColorSpace" => "DeviceRGB", "BitsPerComponent" => 8 },
+        px,
+    );
+    photo.compress().unwrap();
+    let photo = doc.add_object(photo);
+    let jpeg = doc.add_object(Stream::new(
+        dictionary! { "Type" => "XObject", "Subtype" => "Image", "Width" => 64, "Height" => 48,
+        "ColorSpace" => "DeviceRGB", "BitsPerComponent" => 8, "Filter" => "DCTDecode" },
+        small,
+    ));
+    let pages_id = doc.new_object_id();
+    let mut kids = Vec::new();
+    for content in [
+        "q 200 0 0 150 50 600 cm /Im1 Do Q q 64 0 0 48 300 600 cm /Im2 Do Q",
+        "q 100 0 0 75 50 600 cm /Im1 Do Q",
+    ] {
+        let c = doc.add_object(Stream::new(dictionary! {}, content.as_bytes().to_vec()));
+        let page = doc.add_object(dictionary! {
+            "Type" => "Page", "Parent" => pages_id, "MediaBox" => vec![0.into(), 0.into(), 595.into(), 842.into()],
+            "Contents" => c,
+            "Resources" => dictionary! { "XObject" => dictionary! { "Im1" => photo, "Im2" => jpeg } },
+        });
+        kids.push(Object::Reference(page));
+    }
+    doc.objects.insert(
+        pages_id,
+        Object::Dictionary(dictionary! { "Type" => "Pages", "Kids" => kids, "Count" => 2 }),
+    );
+    let catalog = doc.add_object(dictionary! { "Type" => "Catalog", "Pages" => pages_id });
+    doc.trailer.set("Root", catalog);
+    let mut out = Vec::new();
+    doc.save_to(&mut out).unwrap();
+    out
+}
+
+#[test]
+fn compress_shrinks_large_images_once() {
+    use feuillet_core::Compress;
+    let e = engine();
+    let doc = e.open_bytes(photo_pdf(), None).unwrap().id;
+    let before_img = render_rgb(doc, 0, 1.0);
+    let r = e.compress(doc, Compress { max_dpi: 150, quality: 75 }).unwrap().value;
+    assert_eq!(r.images, 1, "{r:?}");
+    assert!(r.after * 3 < r.before, "{r:?}");
+
+    let bytes = e.to_bytes(doc).unwrap();
+    let l = lopdf::Document::load_mem(&bytes).unwrap();
+    let mut images: Vec<(i64, i64)> = l
+        .objects
+        .values()
+        .filter_map(|o| o.as_stream().ok())
+        .filter(|s| s.dict.get(b"Subtype").and_then(|n| n.as_name()).ok() == Some(b"Image"))
+        .map(|s| {
+            (
+                s.dict.get(b"Width").unwrap().as_i64().unwrap(),
+                s.dict.get(b"Height").unwrap().as_i64().unwrap(),
+            )
+        })
+        .collect();
+    images.sort();
+    // Still one shared photo, now 200 pt at 150 dpi; the small JPEG as it was.
+    assert_eq!(images, [(64, 48), (417, 313)]);
+
+    // It looks the same.
+    let after_img = render_rgb(doc, 0, 1.0);
+    let diff: u64 =
+        before_img.2.iter().zip(&after_img.2).map(|(a, b)| (*a as i64 - *b as i64).unsigned_abs()).sum();
+    assert!(
+        (diff as f64 / before_img.2.len() as f64) < 3.0,
+        "mean difference {}",
+        diff as f64 / before_img.2.len() as f64
+    );
+
+    e.undo(doc).unwrap();
+    assert!(e.to_bytes(doc).unwrap().len() as u64 > r.after * 3);
+    e.close(doc).unwrap();
+}
+
+#[test]
+fn split_writes_each_range_to_its_own_file() {
+    let e = engine();
+    let pdf = PdfBuilder::new()
+        .page(595.0, 842.0)
+        .text(72.0, 700.0, 12.0, "One")
+        .page(595.0, 842.0)
+        .text(72.0, 700.0, 12.0, "Two")
+        .page(595.0, 842.0)
+        .text(72.0, 700.0, 12.0, "Three")
+        .build();
+    let doc = e.open_bytes(pdf, None).unwrap().id;
+    let dir = std::env::temp_dir().join(format!("feuillet-split-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let (a, b) = (dir.join("a.pdf"), dir.join("b.pdf"));
+    assert_eq!(e.split(doc, vec![(vec![0], a.clone()), (vec![2, 1], b.clone())]).unwrap(), 2);
+    let first = e.open(&a, None).unwrap();
+    let second = e.open(&b, None).unwrap();
+    assert_eq!((first.page_count, second.page_count), (1, 2));
+    assert!(text_of(second.id, 0).contains("Three") && text_of(second.id, 1).contains("Two"));
+    // Existing files are never overwritten.
+    let err = e.split(doc, vec![(vec![1], dir.join("c.pdf")), (vec![0], a.clone())]).unwrap_err();
+    assert!(err.to_string().contains("exists"), "{err}");
+    assert!(!dir.join("c.pdf").exists());
+    for d in [first.id, second.id, doc] {
+        e.close(d).unwrap();
+    }
+    std::fs::remove_dir_all(&dir).unwrap();
+}
