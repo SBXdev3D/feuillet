@@ -915,3 +915,88 @@ fn a_paragraph_is_edited_as_one_block() {
     assert!(text_of(doc, 0).contains("watches from a distance and"));
     e.close(doc).unwrap();
 }
+
+#[test]
+fn headers_footers_and_watermarks() {
+    use feuillet_core::{Band, PageMarks, Watermark};
+    let e = engine();
+    let pdf = PdfBuilder::new()
+        .page(595.0, 842.0)
+        .text(72.0, 760.0, 12.0, "Body text")
+        .raw_content("0 0 0 rg 247.5 371 100 100 re f\n")
+        .rotated_page(400.0, 300.0, 90)
+        .text(40.0, 200.0, 12.0, "Turned page")
+        .page(595.0, 842.0)
+        .raw_content("0.1 0.2 0.3 0.4 k 50 50 30 30 re f\n")
+        .build();
+    let doc = e.open_bytes(pdf, None).unwrap().id;
+    let marks = PageMarks {
+        header: Band { right: "Confidential".into(), ..Band::default() },
+        footer: Band { center: "Page {page} of {pages}".into(), ..Band::default() },
+        watermark: Some(Watermark {
+            text: "DRAFT".into(),
+            size: 120.0,
+            color: Color { r: 255, g: 0, b: 0 },
+            opacity: 0.3,
+            angle: 45.0,
+            behind: true,
+        }),
+        ..PageMarks::default()
+    };
+    assert_eq!(e.add_page_marks(doc, marks.clone()).unwrap().value, 3);
+    for (page, footer) in [(0, "Page 1 of 3"), (1, "Page 2 of 3"), (2, "Page 3 of 3")] {
+        let t = text_of(doc, page);
+        assert!(t.contains(footer) && t.contains("Confidential") && t.contains("DRAFT"), "{page}: {t}");
+    }
+
+    // Where the footer and header sit, as each page is shown.
+    let shown = |page: u32, text: &str| {
+        let c = e.content_objects(doc, page).unwrap();
+        let o = c.objects.iter().find(|o| o.text.as_deref() == Some(text)).unwrap();
+        (c.geometry.rect_to_view(&o.rect), c.geometry)
+    };
+    for (page, footer) in [(0, "Page 1 of 3"), (1, "Page 2 of 3")] {
+        let (r, g) = shown(page, footer);
+        assert!((r.x + r.width / 2.0 - g.width / 2.0).abs() < 2.0, "centred: {r:?} on {g:?}");
+        assert!((g.height - (r.y + r.height) - 28.0).abs() < 6.0, "near the bottom: {r:?} on {g:?}");
+        assert!(r.width > r.height, "reads across: {r:?}");
+        let (h, _) = shown(page, "Confidential");
+        assert!(h.y < 40.0 && (g.width - (h.x + h.width) - 28.0).abs() < 3.0, "top right: {h:?}");
+    }
+
+    // The watermark is behind the black square and shows elsewhere.
+    let img = render_rgb(doc, 0, 1.0);
+    let black = |p: &[u8]| p[0] < 30 && p[1] < 30 && p[2] < 30;
+    let pink = |p: &[u8]| p[0] > 200 && p[1] < 230 && p[1] > 120 && p[2] > 120 && p[2] < 230;
+    let square = Rect { left: 257.5, bottom: 381.0, right: 337.5, top: 461.0 };
+    assert!(count_in(&img, square, black) >= 80 * 80, "watermark drawn over the square");
+    assert!(count_in(&img, Rect { left: 100.0, bottom: 200.0, right: 495.0, top: 640.0 }, pink) > 500);
+
+    // Applying again replaces; removing takes off only what was added.
+    let again = PageMarks {
+        footer: Band { center: "p. {page}".into(), ..Band::default() },
+        first_number: 5,
+        watermark: None,
+        ..marks
+    };
+    e.add_page_marks(doc, again).unwrap();
+    let t = text_of(doc, 0);
+    assert!(
+        t.contains("p. 5")
+            && !t.contains("Page 1")
+            && !t.contains("DRAFT")
+            && t.matches("Confidential").count() == 1,
+        "{t}"
+    );
+    assert!(text_of(doc, 2).contains("p. 7"));
+    let removed = e.remove_page_marks(doc).unwrap().value;
+    assert_eq!(removed, 6);
+    assert_eq!(text_of(doc, 0).trim(), "Body text");
+    assert!(page_content(&e.to_bytes(doc).unwrap(), 2).contains("0.1 0.2 0.3 0.4 k"));
+
+    for _ in 0..3 {
+        e.undo(doc).unwrap();
+    }
+    assert!(!text_of(doc, 0).contains("Confidential"));
+    e.close(doc).unwrap();
+}
