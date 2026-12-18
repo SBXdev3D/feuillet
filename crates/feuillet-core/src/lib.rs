@@ -17,6 +17,7 @@ mod fonts;
 mod forms;
 mod geometry;
 mod history;
+mod incremental;
 mod links;
 mod lowlevel;
 mod marks;
@@ -28,6 +29,7 @@ mod redaction;
 mod render;
 mod sanitize;
 mod search;
+mod signing;
 mod snapshot;
 mod subset;
 mod text;
@@ -52,6 +54,7 @@ pub use redaction::{Finding, Findings, MAX_FINDINGS, PageAreas, Sought};
 pub use render::{DEFAULT_CACHE_BYTES, PREVIEW_SCALE, RenderRequest, TILE_SIZE, Tile};
 pub use sanitize::{Sanitize, SanitizeReport};
 pub use search::{MAX_HITS, SearchHit, SearchOptions, SearchResults};
+pub use signing::{DigitalId, IdSummary, SignOptions, SignatureInfo, SignatureStatus, verify_pdf};
 pub use text::{PageText, TextRun};
 
 /// File name of the PDFium shared library on this platform

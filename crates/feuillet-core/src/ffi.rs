@@ -480,6 +480,11 @@ pub(crate) fn pdf_date_now() -> String {
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_secs() as i64)
         .unwrap_or(0);
+    pdf_date_at(secs)
+}
+
+/// `secs` since 1970 as a PDF date string, in UTC.
+pub(crate) fn pdf_date_at(secs: i64) -> String {
     let (days, rem) = (secs.div_euclid(86_400), secs.rem_euclid(86_400));
     // Civil date from days since 1970-01-01 (Howard Hinnant's algorithm).
     let z = days + 719_468;

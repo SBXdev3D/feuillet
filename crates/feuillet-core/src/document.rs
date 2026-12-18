@@ -88,12 +88,14 @@ impl Engine {
     ) -> Result<DocInfo> {
         self.call(move |ws| {
             let password = password.filter(|p| !p.is_empty());
+            let signed_base =
+                crate::incremental::has_signature(&bytes).then(|| std::sync::Arc::new(bytes.clone()));
             let pdf = ws
                 .pdfium
                 .load_pdf_from_byte_vec(bytes, password.as_deref())
                 .map_err(|err| Error::from_open(err, password.is_some()))?;
             let history = crate::history::History::new();
-            let id = ws.insert(OpenDocument { pdf, path, password, rev: 0, history });
+            let id = ws.insert(OpenDocument { pdf, path, password, rev: 0, history, signed_base });
             doc_info(id, ws.doc(id)?)
         })
     }

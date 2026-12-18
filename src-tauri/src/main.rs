@@ -2,6 +2,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod commands;
+mod digital_id;
 mod launch;
 mod ocr;
 mod print;
@@ -29,6 +30,8 @@ fn main() {
             app.manage(signature::Signature::new(sig));
             let models = app.path().app_data_dir().ok().map(|dir| dir.join("ocr-models-1"));
             app.manage(ocr::Ocr::new(models));
+            let ids = app.path().app_config_dir().ok().map(|dir| dir.join("digital-id.txt"));
+            app.manage(digital_id::DigitalIds::new(ids));
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -79,6 +82,11 @@ fn main() {
             commands::add_signature,
             commands::add_reply,
             commands::print,
+            commands::digital_id_last,
+            commands::digital_id_info,
+            commands::digital_id_create,
+            commands::sign_document,
+            commands::signatures,
             commands::ocr_status,
             commands::ocr_download,
             commands::ocr_run,

@@ -28,6 +28,8 @@
   import SignatureDialog from "./components/SignatureDialog.svelte";
   import PrintDialog from "./components/PrintDialog.svelte";
   import OcrDialog from "./components/OcrDialog.svelte";
+  import DigitalSignDialog from "./components/DigitalSignDialog.svelte";
+  import SignaturesBar from "./components/SignaturesBar.svelte";
   import TabBar from "./components/TabBar.svelte";
   import ComparePane from "./components/ComparePane.svelte";
   import { finder } from "./lib/finder.svelte";
@@ -40,6 +42,7 @@
   let compressOpen = $state(false);
   let printOpen = $state(false);
   let ocrOpen = $state(false);
+  let digitalSignOpen = $state(false);
   let splitOpen = $state(false);
   let searchBar: SearchBar | undefined = $state();
   let paletteOpen = $state(false);
@@ -59,7 +62,7 @@
 
   $effect(() => {
     viewer.setDoc(session.doc);
-    if (!session.doc) infoOpen = sanitizeOpen = marksOpen = compressOpen = splitOpen = printOpen = ocrOpen = false;
+    if (!session.doc) infoOpen = sanitizeOpen = marksOpen = compressOpen = splitOpen = printOpen = ocrOpen = digitalSignOpen = false;
   });
 
   // Find and Redact belongs to the open document.
@@ -238,6 +241,7 @@
       { id: "split", group: "Pages", label: "Split into Files…", enabled: doc, run: () => (splitOpen = true) },
       { id: "compress", group: "File", label: "Compress…", enabled: doc, run: () => (compressOpen = true) },
       { id: "print", group: "File", label: "Print…", keys: `${modKey}P`, enabled: doc, run: () => (printOpen = true) },
+      { id: "digital-sign", group: "File", label: "Sign with Digital ID…", enabled: doc, run: () => (digitalSignOpen = true) },
       { id: "ocr", group: "File", label: "Recognize Text (OCR)…", enabled: doc, run: () => (ocrOpen = true) },
       { id: "flatten", group: "File", label: "Flatten Annotations…", enabled: doc, run: () => void flattenAll() },
       { id: "merge", group: "Pages", label: "Insert Pages from PDF…", enabled: doc, run: () => pages.merge() },
@@ -389,6 +393,7 @@
   {#if session.tabs.length > 1}
     <TabBar />
   {/if}
+  <SignaturesBar />
   <div class="main">
     {#if session.doc && viewer.doc}
       {#if sidebarOpen}
@@ -429,6 +434,9 @@
 
   {#if editor.signatureDialog}
     <SignatureDialog onClose={() => (editor.signatureDialog = false)} />
+  {/if}
+  {#if digitalSignOpen && session.doc}
+    <DigitalSignDialog onClose={() => (digitalSignOpen = false)} />
   {/if}
   {#if ocrOpen && session.doc}
     <OcrDialog onClose={() => (ocrOpen = false)} />

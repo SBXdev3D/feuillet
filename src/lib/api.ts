@@ -115,6 +115,14 @@ export interface Rect {
   top: number;
 }
 
+/** A box on the page as shown: from its top-left corner, in points. */
+export interface ViewRect {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
 export interface PageGeometry {
   /** Displayed size in points, after rotation. */
   width: number;
@@ -229,6 +237,40 @@ export type AnnotKind =
   | "line"
   | "other";
 
+export interface IdSummary {
+  name: string;
+  issuer: string;
+  email: string | null;
+  validUntil: string;
+  selfSigned: boolean;
+}
+
+export interface SignOptions {
+  page: number;
+  /** The visible signature's box on the page as shown; null for invisible. */
+  rect: ViewRect | null;
+  reason: string | null;
+  location: string | null;
+  contact: string | null;
+}
+
+export interface SignatureInfo {
+  field: string;
+  page: number | null;
+  status: "valid" | "invalid" | "unknown";
+  problem: string | null;
+  signer: string | null;
+  issuer: string | null;
+  selfSigned: boolean;
+  time: string | null;
+  reason: string | null;
+  location: string | null;
+  contact: string | null;
+  format: string;
+  changedAfter: boolean;
+  certificateExpired: boolean;
+}
+
 export interface OcrProgress {
   stage: "download" | "recognize";
   done: number;
@@ -319,6 +361,13 @@ export const editApi = {
   openUrl: (url: string) => invoke<void>("open_url", { url }),
   print: (doc: DocId, pages: number[], annotations: boolean, title: string, to: string | null = null) =>
     invoke<"panel" | "viewer">("print", { doc, pages, annotations, title, to }),
+  digitalIdLast: () => invoke<string | null>("digital_id_last"),
+  digitalIdInfo: (path: string, password: string) => invoke<IdSummary>("digital_id_info", { path, password }),
+  digitalIdCreate: (path: string, name: string, email: string | null, password: string) =>
+    invoke<IdSummary>("digital_id_create", { path, name, email, password }),
+  signDocument: (doc: DocId, idPath: string, password: string, options: SignOptions, outPath: string) =>
+    invoke<void>("sign_document", { doc, idPath, password, options, outPath }),
+  signatures: (doc: DocId) => invoke<SignatureInfo[]>("signatures", { doc }),
   ocrStatus: () => invoke<{ installed: boolean; bytes: number }>("ocr_status"),
   ocrDownload: () => invoke<void>("ocr_download"),
   ocrRun: (doc: DocId, pages: number[], skipText: boolean) => invoke<OcrReport>("ocr_run", { doc, pages, skipText }),

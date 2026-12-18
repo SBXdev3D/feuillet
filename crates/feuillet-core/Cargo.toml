@@ -26,6 +26,18 @@ lopdf = { version = "0.42", default-features = false }
 regex = "1"
 ocrs = "0.14"
 rten = "0.28"
+cms = { version = "0.3.0-rc.2", default-features = false, features = ["std"] }
+x509-cert = { version = "0.3", default-features = false, features = ["std", "builder"] }
+p12-keystore = "0.4"
+der = { version = "0.8", features = ["std", "oid", "derive"] }
+p256 = { version = "0.14", features = ["ecdsa", "pkcs8"] }
+p384 = { version = "0.14", features = ["ecdsa", "pkcs8"] }
+sha2 = { version = "0.11", features = ["oid"] }
+sha1 = { version = "0.11", features = ["oid"] }
+signature = "3"
+getrandom = "0.4"
+rsa = { version = "0.10", features = ["pkcs1v15", "sha1"] }
+memchr = "2"
 
 [dev-dependencies]
 flate2 = "1"

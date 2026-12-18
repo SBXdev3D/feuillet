@@ -33,6 +33,11 @@
 //                                palette (downloading the models if needed),
 //                                Cancel mid-run, then all pages; <word> is
 //                                searched for; a second run skips every page
+//   FEUILLET_SMOKE=digisign:<folder>  creates a digital ID in <folder>, checks
+//                                the dialog reads it, signs into <folder>,
+//                                opens the signed copy, checks the signatures
+//                                bar, then adds a note and saves: the
+//                                signature must stay valid
 //   FEUILLET_SMOKE=sanitize:<path>  Remove Hidden Data from the palette, then
 //                                Save As to <path>
 // Each step logs a line; screenshots are taken from outside on a timer.
@@ -64,6 +69,7 @@ export async function runSmoke(mode: string, log: Log) {
   if (mode.startsWith("print")) return runPrint(mode.slice("print:".length), log);
   if (mode.startsWith("tabs")) return runTabs(mode.slice("tabs:".length), log);
   if (mode.startsWith("ocr")) return runOcr(mode.slice("ocr:".length), log);
+  if (mode.startsWith("digisign")) return runDigitalSign(mode.slice("digisign:".length), log);
   return runViewer(log);
 }
 
@@ -1033,6 +1039,82 @@ async function runOcr(word: string, log: Log) {
     primary()!.click();
     await until(() => !dialog(), 60000);
     step(`second run: ${editor.notice}`);
+    step("done");
+  } catch (err) {
+    step(`FAILED: ${err instanceof Error ? err.stack : String(err)}`);
+  }
+}
+
+async function runDigitalSign(folder: string, log: Log) {
+  const step = (msg: string) => log("smoke", `${(performance.now() / 1000).toFixed(1)}s ${msg}`);
+  const until = async (ok: () => boolean, ms: number) => {
+    const end = performance.now() + ms;
+    while (!ok() && performance.now() < end) await wait(100);
+    return ok();
+  };
+  const bar = () => document.querySelector(".bar[role=status]")?.textContent?.replace(/\s+/g, " ").trim() ?? null;
+  try {
+    while (!viewer.doc) await wait(100);
+    await openedFresh();
+    await wait(600);
+    const original = viewer.doc.id;
+    step(`unsigned: bar ${JSON.stringify(bar())}`);
+
+    let t = performance.now();
+    const idPath = `${folder}/Smoke Tester.p12`;
+    const made = await editApi.digitalIdCreate(idPath, "Smoke Tester", "smoke@example.com", "pass1234");
+    step(`created ID in ${((performance.now() - t) / 1000).toFixed(1)}s: ${made.name}, self-signed ${made.selfSigned}, until ${made.validUntil}`);
+
+    // The dialog remembers it and reads it with the password.
+    await palette("Sign with Digital ID");
+    const dialog = () => document.querySelector('[role="dialog"][aria-label="Sign with Digital ID"]');
+    await until(() => !!dialog()?.querySelector(".id strong"), 3000);
+    step(`dialog shows ID: ${dialog()?.querySelector(".id strong")?.textContent}`);
+    const pw = dialog()!.querySelector<HTMLInputElement>('input[type="password"]')!;
+    pw.value = "wrong";
+    pw.dispatchEvent(new Event("input", { bubbles: true }));
+    pw.dispatchEvent(new Event("change", { bubbles: true }));
+    await until(() => !!dialog()?.querySelector(".error"), 5000);
+    step(`wrong password: ${dialog()?.querySelector(".error")?.textContent}`);
+    pw.value = "pass1234";
+    pw.dispatchEvent(new Event("input", { bubbles: true }));
+    pw.dispatchEvent(new Event("change", { bubbles: true }));
+    await until(() => !!dialog()?.querySelector(".id .small"), 5000);
+    step(`right password: ${dialog()?.querySelector(".id-text")?.textContent?.replace(/\s+/g, " ").trim()}; error ${dialog()?.querySelector(".error")?.textContent ?? "none"}`);
+    [...dialog()!.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent === "Cancel")!.click();
+    await wait(200);
+
+    // Sign as the dialog does, then open the copy.
+    const size = viewer.doc.pages[0]!;
+    const out = `${folder}/signed.pdf`;
+    t = performance.now();
+    await editApi.signDocument(original, idPath, "pass1234", {
+      page: 0,
+      rect: { x: size.width - 256, y: size.height - 100, width: 220, height: 64 },
+      reason: "Smoke test",
+      location: "Here",
+      contact: null,
+    }, out);
+    step(`signed in ${((performance.now() - t) / 1000).toFixed(1)}s`);
+    await session.openPath(out);
+    await until(() => viewer.doc?.id !== original, 5000);
+    await until(() => !!bar(), 5000);
+    step(`signed copy: tabs ${session.tabs.length}; bar ${JSON.stringify(bar())}`);
+    const signed = viewer.doc!.id;
+    let list = await editApi.signatures(signed);
+    step(`signatures: ${list.map((s) => `${s.field} ${s.status} by ${s.signer} page ${s.page} reason ${s.reason} changedAfter ${s.changedAfter}`).join("; ")}`);
+    document.querySelector<HTMLButtonElement>(".bar[role=status] button")!.click();
+    await wait(200);
+    const details = document.querySelector('[role="dialog"][aria-label="Signatures"]');
+    step(`details: ${details?.querySelector("li")?.textContent?.replace(/\s+/g, " ").trim()}`);
+    [...(details?.querySelectorAll<HTMLButtonElement>("button") ?? [])].find((b) => b.textContent === "Done")?.click();
+
+    // Edit and save: the signature stays valid.
+    editor.apply((await editApi.addAnnot(signed, 0, { kind: "note", at: { x: 100, y: 200 }, text: "After signing", color: "#ffcc00" })).state);
+    await session.save();
+    await until(() => !!bar()?.includes("changed"), 5000);
+    list = await editApi.signatures(signed);
+    step(`after save: ${list.map((s) => `${s.status} changedAfter ${s.changedAfter} ${s.problem ?? ""}`).join("; ")}; bar ${JSON.stringify(bar())}`);
     step("done");
   } catch (err) {
     step(`FAILED: ${err instanceof Error ? err.stack : String(err)}`);

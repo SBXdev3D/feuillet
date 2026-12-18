@@ -527,6 +527,81 @@ pub async fn flatten(state: State<'_, AppState>, doc: DocId, pages: Vec<u32>) ->
     on_engine(state, move |e| e.flatten(doc, pages)).await
 }
 
+/// The digital ID used last, if its file is still there.
+#[tauri::command]
+pub fn digital_id_last(ids: State<'_, crate::digital_id::DigitalIds>) -> Option<String> {
+    ids.last()
+}
+
+/// Who the digital ID at `path` belongs to; fails on a wrong password.
+#[tauri::command]
+pub async fn digital_id_info(path: String, password: String) -> Result<feuillet_core::IdSummary, String> {
+    tauri::async_runtime::spawn_blocking(move || crate::digital_id::summary(&path, &password))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+/// Creates a self-signed digital ID and saves it at `path`.
+#[tauri::command]
+pub async fn digital_id_create(
+    ids: State<'_, crate::digital_id::DigitalIds>,
+    path: String,
+    name: String,
+    email: Option<String>,
+    password: String,
+) -> Result<feuillet_core::IdSummary, String> {
+    let file = path.clone();
+    let summary = tauri::async_runtime::spawn_blocking(move || {
+        let bytes = feuillet_core::DigitalId::create(&name, email.as_deref(), &password)
+            .map_err(crate::digital_id::message)?;
+        std::fs::write(&file, bytes).map_err(|e| format!("could not save the digital ID: {e}"))?;
+        crate::digital_id::summary(&file, &password)
+    })
+    .await
+    .map_err(|e| e.to_string())??;
+    ids.remember(&path);
+    Ok(summary)
+}
+
+/// Signs the document with the digital ID at `id_path` and writes the
+/// signed copy to `out_path`. The open document is left as it is.
+#[tauri::command]
+pub async fn sign_document(
+    state: State<'_, AppState>,
+    ids: State<'_, crate::digital_id::DigitalIds>,
+    doc: DocId,
+    id_path: String,
+    password: String,
+    options: feuillet_core::SignOptions,
+    out_path: String,
+) -> Result<(), String> {
+    let engine = state.engine().map_err(|e| e.to_string())?;
+    let path = id_path.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let id = crate::digital_id::load(&path, &password)?;
+        let bytes = engine.sign(doc, &id, options).map_err(crate::digital_id::message)?;
+        let tmp = format!("{out_path}.feuillet-signing");
+        std::fs::write(&tmp, bytes).map_err(|e| format!("could not save the signed copy: {e}"))?;
+        std::fs::rename(&tmp, &out_path).map_err(|e| {
+            let _ = std::fs::remove_file(&tmp);
+            format!("could not save the signed copy: {e}")
+        })
+    })
+    .await
+    .map_err(|e| e.to_string())??;
+    ids.remember(&id_path);
+    Ok(())
+}
+
+/// The digital signatures in the document's file, checked.
+#[tauri::command]
+pub async fn signatures(
+    state: State<'_, AppState>,
+    doc: DocId,
+) -> Result<Vec<feuillet_core::SignatureInfo>, Error> {
+    on_engine(state, move |e| e.signatures(doc)).await
+}
+
 #[tauri::command]
 pub fn ocr_status(ocr: State<'_, crate::ocr::Ocr>) -> crate::ocr::ModelStatus {
     ocr.status()
