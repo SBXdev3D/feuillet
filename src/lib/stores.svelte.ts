@@ -15,6 +15,7 @@ import {
 import { editor } from "./editor.svelte";
 import { forms, pages } from "./pages.svelte";
 import { content } from "./content.svelte";
+import { links } from "./links.svelte";
 import { viewer, type SavedView } from "./viewer.svelte";
 
 export interface PasswordPrompt {
@@ -27,6 +28,14 @@ export interface PasswordPrompt {
 class Session {
   doc = $state<DocInfo | null>(null);
   outline = $state<OutlineItem[]>([]);
+
+  /** Reads the outline again, after an edit, undo or redo. */
+  async reloadOutline() {
+    const doc = this.doc;
+    if (!doc) return;
+    const outline = await api.outline(doc.id).catch(() => null);
+    if (outline && this.doc === doc) this.outline = outline;
+  }
   busy = $state(false);
   error = $state<string | null>(null);
   password = $state<PasswordPrompt | null>(null);
@@ -68,6 +77,7 @@ class Session {
       forms.reset();
       pages.reset();
       content.reset();
+      links.reset();
     } catch (err) {
       if (isCoreError(err) && (err.kind === "passwordRequired" || err.kind === "wrongPassword")) {
         this.password = { path, fileName: baseName(path), retry: err.kind === "wrongPassword" };
@@ -193,6 +203,7 @@ class Session {
     forms.reset();
     pages.reset();
     content.reset();
+    links.reset();
     try {
       await api.close(current.id);
     } catch (err) {

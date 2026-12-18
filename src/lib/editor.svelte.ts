@@ -25,7 +25,7 @@ export type RedactTool = "redact" | "whiteout";
 /** Content tools change what the page draws, not annotations on top of it. */
 export type ContentTool = "edit" | "image" | RedactTool;
 export type SignTool = "sign" | "stamp";
-export type Tool = "select" | MarkupTool | DrawTool | "text" | "note" | ContentTool | SignTool;
+export type Tool = "select" | MarkupTool | DrawTool | "text" | "note" | ContentTool | SignTool | "link";
 
 export const MARKUP_TOOLS: MarkupTool[] = ["highlight", "underline", "strikeOut", "squiggly"];
 export const DRAW_TOOLS: DrawTool[] = ["ink", "square", "circle", "arrow"];
@@ -60,6 +60,7 @@ export const TOOL_LABELS: Record<Tool, string> = {
   whiteout: "White out",
   sign: "Signature",
   stamp: "Stamp",
+  link: "Link",
 };
 
 export const PALETTE: Color[] = ["#ffd400", "#ff8a3d", "#e5484d", "#30a46c", "#3e63dd", "#8e4ec6", "#1c1c1c"];

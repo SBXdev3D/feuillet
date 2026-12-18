@@ -31,7 +31,7 @@
   const showWidth = $derived(selected ? !!spec && "width" in spec : isDrawTool(tool));
   const showSize = $derived(selected ? spec?.kind === "textBox" : tool === "text" || tool === "edit");
   const showColor = $derived(
-    selected ? !!spec && spec.kind !== "signature" : tool !== "image" && tool !== "sign" && !isRedactTool(tool),
+    selected ? !!spec && spec.kind !== "signature" : tool !== "image" && tool !== "sign" && tool !== "link" && !isRedactTool(tool),
   );
   const picked = $derived(tool === "edit" ? content.object(content.selected) : null);
 
@@ -157,6 +157,8 @@
       {/if}
     {:else if tool === "whiteout"}
       <span class="hint">Drag to paint white over an area. What is underneath stays in the file: use Redact to remove it.</span>
+    {:else if tool === "link"}
+      <span class="hint">Drag a box over what should be clickable, then choose a page or web address. Click a link to change or delete it.</span>
     {:else if tool === "sign"}
       <span class="sep"></span>
       {#if editor.signatureUrl}

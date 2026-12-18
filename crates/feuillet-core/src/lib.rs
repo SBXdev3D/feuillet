@@ -5,6 +5,7 @@
 //! call its methods from any thread.
 
 mod annotate;
+mod bookmarks;
 mod colours;
 mod compress;
 mod content;
@@ -16,6 +17,7 @@ mod fonts;
 mod forms;
 mod geometry;
 mod history;
+mod links;
 mod lowlevel;
 mod marks;
 mod pages;
@@ -29,6 +31,7 @@ mod subset;
 mod text;
 
 pub use annotate::{AnnotEdit, AnnotSpec, Annotation, MarkupStyle, PageAnnotations, ShapeKind};
+pub use bookmarks::Bookmark;
 pub use compress::{Compress, CompressReport};
 pub use content::{ContentObject, ObjectKind, PageContent, RedactReport};
 pub use document::{DocInfo, Metadata, OutlineItem, PageSize, parse_pdf_date};
@@ -38,6 +41,7 @@ pub use ffi::Color;
 pub use forms::{FieldKind, FieldValue, FormField, FormFields, Widget};
 pub use geometry::{PageGeometry, Point, Rect, ViewRect};
 pub use history::{DocState, Edited, MAX_UNDO_BYTES, MAX_UNDO_STEPS};
+pub use links::{Link, LinkTarget, PageLinks};
 pub use marks::{Band, PageMarks, Watermark};
 pub use pages::BlankPage;
 pub use paragraph::{LineCount, Paragraph};

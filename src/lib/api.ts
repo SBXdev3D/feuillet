@@ -229,6 +229,29 @@ export type AnnotKind =
   | "line"
   | "other";
 
+export type LinkTarget = { kind: "page"; page: number } | { kind: "uri"; uri: string } | { kind: "other" };
+
+export interface Link {
+  index: number;
+  rect: Rect;
+  target: LinkTarget;
+}
+
+export interface PageLinks {
+  page: number;
+  geometry: PageGeometry;
+  links: Link[];
+}
+
+/** A bookmark to write; `source` is its position in the outline as read. */
+export interface Bookmark {
+  title: string;
+  page: number | null;
+  source?: number[] | null;
+  keepTarget?: boolean;
+  children: Bookmark[];
+}
+
 export interface Annotation {
   /** Position in the page's list; changes after edits, so list again. */
   index: number;
@@ -272,6 +295,14 @@ export const editApi = {
   addAnnot: (doc: DocId, page: number, spec: AnnotSpec) => invoke<Edited<number>>("add_annot", { doc, page, spec }),
   addSignature: (doc: DocId, page: number, rect: Rect, image: number[]) =>
     invoke<Edited<number>>("add_signature", { doc, page, rect, image }),
+  setOutline: (doc: DocId, items: Bookmark[]) => invoke<DocState>("set_outline", { doc, items }),
+  links: (doc: DocId, page: number) => invoke<PageLinks>("links", { doc, page }),
+  addLink: (doc: DocId, page: number, rect: Rect, target: LinkTarget) =>
+    invoke<Edited<number>>("add_link", { doc, page, rect, target }),
+  updateLink: (doc: DocId, page: number, index: number, rect: Rect | null, target: LinkTarget | null) =>
+    invoke<DocState>("update_link", { doc, page, index, rect, target }),
+  deleteLink: (doc: DocId, page: number, index: number) => invoke<DocState>("delete_link", { doc, page, index }),
+  openUrl: (url: string) => invoke<void>("open_url", { url }),
   addReply: (doc: DocId, page: number, parent: number, text: string) =>
     invoke<Edited<number>>("add_reply", { doc, page, parent, text }),
   setAuthor: (author: string | null) => invoke<void>("set_author", { author }),

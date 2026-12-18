@@ -2,10 +2,10 @@
 //! which waits on the engine, so the async runtime never stalls.
 
 use feuillet_core::{
-    AnnotEdit, AnnotSpec, BlankPage, Color, Compress, CompressReport, DocId, DocInfo, DocState, Edited,
-    Engine, Error, FieldValue, Findings, FormFields, LineCount, OutlineItem, PageAnnotations, PageAreas,
-    PageContent, PageMarks, PageText, Paragraph, Point, Rect, RedactReport, Sanitize, SanitizeReport,
-    SearchOptions, SearchResults, Sought,
+    AnnotEdit, AnnotSpec, BlankPage, Bookmark, Color, Compress, CompressReport, DocId, DocInfo, DocState,
+    Edited, Engine, Error, FieldValue, Findings, FormFields, LineCount, LinkTarget, OutlineItem,
+    PageAnnotations, PageAreas, PageContent, PageLinks, PageMarks, PageText, Paragraph, Point, Rect,
+    RedactReport, Sanitize, SanitizeReport, SearchOptions, SearchResults, Sought,
 };
 use std::sync::Arc;
 use tauri::State;
@@ -432,6 +432,77 @@ pub fn user_name() -> Option<String> {
 #[tauri::command]
 pub fn write_text_file(path: String, text: String) -> Result<(), String> {
     std::fs::write(path, text).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn set_outline(
+    state: State<'_, AppState>,
+    doc: DocId,
+    items: Vec<Bookmark>,
+) -> Result<DocState, Error> {
+    on_engine(state, move |e| e.set_outline(doc, items).map(|r| r.state)).await
+}
+
+#[tauri::command]
+pub async fn links(state: State<'_, AppState>, doc: DocId, page: u32) -> Result<PageLinks, Error> {
+    on_engine(state, move |e| e.links(doc, page)).await
+}
+
+#[tauri::command]
+pub async fn add_link(
+    state: State<'_, AppState>,
+    doc: DocId,
+    page: u32,
+    rect: Rect,
+    target: LinkTarget,
+) -> Result<Edited<u32>, Error> {
+    on_engine(state, move |e| e.add_link(doc, page, rect, target)).await
+}
+
+#[tauri::command]
+pub async fn update_link(
+    state: State<'_, AppState>,
+    doc: DocId,
+    page: u32,
+    index: u32,
+    rect: Option<Rect>,
+    target: Option<LinkTarget>,
+) -> Result<DocState, Error> {
+    on_engine(state, move |e| e.update_link(doc, page, index, rect, target).map(|r| r.state)).await
+}
+
+#[tauri::command]
+pub async fn delete_link(
+    state: State<'_, AppState>,
+    doc: DocId,
+    page: u32,
+    index: u32,
+) -> Result<DocState, Error> {
+    on_engine(state, move |e| e.delete_link(doc, page, index).map(|r| r.state)).await
+}
+
+/// Opens a link's web address or e-mail in the default app. Only http,
+/// https and mailto are opened; the address is passed as one argument, never
+/// through a shell.
+#[tauri::command]
+pub fn open_url(url: String) -> Result<(), String> {
+    let lower = url.trim().to_ascii_lowercase();
+    let allowed = ["https://", "http://", "mailto:"].iter().any(|s| lower.starts_with(s));
+    if !allowed || url.len() > 8_192 || url.chars().any(char::is_control) {
+        return Err("only web and e-mail links can be opened".into());
+    }
+    let url = url.trim();
+    #[cfg(target_os = "macos")]
+    let mut cmd = std::process::Command::new("/usr/bin/open");
+    #[cfg(target_os = "windows")]
+    let mut cmd = {
+        let mut c = std::process::Command::new("rundll32");
+        c.arg("url.dll,FileProtocolHandler");
+        c
+    };
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    let mut cmd = std::process::Command::new("xdg-open");
+    cmd.arg(url).spawn().map(|_| ()).map_err(|e| e.to_string())
 }
 
 /// The signature saved for reuse, if any.

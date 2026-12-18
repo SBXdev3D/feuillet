@@ -246,3 +246,100 @@ fn merge_and_extract() {
     e.close(picked.id).unwrap();
     e.close(doc).unwrap();
 }
+
+#[test]
+fn bookmarks_are_written_and_rearranged() {
+    use feuillet_core::{Bookmark, OutlineItem};
+    let e = engine();
+    let mut b = PdfBuilder::new();
+    for _ in 0..5 {
+        b = b.page(300.0, 400.0);
+    }
+    let doc = e.open_bytes(b.build(), None).unwrap().id;
+    let bm =
+        |title: &str, page: Option<u32>, source: Option<Vec<u32>>, keep: bool, children: Vec<Bookmark>| {
+            Bookmark { title: title.into(), page, source, keep_target: keep, children }
+        };
+    fn shape(items: &[OutlineItem]) -> String {
+        let one = |i: &OutlineItem| match i.children.is_empty() {
+            true => format!("{}:{:?}", i.title, i.page),
+            false => format!("{}:{:?}[{}]", i.title, i.page, shape(&i.children)),
+        };
+        items.iter().map(one).collect::<Vec<_>>().join(",")
+    }
+
+    e.set_outline(
+        doc,
+        vec![
+            bm("Intro", Some(0), None, false, vec![bm("Café ☕", Some(1), None, false, vec![])]),
+            bm("Results", Some(2), None, false, vec![]),
+        ],
+    )
+    .unwrap();
+    assert_eq!(shape(&e.outline(doc).unwrap()), "Intro:Some(0)[Café ☕:Some(1)],Results:Some(2)");
+
+    // Reordered, one target kept, one changed, a child promoted.
+    e.set_outline(
+        doc,
+        vec![
+            bm("Results", Some(4), Some(vec![1]), true, vec![]),
+            bm("Intro", Some(3), Some(vec![0]), false, vec![]),
+            bm("Café ☕", None, Some(vec![0, 0]), true, vec![]),
+        ],
+    )
+    .unwrap();
+    assert_eq!(shape(&e.outline(doc).unwrap()), "Results:Some(2),Intro:Some(3),Café ☕:Some(1)");
+
+    // It survives saving; out-of-range pages are refused; undo restores.
+    let copy = e.open_bytes(e.to_bytes(doc).unwrap(), None).unwrap().id;
+    assert_eq!(e.outline(copy).unwrap().len(), 3);
+    e.close(copy).unwrap();
+    assert!(e.set_outline(doc, vec![bm("Bad", Some(9), None, false, vec![])]).is_err());
+    e.set_outline(doc, vec![]).unwrap();
+    assert!(e.outline(doc).unwrap().is_empty());
+    e.undo(doc).unwrap();
+    assert_eq!(e.outline(doc).unwrap().len(), 3);
+    e.close(doc).unwrap();
+}
+
+#[test]
+fn links_are_added_changed_and_deleted() {
+    use feuillet_core::LinkTarget;
+    let e = engine();
+    let doc = e.open_bytes(PdfBuilder::new().page(300.0, 400.0).page(300.0, 400.0).build(), None).unwrap().id;
+    let r = Rect { left: 20.0, bottom: 300.0, right: 120.0, top: 320.0 };
+    let a = e.add_link(doc, 0, r, LinkTarget::Page { page: 1 }).unwrap().value;
+    let uri = LinkTarget::Uri { uri: "https://example.com/a?b=c".into() };
+    let b = e.add_link(doc, 0, r.translate(0.0, -50.0), uri.clone()).unwrap().value;
+    let links = e.links(doc, 0).unwrap().links;
+    assert_eq!(links.len(), 2);
+    assert_eq!(links[a as usize].target, LinkTarget::Page { page: 1 });
+    assert_eq!(links[b as usize].target, uri);
+    assert!((links[a as usize].rect.left - 20.0).abs() < 0.01);
+
+    for bad in ["javascript:alert(1)", "https://a b", "file:///etc/passwd", ""] {
+        assert!(e.add_link(doc, 0, r, LinkTarget::Uri { uri: bad.into() }).is_err(), "{bad}");
+    }
+    assert!(e.add_link(doc, 0, r, LinkTarget::Page { page: 7 }).is_err());
+
+    // Retarget and move; annotations stay where they were in the list.
+    let moved = r.translate(10.0, -100.0);
+    e.update_link(doc, 0, a, Some(moved), Some(LinkTarget::Uri { uri: "mailto:x@example.com".into() }))
+        .unwrap();
+    let links = e.links(doc, 0).unwrap().links;
+    assert_eq!(links[a as usize].target, LinkTarget::Uri { uri: "mailto:x@example.com".into() });
+    assert!((links[a as usize].rect.bottom - moved.bottom).abs() < 0.01);
+    assert!(e.update_link(doc, 1, 0, None, None).is_err());
+
+    // Saved and reloaded, then deleted and undone.
+    let copy = e.open_bytes(e.to_bytes(doc).unwrap(), None).unwrap().id;
+    assert_eq!(e.links(copy, 0).unwrap().links.len(), 2);
+    e.close(copy).unwrap();
+    e.delete_link(doc, 0, b).unwrap();
+    assert_eq!(e.links(doc, 0).unwrap().links.len(), 1);
+    e.undo(doc).unwrap();
+    assert_eq!(e.links(doc, 0).unwrap().links.len(), 2);
+    // Links are not listed as annotations.
+    assert!(e.annotations(doc, 0).unwrap().annotations.is_empty());
+    e.close(doc).unwrap();
+}

@@ -139,6 +139,7 @@
     i: () => editor.setTool("image"),
     r: () => editor.setTool(editor.lastRedact),
     g: () => editor.setTool(editor.lastSign),
+    l: () => editor.setTool("link"),
   };
 
   const shift = isMac ? "⇧" : "Shift+";
