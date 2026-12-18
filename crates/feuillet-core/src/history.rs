@@ -217,6 +217,7 @@ impl Engine {
         self.call(move |ws| {
             let d = ws.doc_mut(doc)?;
             d.history.saved = Some(state);
+            rebase(d, bytes);
             Ok(d.state(Some(vec![])))
         })
     }
@@ -233,6 +234,7 @@ impl Engine {
             let d = ws.doc_mut(doc)?;
             d.path = Some(path);
             d.history.saved = Some(state);
+            rebase(d, bytes);
             crate::document::doc_info(doc, d)
         })
     }
@@ -256,9 +258,23 @@ impl Engine {
 }
 
 /// The file to write for `d`. Objects nothing refers to any more, such as a
-/// deleted page or a removed image, are left out.
+/// deleted page or a removed image, are left out. A signed file gets its
+/// changes appended instead, so its signatures stay valid.
 fn saved_bytes(pdfium: &pdfium_render::prelude::Pdfium, d: &OpenDocument<'_>) -> Result<Vec<u8>> {
-    Ok(crate::lowlevel::cleaned(pdfium, d.pdf.save_to_bytes()?, d.password.as_deref()))
+    let current = d.pdf.save_to_bytes()?;
+    if let Some(base) = &d.signed_base
+        && let Ok(bytes) = crate::incremental::update(base, &current, d.password.as_deref())
+    {
+        return Ok(bytes);
+    }
+    Ok(crate::lowlevel::cleaned(pdfium, current, d.password.as_deref()))
+}
+
+/// After saving a signed file, later saves are appended to what was written.
+fn rebase(d: &mut OpenDocument<'_>, bytes: Vec<u8>) {
+    if d.signed_base.is_some() || crate::incremental::has_signature(&bytes) {
+        d.signed_base = Some(std::sync::Arc::new(bytes));
+    }
 }
 
 /// Writes `bytes` to a temporary file in `path`'s folder, flushes it to disk,

@@ -60,6 +60,9 @@ pub(crate) struct OpenDocument<'p> {
     /// images are stale.
     pub(crate) rev: u64,
     pub(crate) history: crate::history::History,
+    /// For a digitally signed file: the file as last opened or saved. Saves
+    /// are appended to it, so the signatures stay valid.
+    pub(crate) signed_base: Option<std::sync::Arc<Vec<u8>>>,
 }
 
 impl<'p> Workspace<'p> {
