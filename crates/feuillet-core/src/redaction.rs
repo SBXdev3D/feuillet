@@ -137,14 +137,13 @@ impl Engine {
                     })?;
                 }
                 let mut report = RedactReport::default();
-                for (&page, rects) in &by_page {
-                    content::change_page(d, pdfium, page, |_, raw| {
-                        for &r in rects {
-                            report.add(&content::redact(raw, r)?);
-                        }
-                        Ok(())
-                    })?;
-                }
+                let pages: Vec<u32> = by_page.keys().copied().collect();
+                content::change_pages(d, pdfium, &pages, |page, _, raw| {
+                    for &r in &by_page[&page] {
+                        report.add(&content::redact(raw, r)?);
+                    }
+                    Ok(())
+                })?;
                 report.fields += lowlevel::apply(d, pdfium, |l| {
                     let mut n = 0;
                     for (&page, rects) in &by_page {

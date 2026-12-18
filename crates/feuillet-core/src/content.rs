@@ -263,41 +263,63 @@ pub(crate) fn change_page<'p, R>(
     page: u32,
     f: impl FnOnce(&PdfPage<'_>, &RawPage<'_>) -> Result<R>,
 ) -> Result<R> {
-    let original = d
-        .pdf
-        .save_to_bytes()
-        .ok()
-        .and_then(|bytes| lowlevel::load(&bytes, d.password.as_deref()).ok())
-        .and_then(|l| colours::read(&l, page).ok().flatten());
-    let (value, paints) = with_raw_page(d, page, |p, raw| {
-        let before = raw.object_colours();
-        // Colours PDFium cannot write come out black unless read back first.
-        raw.normalize_colors();
-        let value = f(p, &raw)?;
-        raw.generate_content()?;
-        let paints = original.filter(|o| o.len() == before.len()).map(|original| {
-            let known: HashMap<usize, (ObjectColours, Paint)> =
-                before.into_iter().zip(original).map(|(c, p)| (c.handle, (c, p))).collect();
-            raw.object_colours()
-                .into_iter()
-                .map(|now| {
-                    let (was, paint) = known.get(&now.handle)?;
-                    // A new object may reuse a removed one's handle: it must
-                    // also look the same.
-                    (was.kind == now.kind && was.fill == now.fill && was.stroke == now.stroke)
-                        .then(|| paint.clone())
-                })
-                .collect::<Vec<_>>()
-        });
-        Ok((value, paints))
-    })?;
-    if let Some(paints) = paints
-        && paints.iter().any(Option::is_some)
-    {
-        // Best effort: on failure the document is left as PDFium wrote it.
-        let _ = lowlevel::apply(d, pdfium, |l| colours::restore(l, page, &paints));
+    let mut f = Some(f);
+    let mut out = change_pages(d, pdfium, &[page], |_, p, raw| (f.take().expect("called once"))(p, raw))?;
+    Ok(out.remove(0))
+}
+
+/// [`change_page`] for several pages at once, reading and rewriting the file
+/// once rather than once per page.
+pub(crate) fn change_pages<'p, R>(
+    d: &mut OpenDocument<'p>,
+    pdfium: &'p Pdfium,
+    pages: &[u32],
+    mut f: impl FnMut(u32, &PdfPage<'_>, &RawPage<'_>) -> Result<R>,
+) -> Result<Vec<R>> {
+    let low = d.pdf.save_to_bytes().ok().and_then(|bytes| lowlevel::load(&bytes, d.password.as_deref()).ok());
+    let mut values = Vec::with_capacity(pages.len());
+    let mut restore: Vec<(u32, Vec<Option<Paint>>)> = Vec::new();
+    for &page in pages {
+        let original = low.as_ref().and_then(|l| colours::read(l, page).ok().flatten());
+        let (value, paints) = with_raw_page(d, page, |p, raw| {
+            let before = raw.object_colours();
+            // Colours PDFium cannot write come out black unless read back first.
+            raw.normalize_colors();
+            let value = f(page, p, &raw)?;
+            raw.generate_content()?;
+            let paints = original.filter(|o| o.len() == before.len()).map(|original| {
+                let known: HashMap<usize, (ObjectColours, Paint)> =
+                    before.into_iter().zip(original).map(|(c, p)| (c.handle, (c, p))).collect();
+                raw.object_colours()
+                    .into_iter()
+                    .map(|now| {
+                        let (was, paint) = known.get(&now.handle)?;
+                        // A new object may reuse a removed one's handle: it
+                        // must also look the same.
+                        (was.kind == now.kind && was.fill == now.fill && was.stroke == now.stroke)
+                            .then(|| paint.clone())
+                    })
+                    .collect::<Vec<_>>()
+            });
+            Ok((value, paints))
+        })?;
+        values.push(value);
+        if let Some(paints) = paints
+            && paints.iter().any(Option::is_some)
+        {
+            restore.push((page, paints));
+        }
     }
-    Ok(value)
+    if !restore.is_empty() {
+        // Best effort: on failure the document is left as PDFium wrote it.
+        let _ = lowlevel::apply(d, pdfium, |l| {
+            for (page, paints) in &restore {
+                colours::restore(l, *page, paints)?;
+            }
+            Ok(())
+        });
+    }
+    Ok(values)
 }
 
 fn check_size(size: f32) -> Result<()> {

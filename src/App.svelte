@@ -21,12 +21,14 @@
   import RecentFiles from "./components/RecentFiles.svelte";
   import RedactFinder from "./components/RedactFinder.svelte";
   import SanitizeDialog from "./components/SanitizeDialog.svelte";
+  import PageMarksDialog from "./components/PageMarksDialog.svelte";
   import { finder } from "./lib/finder.svelte";
 
   let sidebarOpen = $state(true);
   let dragging = $state(false);
   let infoOpen = $state(false);
   let sanitizeOpen = $state(false);
+  let marksOpen = $state(false);
   let searchBar: SearchBar | undefined = $state();
   let paletteOpen = $state(false);
 
@@ -45,7 +47,7 @@
 
   $effect(() => {
     viewer.setDoc(session.doc);
-    if (!session.doc) infoOpen = sanitizeOpen = false;
+    if (!session.doc) infoOpen = sanitizeOpen = marksOpen = false;
   });
 
   // Find and Redact belongs to the open document.
@@ -194,6 +196,13 @@
       { id: "rot-left", group: "Pages", label: "Rotate Left", enabled: doc, run: () => pages.rotate(-90) },
       { id: "rot-right", group: "Pages", label: "Rotate Right", enabled: doc, run: () => pages.rotate(90) },
       { id: "blank", group: "Pages", label: "Insert Blank Page", enabled: doc, run: () => pages.insertBlank() },
+      {
+        id: "page-marks",
+        group: "Pages",
+        label: "Headers, Footers & Watermark…",
+        enabled: doc,
+        run: () => (marksOpen = true),
+      },
       { id: "merge", group: "Pages", label: "Insert Pages from PDF…", enabled: doc, run: () => pages.merge() },
       { id: "extract", group: "Pages", label: "Save Pages as PDF…", enabled: doc, run: () => pages.extract() },
       { id: "delete-pages", group: "Pages", label: "Delete Pages", enabled: doc && (viewer.doc?.pageCount ?? 0) > 1, run: () => pages.remove() },
@@ -341,6 +350,9 @@
     <div class="drop" aria-hidden="true"><span>Drop to open</span></div>
   {/if}
 
+  {#if marksOpen && session.doc}
+    <PageMarksDialog onClose={() => (marksOpen = false)} />
+  {/if}
   {#if sanitizeOpen && session.doc}
     <SanitizeDialog doc={session.doc.id} onClose={() => (sanitizeOpen = false)} />
   {/if}

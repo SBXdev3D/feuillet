@@ -33,7 +33,7 @@ Goal: lift the known limits of 1.0.
 - Tabs, and two documents side by side.
 - A comments panel: every annotation with its replies, filters by author and type, and comment export.
 - A visual signature (drawn, typed or from an image) saved for reuse, and stamps (Approved, Draft, Confidential).
-- Page numbers, headers and footers, watermarks, split by page ranges, and compress or optimise.
+- Page numbers, headers and footers, watermarks (done: Pages › Headers, Footers & Watermark; added text is tagged as an artifact, so applying again replaces it and it can be removed), split by page ranges, and compress or optimise.
 - Edit bookmarks (the outline) and links.
 - Print.
 

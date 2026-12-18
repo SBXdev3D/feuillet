@@ -8,6 +8,8 @@
 //                                folder, move it, white out, redact, command
 //                                palette, find and redact, redact as image,
 //                                Save As to <path>
+//   FEUILLET_SMOKE=marks:<path>  Headers, Footers & Watermark from the palette
+//                                on every page, then Save As to <path>
 //   FEUILLET_SMOKE=sanitize:<path>  Remove Hidden Data from the palette, then
 //                                Save As to <path>
 // Each step logs a line; screenshots are taken from outside on a timer.
@@ -29,6 +31,7 @@ export async function runSmoke(mode: string, log: Log) {
   if (mode.startsWith("forms")) return runForms(mode.slice("forms:".length), log);
   if (mode.startsWith("content")) return runContent(mode.slice("content:".length), log);
   if (mode.startsWith("sanitize")) return runSanitize(mode.slice("sanitize:".length), log);
+  if (mode.startsWith("marks")) return runMarks(mode.slice("marks:".length), log);
   return runViewer(log);
 }
 
@@ -484,6 +487,46 @@ async function runSanitize(savePath: string, log: Log) {
     editor.redo();
     await editor.settle();
     if (savePath && viewer.doc) {
+      const info = await editApi.saveAs(viewer.doc.id, savePath);
+      step(`saved as ${info.fileName}`);
+    }
+    step("done");
+  } catch (err) {
+    step(`FAILED: ${err instanceof Error ? err.stack : String(err)}`);
+  }
+}
+
+async function runMarks(savePath: string, log: Log) {
+  const step = (msg: string) => log("smoke", `${(performance.now() / 1000).toFixed(1)}s ${msg}`);
+  try {
+    while (!viewer.doc) await wait(100);
+    await openedFresh();
+    await wait(1000);
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "k", metaKey: true, ctrlKey: true, bubbles: true }));
+    await tick();
+    const pal = document.querySelector<HTMLInputElement>(".palette input")!;
+    pal.value = "headers footers";
+    pal.dispatchEvent(new Event("input", { bubbles: true }));
+    await tick();
+    pal.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    await wait(800);
+    const dialog = document.querySelector('[aria-label="Headers, footers and watermark"]');
+    const button = (label: string) =>
+      [...(dialog?.querySelectorAll("button") ?? [])].find((b) => b.textContent?.trim() === label);
+    button("Page X of Y")?.click();
+    const toggle = dialog?.querySelector<HTMLInputElement>("legend input[type=checkbox]");
+    toggle?.click();
+    await tick();
+    const started = performance.now();
+    button("Apply")?.click();
+    await wait(300);
+    await editor.settle();
+    const took = ((performance.now() - started) / 1000).toFixed(1);
+    const first = (await viewerApi.pageText(viewer.doc.id, 0)).runs.map((r) => r.text).join(" ");
+    const last = (await viewerApi.pageText(viewer.doc.id, viewer.doc.pageCount - 1)).runs.map((r) => r.text).join(" ");
+    step(`applied in ${took}s: dialog ${!!dialog}; page 1 has "Page 1 of": ${first.includes("Page 1 of")}, DRAFT: ${first.includes("DRAFT")}; last page has "Page ${viewer.doc.pageCount} of": ${last.includes(`Page ${viewer.doc.pageCount} of`)}; notice: ${editor.notice}; error: ${editor.error}`);
+    await wait(1000);
+    if (savePath) {
       const info = await editApi.saveAs(viewer.doc.id, savePath);
       step(`saved as ${info.fileName}`);
     }

@@ -3,8 +3,9 @@
 
 use feuillet_core::{
     AnnotEdit, AnnotSpec, BlankPage, Color, DocId, DocInfo, DocState, Edited, Engine, Error, FieldValue,
-    Findings, FormFields, LineCount, OutlineItem, PageAnnotations, PageAreas, PageContent, PageText,
-    Paragraph, Point, Rect, RedactReport, Sanitize, SanitizeReport, SearchOptions, SearchResults, Sought,
+    Findings, FormFields, LineCount, OutlineItem, PageAnnotations, PageAreas, PageContent, PageMarks,
+    PageText, Paragraph, Point, Rect, RedactReport, Sanitize, SanitizeReport, SearchOptions, SearchResults,
+    Sought,
 };
 use std::sync::Arc;
 use tauri::State;
@@ -368,6 +369,20 @@ pub async fn edit_paragraph(
     replace_font: bool,
 ) -> Result<Edited<LineCount>, Error> {
     on_engine(state, move |e| e.edit_paragraph(doc, page, indices, text, replace_font)).await
+}
+
+#[tauri::command]
+pub async fn add_page_marks(
+    state: State<'_, AppState>,
+    doc: DocId,
+    marks: PageMarks,
+) -> Result<Edited<u32>, Error> {
+    on_engine(state, move |e| e.add_page_marks(doc, marks)).await
+}
+
+#[tauri::command]
+pub async fn remove_page_marks(state: State<'_, AppState>, doc: DocId) -> Result<Edited<u32>, Error> {
+    on_engine(state, move |e| e.remove_page_marks(doc)).await
 }
 
 #[tauri::command]

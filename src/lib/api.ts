@@ -379,6 +379,8 @@ export const contentApi = {
   paragraphAt: (doc: DocId, page: number, index: number) => invoke<Paragraph>("paragraph_at", { doc, page, index }),
   editParagraph: (doc: DocId, page: number, indices: number[], text: string, replaceFont: boolean) =>
     invoke<Edited<{ before: number; after: number }>>("edit_paragraph", { doc, page, indices, text, replaceFont }),
+  addPageMarks: (doc: DocId, marks: PageMarks) => invoke<Edited<number>>("add_page_marks", { doc, marks }),
+  removePageMarks: (doc: DocId) => invoke<Edited<number>>("remove_page_marks", { doc }),
   hiddenData: (doc: DocId) => invoke<SanitizeReport>("hidden_data", { doc }),
   sanitize: (doc: DocId, what: Sanitize) => invoke<Edited<SanitizeReport>>("sanitize", { doc, what }),
 };
@@ -391,6 +393,25 @@ export interface Paragraph {
   rect: Rect;
   lines: number;
   size: number;
+}
+
+export interface Band {
+  left: string;
+  center: string;
+  right: string;
+}
+
+/** Headers, footers and a watermark; `{page}` and `{pages}` are filled in. */
+export interface PageMarks {
+  header: Band;
+  footer: Band;
+  size: number;
+  color: Color;
+  margin: number;
+  firstNumber: number;
+  watermark: { text: string; size: number; color: Color; opacity: number; angle: number; behind: boolean } | null;
+  /** Zero-based; empty for all. */
+  pages: number[];
 }
 
 /** Kinds of hidden data, chosen (`Sanitize`) or counted (`SanitizeReport`). */

@@ -67,6 +67,8 @@ fn main() {
             commands::redact_as_image,
             commands::paragraph_at,
             commands::edit_paragraph,
+            commands::add_page_marks,
+            commands::remove_page_marks,
             commands::hidden_data,
             commands::sanitize,
             commands::ui_log,
