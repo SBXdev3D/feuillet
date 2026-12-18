@@ -1,6 +1,6 @@
 <script lang="ts">
   import { session } from "../lib/stores.svelte";
-  import AnnotationList from "./AnnotationList.svelte";
+  import CommentsPanel from "./CommentsPanel.svelte";
   import OutlineTree from "./OutlineTree.svelte";
   import Thumbnails from "./Thumbnails.svelte";
 
@@ -27,14 +27,14 @@
       Outline
     </button>
     <button role="tab" aria-selected={tab === "annotations"} class:active={tab === "annotations"} onclick={() => (tab = "annotations")}>
-      Annotations
+      Comments
     </button>
   </div>
   <div class="body" role="tabpanel">
     {#if tab === "thumbnails"}
       <Thumbnails />
     {:else if tab === "annotations"}
-      <AnnotationList />
+      <CommentsPanel />
     {:else if session.outline.length}
       <div class="scroll"><OutlineTree items={session.outline} /></div>
     {:else}

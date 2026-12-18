@@ -14,6 +14,9 @@
 //                                <folder>, then Compress from the palette
 //   FEUILLET_SMOKE=sign:<path>   draw in the signature dialog (not saved), place
 //                                a stamp and a test signature, move it, Save As
+//   FEUILLET_SMOKE=comments:<dir>  notes by two authors, a reply typed in the
+//                                comments panel, filters, export to <dir>,
+//                                deleting a thread; the author name is put back
 //   FEUILLET_SMOKE=sanitize:<path>  Remove Hidden Data from the palette, then
 //                                Save As to <path>
 // Each step logs a line; screenshots are taken from outside on a timer.
@@ -24,6 +27,7 @@ import { finder } from "./finder.svelte";
 import { content } from "./content.svelte";
 import { forms, pages } from "./pages.svelte";
 import { editor } from "./editor.svelte";
+import { matches, threads, toCsv, toMarkdown } from "./comments";
 import { session } from "./stores.svelte";
 import { viewer } from "./viewer.svelte";
 
@@ -38,6 +42,7 @@ export async function runSmoke(mode: string, log: Log) {
   if (mode.startsWith("marks")) return runMarks(mode.slice("marks:".length), log);
   if (mode.startsWith("tools")) return runTools(mode.slice("tools:".length), log);
   if (mode.startsWith("sign")) return runSign(mode.slice("sign:".length), log);
+  if (mode.startsWith("comments")) return runComments(mode.slice("comments:".length), log);
   return runViewer(log);
 }
 
@@ -663,5 +668,80 @@ async function runSign(savePath: string, log: Log) {
     step("done");
   } catch (err) {
     step(`FAILED: ${err instanceof Error ? err.stack : String(err)}`);
+  }
+}
+
+async function runComments(dir: string, log: Log) {
+  const step = (msg: string) => log("smoke", `${(performance.now() / 1000).toFixed(1)}s ${msg}`);
+  const before = localStorage.getItem("feuillet.author");
+  try {
+    while (!viewer.doc) await wait(100);
+    await openedFresh();
+    await wait(1000);
+    const doc = viewer.doc.id;
+    step(`author at start: ${editor.author ? "set" : "empty"}`);
+
+    const note = (y: number, text: string) => ({ kind: "note" as const, at: { x: 120, y }, text, color: "#ffd400" as const });
+    await editor.setAuthor("Smoke Ada");
+    await editor.add(0, note(700, "Check this figure"), false);
+    await editor.setAuthor("Smoke Grace");
+    await editor.add(0, note(600, "Typo here"), false);
+    await editor.add(1, { kind: "markup", style: "highlight", quads: [{ left: 72, bottom: 700, right: 300, top: 712 }], color: "#ffd400" }, false);
+    await editor.settle();
+
+    // Reply through the panel.
+    const tab = [...document.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find((b) => b.textContent?.trim() === "Comments");
+    tab?.click();
+    await wait(800);
+    const replyLinks = () => [...document.querySelectorAll<HTMLButtonElement>(".panel button.add-reply")];
+    step(`panel threads: ${document.querySelectorAll(".panel .thread").length}, reply links: ${replyLinks().length}`);
+    replyLinks()[0]?.click();
+    await tick();
+    const area = document.querySelector<HTMLTextAreaElement>(".panel .compose textarea");
+    if (area) {
+      area.value = "Fixed in v2";
+      area.dispatchEvent(new Event("input", { bubbles: true }));
+    }
+    await tick();
+    document.querySelector<HTMLButtonElement>(".panel .compose button.primary")?.click();
+    await editor.settle();
+    await wait(800);
+    const replies = document.querySelectorAll(".panel .reply");
+    step(`replies shown: ${replies.length}, text: ${replies[0]?.querySelector(".body")?.textContent}, by: ${replies[0]?.querySelector(".by")?.textContent}`);
+
+    // Filters, as the panel applies them.
+    const all = threads(await editApi.allAnnots(doc));
+    const byAda = all.filter((t) => matches(t, { kind: "", author: "Smoke Ada" })).length;
+    const notes = all.filter((t) => matches(t, { kind: "Note", author: "" })).length;
+    step(`threads ${all.length}; by Ada ${byAda}; notes ${notes}`);
+    const select = document.querySelector<HTMLSelectElement>('.panel select[aria-label="Author"]');
+    step(`author options: ${[...(select?.options ?? [])].map((o) => o.text).join(" | ")}`);
+    if (select) {
+      select.value = "Smoke Ada";
+      select.dispatchEvent(new Event("change", { bubbles: true }));
+    }
+    await tick();
+    step(`threads shown filtered by Ada: ${document.querySelectorAll(".panel .thread").length}`);
+
+    if (dir) {
+      await editApi.writeTextFile(`${dir}/comments.md`, toMarkdown("smoke", all));
+      await editApi.writeTextFile(`${dir}/comments.csv`, toCsv(all));
+      step("exported");
+    }
+
+    // Deleting a note takes its reply with it.
+    const first = all.find((t) => t.replies.length);
+    if (first) {
+      await editor.remove(first.page, first.root.index);
+      await editor.settle();
+      const left = (await editApi.listAnnots(doc, first.page)).annotations.length;
+      step(`after deleting the thread, page ${first.page + 1} has ${left}`);
+    }
+    step("done");
+  } catch (err) {
+    step(`FAILED: ${err instanceof Error ? err.stack : String(err)}`);
+  } finally {
+    if (before === null) localStorage.removeItem("feuillet.author");
+    else localStorage.setItem("feuillet.author", before);
   }
 }

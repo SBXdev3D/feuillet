@@ -81,6 +81,7 @@
 
   onMount(() => {
     void session.loadRecent();
+    void editor.initAuthor();
     const stopOpen = listen("feuillet://open-files", () => void openLaunchFiles());
     void openLaunchFiles();
 

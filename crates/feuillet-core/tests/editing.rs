@@ -516,3 +516,54 @@ fn undo_steps_share_what_they_did_not_change() {
     assert!(e.undo_memory(doc).unwrap() < size * 3 / 2);
     e.close(doc).unwrap();
 }
+
+#[test]
+fn replies_and_authors() {
+    use feuillet_core::{AnnotEdit, AnnotSpec};
+    let e = engine();
+    let doc = e.open_bytes(PdfBuilder::new().page(595.0, 842.0).build(), None).unwrap().id;
+    let note = |text: &str| AnnotSpec::Note {
+        at: Point { x: 100.0, y: 700.0 },
+        text: text.into(),
+        color: Color { r: 255, g: 212, b: 0 },
+    };
+
+    e.set_author(Some("  Ada  ".into())).unwrap();
+    let parent = e.add_annotation(doc, 0, note("Is this right?")).unwrap().value;
+    e.set_author(Some("Grace".into())).unwrap();
+    let other = e.add_annotation(doc, 0, note("Unrelated")).unwrap().value;
+    let r1 = e.add_reply(doc, 0, parent, "Yes.".into()).unwrap().value;
+    e.set_author(None).unwrap();
+    let r2 = e.add_reply(doc, 0, r1, "Thanks".into()).unwrap().value;
+    assert!(e.add_reply(doc, 0, parent, "  ".into()).is_err());
+
+    let list = e.annotations(doc, 0).unwrap().annotations;
+    let get = |i: u32| list.iter().find(|a| a.index == i).unwrap();
+    assert_eq!(get(parent).author.as_deref(), Some("Ada"));
+    assert_eq!(get(parent).reply_to, None);
+    assert_eq!(get(r1).author.as_deref(), Some("Grace"));
+    assert_eq!(get(r1).reply_to, Some(parent));
+    assert_eq!(get(r1).contents.as_deref(), Some("Yes."));
+    assert_eq!(get(r2).reply_to, Some(r1));
+    assert_eq!(get(r2).author, None);
+
+    // A reply can be edited, and the thread survives saving.
+    e.update_annotation(doc, 0, r1, AnnotEdit::SetText { text: "Yes, checked.".into() }).unwrap();
+    let copy = e.open_bytes(e.to_bytes(doc).unwrap(), None).unwrap().id;
+    let saved = e.annotations(copy, 0).unwrap().annotations;
+    assert_eq!(saved.iter().filter(|a| a.reply_to.is_some()).count(), 2);
+    assert!(
+        saved.iter().any(|a| a.contents.as_deref() == Some("Yes, checked.") && a.reply_to == Some(parent))
+    );
+    e.close(copy).unwrap();
+
+    // Deleting the parent takes its whole thread; undo brings it back.
+    e.delete_annotation(doc, 0, parent).unwrap();
+    let left = e.annotations(doc, 0).unwrap().annotations;
+    assert_eq!(left.len(), 1);
+    assert_eq!(left[0].contents.as_deref(), Some("Unrelated"));
+    let _ = other;
+    e.undo(doc).unwrap();
+    assert_eq!(e.annotations(doc, 0).unwrap().annotations.len(), 4);
+    e.close(doc).unwrap();
+}

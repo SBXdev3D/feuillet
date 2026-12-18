@@ -23,11 +23,15 @@ use crate::error::{Error, Result};
 use crate::ffi::{Annot, Color, RawPage, pdf_date_now};
 use crate::geometry::{PageGeometry, Point, Rect};
 use crate::history::Edited;
+use crate::lowlevel;
 
 /// Where Feuillet keeps an annotation's spec, as JSON.
 const SPEC_KEY: &str = "FeuilletSpec";
 /// Annotation flag: print the annotation with the page.
+const FLAG_HIDDEN: i32 = 1 << 1;
 const FLAG_PRINT: i32 = 1 << 2;
+const FLAG_NO_ZOOM: i32 = 1 << 3;
+const FLAG_NO_ROTATE: i32 = 1 << 4;
 const MAX_POINTS: usize = 100_000;
 const MAX_QUADS: usize = 10_000;
 const MAX_TEXT: usize = 10_000;
@@ -130,6 +134,7 @@ pub enum AnnotEdit {
 
 /// One annotation on a page.
 #[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Annotation {
     /// Position in the page's annotation list. Changes when annotations are
     /// added or removed, so list again after every edit.
@@ -143,6 +148,10 @@ pub struct Annotation {
     pub color: Option<Color>,
     /// The note text, text box text or comment.
     pub contents: Option<String>,
+    /// Who wrote it (/T), when the file says.
+    pub author: Option<String>,
+    /// The annotation on this page it replies to (/IRT).
+    pub reply_to: Option<u32>,
     /// ISO 8601 when it parses.
     pub modified: Option<String>,
     /// Present on annotations Feuillet made: everything needed to edit them.
@@ -190,7 +199,73 @@ impl Engine {
     /// Adds an annotation and returns its index on the page.
     pub fn add_annotation(&self, doc: DocId, page: u32, spec: AnnotSpec) -> Result<Edited<u32>> {
         spec.validate()?;
-        self.call(move |ws| edit_page(ws, doc, page, move |raw, geometry| create(raw, geometry, spec)))
+        self.call(move |ws| {
+            let author = ws.author.clone();
+            edit_page(ws, doc, page, move |raw, geometry| {
+                let index = create(raw, geometry, spec)?;
+                if let Some(author) = author {
+                    raw.annot(index)?.set_string("T", &author)?;
+                }
+                Ok(index)
+            })
+        })
+    }
+
+    /// The name written as the author of annotations and replies added from
+    /// now on. `None` or an empty name writes none.
+    pub fn set_author(&self, author: Option<String>) -> Result<()> {
+        let author = author.map(|a| a.trim().to_string()).filter(|a| !a.is_empty());
+        if author.as_ref().is_some_and(|a| a.chars().count() > 200) {
+            return Err(Error::InvalidRequest("the name is too long".into()));
+        }
+        self.call(move |ws| {
+            ws.author = author;
+            Ok(())
+        })
+    }
+
+    /// Adds a reply to annotation `parent`: a note linked to it (/IRT) that
+    /// readers show in its thread, hidden on the page itself.
+    pub fn add_reply(&self, doc: DocId, page: u32, parent: u32, text: String) -> Result<Edited<u32>> {
+        check_text(&text)?;
+        if text.trim().is_empty() {
+            return Err(Error::InvalidRequest("the reply is empty".into()));
+        }
+        self.call(move |ws| {
+            let author = ws.author.clone();
+            let pdfium = ws.pdfium;
+            ws.edit(doc, move |d| {
+                let index = with_raw_page(d, page, |_, raw| {
+                    let p = raw.annot(parent)?;
+                    if hidden_from_list(p.subtype()) {
+                        return Err(Error::InvalidRequest(format!(
+                            "annotation {parent} cannot be replied to"
+                        )));
+                    }
+                    let at = p.rect().unwrap_or_default();
+                    drop(p);
+                    let a = raw.create_annot(FPDF_ANNOT_TEXT)?;
+                    a.set_rect(Rect {
+                        left: at.left,
+                        top: at.top,
+                        right: at.left + NOTE_SIZE,
+                        bottom: at.top - NOTE_SIZE,
+                    })?;
+                    a.set_string("Contents", &text)?;
+                    if let Some(author) = &author {
+                        a.set_string("T", author)?;
+                    }
+                    a.set_flags(FLAG_HIDDEN | FLAG_PRINT | FLAG_NO_ZOOM | FLAG_NO_ROTATE)?;
+                    let now = pdf_date_now();
+                    a.set_string("M", &now)?;
+                    a.set_string("CreationDate", &now)?;
+                    drop(a);
+                    Ok(raw.annot_count() - 1)
+                })?;
+                lowlevel::apply(d, pdfium, |l| lowlevel::link_reply(l, page, index, parent))?;
+                Ok((index, Some(vec![page])))
+            })
+        })
     }
 
     /// Changes an annotation and returns its index, which may differ from
@@ -221,7 +296,25 @@ impl Engine {
                     return Err(Error::InvalidRequest(format!("annotation {index} cannot be deleted here")));
                 }
                 drop(annot);
-                raw.remove_annot(index)
+                // Replies go with it, and replies to those.
+                let mut gone = vec![index];
+                let mut i = 0;
+                while i < gone.len() {
+                    for other in 0..raw.annot_count() {
+                        if !gone.contains(&other)
+                            && raw.annot(other).ok().and_then(|a| raw.linked_index(&a, "IRT"))
+                                == Some(gone[i])
+                        {
+                            gone.push(other);
+                        }
+                    }
+                    i += 1;
+                }
+                gone.sort_unstable_by(|a, b| b.cmp(a));
+                for i in gone {
+                    raw.remove_annot(i)?;
+                }
+                Ok(())
             })
         })
     }
@@ -302,6 +395,8 @@ fn list(raw: &RawPage<'_>) -> Vec<Annotation> {
                 rect: annot.rect()?,
                 color: spec.as_ref().map(AnnotSpec::color).or_else(|| annot.color()),
                 contents: annot.string("Contents"),
+                author: annot.string("T").filter(|t| !t.trim().is_empty()),
+                reply_to: raw.linked_index(&annot, "IRT"),
                 modified: annot.string("M").map(|raw| parse_pdf_date(&raw).unwrap_or(raw)),
                 spec,
             })

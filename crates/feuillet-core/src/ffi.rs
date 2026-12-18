@@ -88,6 +88,18 @@ impl<'a> RawPage<'a> {
         Ok(Annot { b: self.b, h })
     }
 
+    /// The index of the annotation `annot` refers to under `key` (such as
+    /// "IRT", the one it replies to), if it is on this page.
+    pub(crate) fn linked_index(&self, annot: &Annot<'_>, key: &str) -> Option<u32> {
+        let h = unsafe { self.b.FPDFAnnot_GetLinkedAnnot(annot.raw(), key) };
+        if h.is_null() {
+            return None;
+        }
+        let linked = Annot { b: self.b, h };
+        let i = unsafe { self.b.FPDFPage_GetAnnotIndex(self.page, linked.raw()) };
+        (i >= 0).then_some(i as u32)
+    }
+
     pub(crate) fn remove_annot(&self, index: u32) -> Result<()> {
         if unsafe { self.b.FPDFPage_RemoveAnnot(self.page, index as i32) } == 0 {
             return Err(Error::InvalidRequest(format!("no annotation {index} on this page")));

@@ -397,6 +397,43 @@ pub async fn add_signature(
     on_engine(state, move |e| e.add_signature(doc, page, rect, image)).await
 }
 
+#[tauri::command]
+pub async fn add_reply(
+    state: State<'_, AppState>,
+    doc: DocId,
+    page: u32,
+    parent: u32,
+    text: String,
+) -> Result<Edited<u32>, Error> {
+    on_engine(state, move |e| e.add_reply(doc, page, parent, text)).await
+}
+
+#[tauri::command]
+pub async fn set_author(state: State<'_, AppState>, author: Option<String>) -> Result<(), Error> {
+    on_engine(state, move |e| e.set_author(author)).await
+}
+
+/// The account's full name, or its login name, as a default author.
+#[tauri::command]
+pub fn user_name() -> Option<String> {
+    #[cfg(target_os = "macos")]
+    if let Ok(out) = std::process::Command::new("/usr/bin/id").arg("-F").output()
+        && out.status.success()
+    {
+        let name = String::from_utf8_lossy(&out.stdout).trim().to_string();
+        if !name.is_empty() {
+            return Some(name);
+        }
+    }
+    std::env::var("USER").or_else(|_| std::env::var("USERNAME")).ok().filter(|n| !n.is_empty())
+}
+
+/// Writes an export (comments as Markdown or CSV) to a file the user chose.
+#[tauri::command]
+pub fn write_text_file(path: String, text: String) -> Result<(), String> {
+    std::fs::write(path, text).map_err(|e| e.to_string())
+}
+
 /// The signature saved for reuse, if any.
 #[tauri::command]
 pub fn saved_signature(signature: State<'_, Signature>) -> Option<Vec<u8>> {

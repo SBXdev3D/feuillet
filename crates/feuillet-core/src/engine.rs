@@ -47,6 +47,8 @@ pub(crate) struct Workspace<'p> {
     pub(crate) pdfium: &'p Pdfium,
     pub(crate) docs: HashMap<DocId, OpenDocument<'p>>,
     next_id: DocId,
+    /// Written as the author (/T) of new annotations and replies.
+    pub(crate) author: Option<String>,
 }
 
 pub(crate) struct OpenDocument<'p> {
@@ -202,7 +204,7 @@ impl Engine {
             let pdfium = Pdfium::new(bindings);
             let _ = ready_tx.send(Ok(()));
 
-            let mut ws = Workspace { pdfium: &pdfium, docs: HashMap::new(), next_id: 0 };
+            let mut ws = Workspace { pdfium: &pdfium, docs: HashMap::new(), next_id: 0, author: None };
             while let Some(job) = thread_queue.next() {
                 // A panicking job drops its reply sender, so the caller gets
                 // `JobFailed`; the engine itself keeps running.
