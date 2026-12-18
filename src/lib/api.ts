@@ -237,6 +237,19 @@ export type AnnotKind =
   | "line"
   | "other";
 
+/** A field to create; mirrors feuillet-core's NewField. */
+export type NewField =
+  | { kind: "text"; multiline: boolean }
+  | { kind: "checkbox" }
+  | { kind: "comboBox"; options: string[]; editable: boolean }
+  | { kind: "listBox"; options: string[] };
+
+export interface FieldSpec {
+  name: string;
+  field: NewField;
+  required: boolean;
+}
+
 export interface IdSummary {
   name: string;
   issuer: string;
@@ -353,6 +366,9 @@ export const editApi = {
     invoke<Edited<number>>("add_signature", { doc, page, rect, image }),
   setOutline: (doc: DocId, items: Bookmark[]) => invoke<DocState>("set_outline", { doc, items }),
   links: (doc: DocId, page: number) => invoke<PageLinks>("links", { doc, page }),
+  addField: (doc: DocId, page: number, rect: Rect, spec: FieldSpec) => invoke<DocState>("add_field", { doc, page, rect, spec }),
+  updateField: (doc: DocId, name: string, spec: FieldSpec) => invoke<DocState>("update_field", { doc, name, spec }),
+  deleteField: (doc: DocId, name: string) => invoke<DocState>("delete_field", { doc, name }),
   addLink: (doc: DocId, page: number, rect: Rect, target: LinkTarget) =>
     invoke<Edited<number>>("add_link", { doc, page, rect, target }),
   updateLink: (doc: DocId, page: number, index: number, rect: Rect | null, target: LinkTarget | null) =>
