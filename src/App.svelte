@@ -33,6 +33,7 @@
   import SignaturesBar from "./components/SignaturesBar.svelte";
   import CompareBar from "./components/CompareBar.svelte";
   import { compare } from "./lib/compare.svelte";
+  import { announcer, contrast } from "./lib/a11y.svelte";
   import TabBar from "./components/TabBar.svelte";
   import ComparePane from "./components/ComparePane.svelte";
   import { finder } from "./lib/finder.svelte";
@@ -93,6 +94,7 @@
   }
 
   onMount(() => {
+    contrast.start();
     void session.loadRecent();
     void editor.initAuthor();
     const stopOpen = listen("feuillet://open-files", () => void openLaunchFiles());
@@ -184,6 +186,12 @@
         })),
       { id: "next-tab", group: "Tabs", label: "Next Tab", keys: isMac ? "⇧⌘]" : "Ctrl+Tab", enabled: session.tabs.length > 1, run: () => session.cycle(1) },
       { id: "prev-tab", group: "Tabs", label: "Previous Tab", keys: isMac ? "⇧⌘[" : "Ctrl+Shift+Tab", enabled: session.tabs.length > 1, run: () => session.cycle(-1) },
+      {
+        id: "high-contrast",
+        group: "View",
+        label: contrast.on ? "Turn High Contrast Off" : "Turn High Contrast On",
+        run: () => contrast.toggle(),
+      },
       {
         id: "side-by-side",
         group: "Tabs",
@@ -486,6 +494,11 @@
     <PasswordDialog prompt={session.password} />
   {/if}
 </div>
+
+<!-- For screen readers: what just happened, and how to work page items with the keyboard. -->
+<div class="sr-only" aria-live="polite" aria-atomic="true">{announcer.message}</div>
+<p id="annot-keys" class="sr-only">Enter edits its text. Arrow keys move it, Shift with them moves further. Delete removes it.</p>
+<p id="object-keys" class="sr-only">Enter edits text. Arrow keys move it, Shift with them moves further. Plus and minus resize an image. Delete removes it.</p>
 
 <style>
   .app {

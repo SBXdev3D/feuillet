@@ -103,6 +103,9 @@
     outline: none;
     overscroll-behavior: contain;
   }
+  .scroller:focus-visible {
+    box-shadow: inset 0 0 0 2px var(--accent);
+  }
   .content {
     position: relative;
   }

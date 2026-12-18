@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { radiogroup, colorName } from "../lib/a11y.svelte";
   import type { Color } from "../lib/api";
   import {
     DRAW_TOOLS,
@@ -65,25 +66,25 @@
     {#if selected}
       <span class="label">{KIND_LABELS[selected.kind] ?? selected.subtype}</span>
     {:else if isMarkupTool(tool)}
-      <div class="segmented" role="radiogroup" aria-label="Markup style">
+      <div class="segmented" use:radiogroup role="radiogroup" aria-label="Markup style">
         {#each MARKUP_TOOLS as t (t)}
           <button role="radio" aria-checked={tool === t} class:on={tool === t} onclick={() => editor.setTool(t)}>{TOOL_LABELS[t]}</button>
         {/each}
       </div>
     {:else if isRedactTool(tool)}
-      <div class="segmented" role="radiogroup" aria-label="Cover style">
+      <div class="segmented" use:radiogroup role="radiogroup" aria-label="Cover style">
         {#each REDACT_TOOLS as t (t)}
           <button role="radio" aria-checked={tool === t} class:on={tool === t} onclick={() => editor.setTool(t)}>{TOOL_LABELS[t]}</button>
         {/each}
       </div>
     {:else if isSignTool(tool)}
-      <div class="segmented" role="radiogroup" aria-label="Sign or stamp">
+      <div class="segmented" use:radiogroup role="radiogroup" aria-label="Sign or stamp">
         {#each SIGN_TOOLS as t (t)}
           <button role="radio" aria-checked={tool === t} class:on={tool === t} onclick={() => editor.setTool(t)}>{TOOL_LABELS[t]}</button>
         {/each}
       </div>
     {:else if isDrawTool(tool)}
-      <div class="segmented" role="radiogroup" aria-label="Shape">
+      <div class="segmented" use:radiogroup role="radiogroup" aria-label="Shape">
         {#each DRAW_TOOLS as t (t)}
           <button role="radio" aria-checked={tool === t} class:on={tool === t} onclick={() => editor.setTool(t)}>{TOOL_LABELS[t]}</button>
         {/each}
@@ -94,13 +95,13 @@
 
     {#if showColor}
       <span class="sep"></span>
-      <div class="swatches" role="radiogroup" aria-label="Colour">
+      <div class="swatches" use:radiogroup role="radiogroup" aria-label="Colour">
         {#each PALETTE as c (c)}
           <button
             class="swatch"
             role="radio"
             aria-checked={color === c}
-            aria-label={c}
+            aria-label={colorName(c)}
             class:on={color === c}
             style:--c={c}
             onclick={() => pickColor(c)}

@@ -69,6 +69,8 @@
   style:width="{layout.widths[index]}px"
   style:height="{layout.heights[index]}px"
   data-page={index + 1}
+  role="group"
+  aria-label="Page {index + 1}"
 >
   {#if shown}
     <img class="layer" src={previewUrl} alt="" draggable="false" />
