@@ -69,6 +69,8 @@ fn main() {
             commands::edit_paragraph,
             commands::add_page_marks,
             commands::remove_page_marks,
+            commands::compress,
+            commands::split,
             commands::hidden_data,
             commands::sanitize,
             commands::ui_log,

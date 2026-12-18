@@ -2,10 +2,10 @@
 //! which waits on the engine, so the async runtime never stalls.
 
 use feuillet_core::{
-    AnnotEdit, AnnotSpec, BlankPage, Color, DocId, DocInfo, DocState, Edited, Engine, Error, FieldValue,
-    Findings, FormFields, LineCount, OutlineItem, PageAnnotations, PageAreas, PageContent, PageMarks,
-    PageText, Paragraph, Point, Rect, RedactReport, Sanitize, SanitizeReport, SearchOptions, SearchResults,
-    Sought,
+    AnnotEdit, AnnotSpec, BlankPage, Color, Compress, CompressReport, DocId, DocInfo, DocState, Edited,
+    Engine, Error, FieldValue, Findings, FormFields, LineCount, OutlineItem, PageAnnotations, PageAreas,
+    PageContent, PageMarks, PageText, Paragraph, Point, Rect, RedactReport, Sanitize, SanitizeReport,
+    SearchOptions, SearchResults, Sought,
 };
 use std::sync::Arc;
 use tauri::State;
@@ -383,6 +383,24 @@ pub async fn add_page_marks(
 #[tauri::command]
 pub async fn remove_page_marks(state: State<'_, AppState>, doc: DocId) -> Result<Edited<u32>, Error> {
     on_engine(state, move |e| e.remove_page_marks(doc)).await
+}
+
+#[tauri::command]
+pub async fn compress(
+    state: State<'_, AppState>,
+    doc: DocId,
+    options: Compress,
+) -> Result<Edited<CompressReport>, Error> {
+    on_engine(state, move |e| e.compress(doc, options)).await
+}
+
+#[tauri::command]
+pub async fn split(
+    state: State<'_, AppState>,
+    doc: DocId,
+    parts: Vec<(Vec<u32>, std::path::PathBuf)>,
+) -> Result<u32, Error> {
+    on_engine(state, move |e| e.split(doc, parts)).await
 }
 
 #[tauri::command]
