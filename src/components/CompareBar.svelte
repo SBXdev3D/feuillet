@@ -3,16 +3,21 @@
   // documents' names, stepping, and Compare Again when either has changed.
   import { compare, describe } from "../lib/compare.svelte";
   import { session } from "../lib/stores.svelte";
+  import { t, tn } from "../lib/i18n.svelte";
 
-  const name = (id: number | null) => session.tabs.find((t) => t.doc.id === id)?.doc.fileName ?? "Untitled";
+  const name = (id: number | null) => session.tabs.find((t) => t.doc.id === id)?.doc.fileName ?? t("Untitled");
   const changes = $derived(compare.result?.changes ?? []);
   const fraction = $derived(compare.progress && compare.progress.total ? compare.progress.done / compare.progress.total : 0);
   const counts = $derived.by(() => {
     const text = changes.filter((c) => c.kind === "inserted" || c.kind === "deleted" || c.kind === "replaced").length;
     const looks = changes.filter((c) => c.kind === "visual").length;
     const pages = changes.length - text - looks;
-    const part = (n: number, one: string, many: string) => (n ? `${n} ${n === 1 ? one : many}` : "");
-    return [part(text, "text change", "text changes"), part(looks, "visual change", "visual changes"), part(pages, "page added or removed", "pages added or removed")]
+    const part = (n: number, one: string, many: string) => (n ? tn(n, one, many) : "");
+    return [
+      part(text, "{n} text change", "{n} text changes"),
+      part(looks, "{n} visual change", "{n} visual changes"),
+      part(pages, "{n} page added or removed", "{n} pages added or removed"),
+    ]
       .filter(Boolean)
       .join(", ");
   });
@@ -28,34 +33,34 @@
 
 <svelte:window onkeydown={keys} />
 
-<div class="bar" role="region" aria-label="Compare">
+<div class="bar" role="region" aria-label={t("Compare")}>
   {#if compare.running}
-    <span class="text">Comparing {name(compare.old)} with {name(compare.new)}…</span>
+    <span class="text">{t("Comparing {old} with {new}…", { old: name(compare.old), new: name(compare.new) })}</span>
     <div class="progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow={Math.round(fraction * 100)}>
       <div class="fill" style:width="{fraction * 100}%"></div>
     </div>
-    <button onclick={() => compare.cancel()}>Cancel</button>
+    <button onclick={() => compare.cancel()}>{t("Cancel")}</button>
   {:else if compare.error}
-    <span class="text error" role="alert">Couldn't compare: {compare.error}</span>
-    <button onclick={() => compare.clear()}>Close</button>
+    <span class="text error" role="alert">{t("Couldn't compare: {error}", { error: compare.error })}</span>
+    <button onclick={() => compare.clear()}>{t("Close")}</button>
   {:else if compare.result}
     <span class="legend" aria-hidden="true"><i class="removed"></i>{name(compare.old)} <i class="added"></i>{name(compare.new)}</span>
     {#if changes.length === 0}
-      <span class="text" role="status">No differences: the text and the pages are the same.</span>
+      <span class="text" role="status">{t("No differences: the text and the pages are the same.")}</span>
     {:else}
       <span class="count" role="status">{counts}</span>
-      <button class="step" aria-label="Previous change" title="Previous change (⌥↑)" onclick={() => compare.step(-1)}>‹</button>
-      <span class="at">{compare.index + 1} of {changes.length}</span>
-      <button class="step" aria-label="Next change" title="Next change (⌥↓)" onclick={() => compare.step(1)}>›</button>
+      <button class="step" aria-label={t("Previous change")} title="{t('Previous change')} (⌥↑)" onclick={() => compare.step(-1)}>‹</button>
+      <span class="at">{t("{n} of {count}", { n: compare.index + 1, count: changes.length })}</span>
+      <button class="step" aria-label={t("Next change")} title="{t('Next change')} (⌥↓)" onclick={() => compare.step(1)}>›</button>
       <span class="text current" title={compare.current ? describe(compare.current) : ""}>{compare.current ? describe(compare.current) : ""}</span>
     {/if}
-    {#if compare.result.coarse}<span class="note" title="The documents differ so much that some changes cover more than what changed">approximate</span>{/if}
+    {#if compare.result.coarse}<span class="note" title={t("The documents differ so much that some changes cover more than what changed")}>{t("approximate")}</span>{/if}
     {#if compare.stale}
-      <button onclick={() => void compare.again()}>Compare Again</button>
+      <button onclick={() => void compare.again()}>{t("Compare Again")}</button>
     {:else if !compare.shown}
-      <button onclick={() => compare.old !== null && session.activate(compare.old).then(() => session.showBeside(compare.new))}>Show</button>
+      <button onclick={() => compare.old !== null && session.activate(compare.old).then(() => session.showBeside(compare.new))}>{t("Show")}</button>
     {/if}
-    <button class="close" aria-label="Close comparison" title="Close" onclick={() => compare.clear()}>×</button>
+    <button class="close" aria-label={t("Close comparison")} title={t("Close")} onclick={() => compare.clear()}>×</button>
   {/if}
 </div>
 

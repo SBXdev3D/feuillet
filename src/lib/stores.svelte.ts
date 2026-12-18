@@ -17,6 +17,7 @@ import {
   type RecentFile,
 } from "./api";
 import { editor } from "./editor.svelte";
+import { t } from "./i18n.svelte";
 import { forms, pages } from "./pages.svelte";
 import { content } from "./content.svelte";
 import { links } from "./links.svelte";
@@ -179,7 +180,7 @@ class Session {
       return;
     }
     if (this.tabs.length >= MAX_TABS) {
-      this.error = `Close a tab first: ${MAX_TABS} documents can be open at once.`;
+      this.error = t("Close a tab first: {max} documents can be open at once.", { max: MAX_TABS });
       return;
     }
     this.busy = true;
@@ -210,7 +211,7 @@ class Session {
         this.password = { path, fileName: baseName(path), retry: err.kind === "wrongPassword" };
       } else {
         this.password = null;
-        this.error = `Couldn't open ${baseName(path)}: ${errorMessage(err)}`;
+        this.error = t("Couldn't open {name}: {reason}", { name: baseName(path), reason: errorMessage(err) });
       }
     } finally {
       this.busy = false;
@@ -231,14 +232,17 @@ class Session {
     if (!this.doc || !this.dirty) return true;
     await editor.settle();
     if (!this.dirty) return true;
-    const name = this.doc.fileName ?? "this document";
-    const choice = await message(`Do you want to save the changes you made to ${name}?`, {
-      title: "Unsaved changes",
+    const name = this.doc.fileName ?? t("this document");
+    // The dialog answers with the label of the button chosen.
+    const save = t("Save");
+    const dontSave = t("Don't Save");
+    const choice = await message(t("Do you want to save the changes you made to {name}?", { name }), {
+      title: t("Unsaved changes"),
       kind: "warning",
-      buttons: { yes: "Save", no: "Don't Save", cancel: "Cancel" },
+      buttons: { yes: save, no: dontSave, cancel: t("Cancel") },
     });
-    if (choice === "Save" || choice === "Yes") return this.save();
-    return choice === "Don't Save" || choice === "No";
+    if (choice === save || choice === "Yes") return this.save();
+    return choice === dontSave || choice === "No";
   }
 
   /** Saves over the file, or asks where to save if there is none. */
@@ -251,7 +255,7 @@ class Session {
       await editor.apply(await editApi.save(doc.id));
       return true;
     } catch (err) {
-      this.error = `Couldn't save ${doc.fileName ?? "the document"}: ${errorMessage(err)}`;
+      this.error = t("Couldn't save {name}: {reason}", { name: doc.fileName ?? t("the document"), reason: errorMessage(err) });
       return false;
     }
   }
@@ -260,7 +264,7 @@ class Session {
     const doc = this.doc;
     if (!doc) return false;
     let path = await saveDialog({
-      defaultPath: doc.path ?? doc.fileName ?? "Untitled.pdf",
+      defaultPath: doc.path ?? doc.fileName ?? `${t("Untitled")}.pdf`,
       filters: [{ name: "PDF", extensions: ["pdf"] }],
     });
     if (!path) return false;
@@ -271,7 +275,7 @@ class Session {
       this.updateInfo(info);
       return true;
     } catch (err) {
-      this.error = `Couldn't save to ${baseName(path)}: ${errorMessage(err)}`;
+      this.error = t("Couldn't save to {name}: {reason}", { name: baseName(path), reason: errorMessage(err) });
       return false;
     }
   }

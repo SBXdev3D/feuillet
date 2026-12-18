@@ -7,6 +7,7 @@
   import { editor } from "../lib/editor.svelte";
   import { session } from "../lib/stores.svelte";
   import { viewer } from "../lib/viewer.svelte";
+  import { t } from "../lib/i18n.svelte";
 
   let { onClose }: { onClose: () => void } = $props();
 
@@ -35,7 +36,7 @@
   });
 
   async function choose() {
-    const picked = await openDialog({ filters: [{ name: "Digital ID", extensions: ["p12", "pfx"] }] });
+    const picked = await openDialog({ filters: [{ name: t("Digital ID"), extensions: ["p12", "pfx"] }] });
     if (typeof picked !== "string") return;
     idPath = picked;
     summary = null;
@@ -56,12 +57,12 @@
   }
 
   async function create() {
-    if (!name.trim()) return void (error = "Enter your name.");
-    if (newPassword.length < 6) return void (error = "Use a password of at least 6 characters.");
-    if (newPassword !== confirm) return void (error = "The passwords don't match.");
+    if (!name.trim()) return void (error = t("Enter your name."));
+    if (newPassword.length < 6) return void (error = t("Use a password of at least 6 characters."));
+    if (newPassword !== confirm) return void (error = t("The passwords don't match."));
     let path = await saveDialog({
       defaultPath: `${name.trim()}.p12`,
-      filters: [{ name: "Digital ID", extensions: ["p12"] }],
+      filters: [{ name: t("Digital ID"), extensions: ["p12"] }],
     });
     if (!path) return;
     if (!/\.(p12|pfx)$/i.test(path)) path += ".p12";
@@ -95,7 +96,7 @@
     const doc = session.doc;
     if (!doc || !idPath) return;
     if (!summary && !(await check())) {
-      error ??= "Enter the digital ID's password.";
+      error ??= t("Enter the digital ID's password.");
       return;
     }
     const stem = (doc.fileName ?? "Document.pdf").replace(/\.pdf$/i, "");
@@ -104,7 +105,7 @@
     if (!out) return;
     if (!/\.pdf$/i.test(out)) out += ".pdf";
     if (out === doc.path) {
-      error = "Choose another name: the signed copy can't replace the open file.";
+      error = t("Choose another name: the signed copy can't replace the open file.");
       return;
     }
     busy = true;
@@ -115,7 +116,9 @@
       await editApi.signDocument(doc.id, idPath, password, options, out);
       onClose();
       await session.openPath(out);
-      editor.notice = `Signed as ${summary?.name ?? "you"}. The signed copy is open in its own tab.`;
+      editor.notice = summary?.name
+        ? t("Signed as {name}. The signed copy is open in its own tab.", { name: summary.name })
+        : t("Signed. The signed copy is open in its own tab.");
     } catch (err) {
       error = errorMessage(err);
     } finally {
@@ -128,19 +131,18 @@
 
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 <div class="scrim" onclick={(e) => e.target === e.currentTarget && !busy && onClose()}>
-  <div class="sheet" role="dialog" aria-modal="true" aria-label="Sign with Digital ID" tabindex="-1">
-    <h1>Sign with Digital ID</h1>
-    <p class="lede">A certificate signature shows who signed and proves the document hasn't changed since.</p>
+  <div class="sheet" role="dialog" aria-modal="true" aria-label={t("Sign with Digital ID")} tabindex="-1">
+    <h1>{t("Sign with Digital ID")}</h1>
+    <p class="lede">{t("A certificate signature shows who signed and proves the document hasn't changed since.")}</p>
 
     {#if creating}
-      <h2>New digital ID</h2>
-      <label class="field">Name <input bind:value={name} autocomplete="name" /></label>
-      <label class="field">Email <span class="muted">(optional)</span> <input bind:value={email} type="email" /></label>
-      <label class="field">Password <input bind:value={newPassword} type="password" autocomplete="new-password" /></label>
-      <label class="field">Confirm password <input bind:value={confirm} type="password" autocomplete="new-password" /></label>
+      <h2>{t("New digital ID")}</h2>
+      <label class="field">{t("Name")} <input bind:value={name} autocomplete="name" /></label>
+      <label class="field">{t("Email")} <span class="muted">{t("(optional)")}</span> <input bind:value={email} type="email" /></label>
+      <label class="field">{t("Password")} <input bind:value={newPassword} type="password" autocomplete="new-password" /></label>
+      <label class="field">{t("Confirm password")} <input bind:value={confirm} type="password" autocomplete="new-password" /></label>
       <p class="muted small">
-        A self-signed ID: others see your signatures as valid once they choose to trust it. Keep the file and its password safe; anyone with
-        both can sign as you.
+        {t("A self-signed ID: others see your signatures as valid once they choose to trust it. Keep the file and its password safe; anyone with both can sign as you.")}
       </p>
     {:else}
       <div class="id">
@@ -148,20 +150,20 @@
           {#if summary}
             <strong>{summary.name}</strong>
             <span class="muted small">
-              {summary.selfSigned ? "Self-signed" : `Issued by ${summary.issuer}`} · valid until {day(summary.validUntil)}
+              {summary.selfSigned ? t("Self-signed") : t("Issued by {issuer}", { issuer: summary.issuer })} · {t("valid until {date}", { date: day(summary.validUntil) })}
             </span>
           {:else if idPath}
             <strong>{fileName(idPath)}</strong>
           {:else}
-            <span class="muted">No digital ID chosen</span>
+            <span class="muted">{t("No digital ID chosen")}</span>
           {/if}
         </div>
-        <button onclick={choose} disabled={busy}>Choose…</button>
-        <button onclick={() => ((creating = true), (error = null))} disabled={busy}>Create…</button>
+        <button onclick={choose} disabled={busy}>{t("Choose…")}</button>
+        <button onclick={() => ((creating = true), (error = null))} disabled={busy}>{t("Create…")}</button>
       </div>
       {#if idPath}
         <label class="field">
-          Password
+          {t("Password")}
           <input
             bind:value={password}
             type="password"
@@ -174,29 +176,29 @@
       {/if}
 
       <label class="field">
-        Appearance
+        {t("Appearance")}
         <select bind:value={place}>
-          <option value="bottom-right">Visible, bottom right of page {page + 1}</option>
-          <option value="bottom-left">Visible, bottom left of page {page + 1}</option>
-          <option value="top-right">Visible, top right of page {page + 1}</option>
-          <option value="top-left">Visible, top left of page {page + 1}</option>
-          <option value="invisible">Invisible</option>
+          <option value="bottom-right">{t("Visible, bottom right of page {n}", { n: page + 1 })}</option>
+          <option value="bottom-left">{t("Visible, bottom left of page {n}", { n: page + 1 })}</option>
+          <option value="top-right">{t("Visible, top right of page {n}", { n: page + 1 })}</option>
+          <option value="top-left">{t("Visible, top left of page {n}", { n: page + 1 })}</option>
+          <option value="invisible">{t("Invisible")}</option>
         </select>
       </label>
-      <label class="field">Reason <span class="muted">(optional)</span> <input bind:value={reason} placeholder="I approve this document" /></label>
-      <label class="field">Location <span class="muted">(optional)</span> <input bind:value={location} /></label>
-      <p class="muted small">Signing saves a signed copy. Changes you save to it later are added after the signature, which stays valid.</p>
+      <label class="field">{t("Reason")} <span class="muted">{t("(optional)")}</span> <input bind:value={reason} placeholder={t("I approve this document")} /></label>
+      <label class="field">{t("Location")} <span class="muted">{t("(optional)")}</span> <input bind:value={location} /></label>
+      <p class="muted small">{t("Signing saves a signed copy. Changes you save to it later are added after the signature, which stays valid.")}</p>
     {/if}
 
     {#if error}<p class="error" role="alert">{error}</p>{/if}
 
     <div class="actions">
       {#if creating}
-        <button onclick={() => ((creating = false), (error = null))} disabled={busy}>Back</button>
-        <button class="primary" onclick={create} disabled={busy}>{busy ? "Creating…" : "Create and Save…"}</button>
+        <button onclick={() => ((creating = false), (error = null))} disabled={busy}>{t("Back")}</button>
+        <button class="primary" onclick={create} disabled={busy}>{busy ? t("Creating…") : t("Create and Save…")}</button>
       {:else}
-        <button onclick={onClose} disabled={busy}>Cancel</button>
-        <button class="primary" onclick={sign} disabled={busy || !idPath || !password}>{busy ? "Signing…" : "Sign and Save…"}</button>
+        <button onclick={onClose} disabled={busy}>{t("Cancel")}</button>
+        <button class="primary" onclick={sign} disabled={busy || !idPath || !password}>{busy ? t("Signing…") : t("Sign and Save…")}</button>
       {/if}
     </div>
   </div>

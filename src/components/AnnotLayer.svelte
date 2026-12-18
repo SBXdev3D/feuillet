@@ -4,6 +4,7 @@
   import { fromView, toView, viewRectToPdf } from "../lib/geometry";
   import { viewer } from "../lib/viewer.svelte";
   import TextPromptBox from "./TextPromptBox.svelte";
+  import { tn } from "../lib/i18n.svelte";
   import { Nudge, announcer, arrowStep, describeAnnotation } from "../lib/a11y.svelte";
 
   let { index }: { index: number } = $props();
@@ -91,7 +92,7 @@
     const b = fromView(listed.geometry, dx, dy);
     refocus = key;
     void editor.update(index, key, { op: "move", dx: b.x - a.x, dy: b.y - a.y });
-    announcer.say(`Moved ${Math.round(Math.hypot(dx, dy))} points`);
+    announcer.say(tn(Math.round(Math.hypot(dx, dy)), "Moved {n} point", "Moved {n} points"));
   });
 
   // The list reloads after a move: keep the keyboard on the same annotation.

@@ -2,6 +2,7 @@
   import { onMount } from "svelte";
   import { viewer } from "../lib/viewer.svelte";
   import { modKey } from "../lib/format";
+  import { t } from "../lib/i18n.svelte";
 
   let input: HTMLInputElement;
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -10,14 +11,14 @@
   const count = $derived(s.results?.hits.length ?? 0);
   const status = $derived(
     s.error
-      ? "Search failed"
+      ? t("Search failed")
       : !s.query.trim()
         ? ""
         : s.busy && !s.results
-          ? "Searching…"
+          ? t("Searching…")
           : count === 0
-            ? "No matches"
-            : `${s.index + 1} of ${count}${s.results?.truncated ? "+" : ""}`,
+            ? t("No matches")
+            : t("{n} of {count}", { n: s.index + 1, count: `${count}${s.results?.truncated ? "+" : ""}` }),
   );
 
   function schedule() {
@@ -70,32 +71,32 @@
     bind:value={viewer.search.query}
     oninput={schedule}
     onkeydown={onKeydown}
-    placeholder="Find in document"
-    aria-label="Find in document"
+    placeholder={t("Find in document")}
+    aria-label={t("Find in document")}
     spellcheck="false"
   />
   <button
     class="opt"
     class:on={s.options.matchCase}
     aria-pressed={s.options.matchCase}
-    title="Match case"
+    title={t("Match case")}
     onclick={() => toggle("matchCase")}>Aa</button
   >
   <button
     class="opt"
     class:on={s.options.wholeWord}
     aria-pressed={s.options.wholeWord}
-    title="Whole words"
+    title={t("Whole words")}
     onclick={() => toggle("wholeWord")}><u>ab</u></button
   >
   <span class="status" aria-live="polite">{status}</span>
-  <button class="icon" title="Previous (Shift+Enter)" aria-label="Previous match" disabled={!count} onclick={() => viewer.stepHit(-1)}>
+  <button class="icon" title="{t("Previous")} (Shift+Enter)" aria-label={t("Previous match")} disabled={!count} onclick={() => viewer.stepHit(-1)}>
     <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M4 10l4-4 4 4" fill="none" stroke="currentColor" stroke-width="1.3" /></svg>
   </button>
-  <button class="icon" title="Next (Enter)" aria-label="Next match" disabled={!count} onclick={() => viewer.stepHit(1)}>
+  <button class="icon" title="{t("Next")} (Enter)" aria-label={t("Next match")} disabled={!count} onclick={() => viewer.stepHit(1)}>
     <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.3" /></svg>
   </button>
-  <button class="icon" title="Close (Esc)" aria-label="Close search" onclick={close}>
+  <button class="icon" title="{t("Close")} (Esc)" aria-label={t("Close search")} onclick={close}>
     <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" stroke-width="1.3" /></svg>
   </button>
   <kbd class="hint">{modKey}F</kbd>

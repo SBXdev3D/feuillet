@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { OutlineItem } from "../lib/api";
   import { viewer } from "../lib/viewer.svelte";
+  import { t } from "../lib/i18n.svelte";
   import OutlineTree from "./OutlineTree.svelte";
 
   let { items, depth = 0 }: { items: OutlineItem[]; depth?: number } = $props();
@@ -19,7 +20,7 @@
         <details open={depth === 0}>
           <summary>
             <button class="title" disabled={item.page === null} onclick={(e) => go(e, item)}>
-              <span class="text">{item.title || "Untitled"}</span>
+              <span class="text">{item.title || t("Untitled")}</span>
               {#if item.page !== null}<span class="page">{item.page + 1}</span>{/if}
             </button>
           </summary>
@@ -27,7 +28,7 @@
         </details>
       {:else}
         <button class="title leaf" disabled={item.page === null} onclick={(e) => go(e, item)}>
-          <span class="text">{item.title || "Untitled"}</span>
+          <span class="text">{item.title || t("Untitled")}</span>
           {#if item.page !== null}<span class="page">{item.page + 1}</span>{/if}
         </button>
       {/if}

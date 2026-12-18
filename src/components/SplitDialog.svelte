@@ -5,6 +5,7 @@
   import { editor } from "../lib/editor.svelte";
   import { parseRangeGroups } from "../lib/ranges";
   import { session } from "../lib/stores.svelte";
+  import { t, tn } from "../lib/i18n.svelte";
 
   let { onClose }: { onClose: () => void } = $props();
 
@@ -26,7 +27,7 @@
 
   const preview = $derived.by(() => {
     const g = groups();
-    return typeof g === "string" ? g : `${g.length} ${g.length === 1 ? "file" : "files"}`;
+    return typeof g === "string" ? g : tn(g.length, "{n} file", "{n} files");
   });
 
   function label(pages: number[]): string {
@@ -45,9 +46,9 @@
       error = g;
       return;
     }
-    const dir = await openDialog({ directory: true, multiple: false, title: "Choose a folder for the files" });
+    const dir = await openDialog({ directory: true, multiple: false, title: t("Choose a folder for the files") });
     if (typeof dir !== "string") return;
-    const stem = (doc.fileName ?? "Untitled").replace(/\.pdf$/i, "");
+    const stem = (doc.fileName ?? t("Untitled")).replace(/\.pdf$/i, "");
     const sep = dir.includes("\\") && !dir.includes("/") ? "\\" : "/";
     const parts: [number[], string][] = g.map((pages) => [pages, `${dir}${sep}${stem} (${label(pages)}).pdf`]);
     busy = true;
@@ -55,7 +56,7 @@
     try {
       await editor.settle();
       const n = await contentApi.split(doc.id, parts);
-      editor.notice = `Saved ${n} ${n === 1 ? "file" : "files"} to ${dir}.`;
+      editor.notice = tn(n, "Saved {n} file to {dir}.", "Saved {n} files to {dir}.", { dir });
       onClose();
     } catch (err) {
       error = errorMessage(err);
@@ -69,15 +70,15 @@
 
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 <div class="scrim" onclick={(e) => e.target === e.currentTarget && onClose()}>
-  <div class="sheet" role="dialog" aria-modal="true" aria-label="Split" tabindex="-1">
-    <h1>Split into Files</h1>
-    <p class="lede">The open document does not change. Files are named after it, with their pages.</p>
+  <div class="sheet" role="dialog" aria-modal="true" aria-label={t("Split")} tabindex="-1">
+    <h1>{t("Split into Files")}</h1>
+    <p class="lede">{t("The open document does not change. Files are named after it, with their pages.")}</p>
     <label class="choice">
-      <input type="radio" value="every" bind:group={mode} /> Every
-      <input type="number" min="1" max={count} bind:value={every} onfocus={() => (mode = "every")} /> pages
+      <input type="radio" value="every" bind:group={mode} /> {t("Every")}
+      <input type="number" min="1" max={count} bind:value={every} onfocus={() => (mode = "every")} /> {t("pages")}
     </label>
     <label class="choice">
-      <input type="radio" value="ranges" bind:group={mode} /> Ranges, one file each:
+      <input type="radio" value="ranges" bind:group={mode} /> {t("Ranges, one file each:")}
       <input class="wide" bind:value={ranges} placeholder="1-3, 4-10, 11-" onfocus={() => (mode = "ranges")} />
     </label>
     <p class="preview">{preview}</p>
@@ -85,8 +86,8 @@
       <p class="error" role="alert">{error}</p>
     {/if}
     <div class="actions">
-      <button onclick={onClose}>Cancel</button>
-      <button class="primary" onclick={split} disabled={busy}>Choose Folder &amp; Split</button>
+      <button onclick={onClose}>{t("Cancel")}</button>
+      <button class="primary" onclick={split} disabled={busy}>{t("Choose Folder & Split")}</button>
     </div>
   </div>
 </div>

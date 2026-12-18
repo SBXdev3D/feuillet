@@ -9,6 +9,7 @@
   import { toView, viewRectToPdf, type ViewRect } from "../lib/geometry";
   import { session } from "../lib/stores.svelte";
   import { viewer } from "../lib/viewer.svelte";
+  import { t, tn } from "../lib/i18n.svelte";
   import { Nudge, announcer, arrowStep, describeObject } from "../lib/a11y.svelte";
 
   let { index }: { index: number } = $props();
@@ -148,7 +149,7 @@
     const r = toPdf({ x: b.x + dx * scale, y: b.y + dy * scale, width: b.w, height: b.h });
     refocus = key;
     if (r) void content.move({ page: index, index: key }, r);
-    announcer.say(`Moved ${Math.round(Math.hypot(dx, dy))} points`);
+    announcer.say(tn(Math.round(Math.hypot(dx, dy)), "Moved {n} point", "Moved {n} points"));
   });
 
   // The objects reload after a move: keep the keyboard on the same one.
@@ -184,7 +185,7 @@
       const r = toPdf({ x: b.x, y: b.y, width: b.w * k, height: b.h * k });
       refocus = b.o.index;
       if (r) void content.move({ page: index, index: b.o.index }, r);
-      announcer.say(e.key === "-" ? "Smaller" : "Larger");
+      announcer.say(e.key === "-" ? t("Smaller") : t("Larger"));
     }
   }
 
@@ -281,7 +282,9 @@
       style:width="{moving?.width ?? b.w}px"
       style:height="{moving?.height ?? b.h}px"
       style:transform={nudge.key === b.o.index ? `translate(${nudge.dx * scale}px, ${nudge.dy * scale}px)` : null}
-      title={b.o.kind === "text" ? `${b.o.font ?? "Text"}, ${Math.round((b.o.size ?? 0) * 10) / 10} pt` : `Image, ${b.o.pixels?.[0]} × ${b.o.pixels?.[1]} px`}
+      title={b.o.kind === "text"
+        ? t("{font}, {size} pt", { font: b.o.font ?? t("Text"), size: Math.round((b.o.size ?? 0) * 10) / 10 })
+        : t("Image, {width} × {height} px", { width: b.o.pixels?.[0] ?? "", height: b.o.pixels?.[1] ?? "" })}
       role="button"
       data-object={b.o.index}
       tabindex="0"
@@ -314,7 +317,7 @@
       style:font-size="{Math.max(8, (o.size ?? 12) * scale * 0.9)}px"
       style:color={o.color ?? "#000"}
       value={o.text ?? ""}
-      aria-label="Text"
+      aria-label={t("Text")}
       onpointerdown={(e) => e.stopPropagation()}
       onkeydown={(e) => onEditKey(e, o)}
       onblur={(e) => commitEdit(o, e.currentTarget.value)}
@@ -332,8 +335,8 @@
       style:min-height="{pb.h + 8}px"
       style:font-size="{Math.max(8, pb.p.size * scale * 0.9)}px"
       value={pb.p.text}
-      aria-label="Paragraph"
-      title="⌘/Ctrl+Enter to apply, Esc to cancel. Return starts a new line."
+      aria-label={t("Paragraph")}
+      title={t("⌘/Ctrl+Enter to apply, Esc to cancel. Return starts a new line.")}
       onpointerdown={(e) => e.stopPropagation()}
       onkeydown={onParagraphKey}
       onblur={(e) => commitParagraph(e.currentTarget.value)}

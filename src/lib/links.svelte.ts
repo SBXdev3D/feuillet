@@ -3,6 +3,7 @@
 import { SvelteMap } from "svelte/reactivity";
 import { editApi, type Link, type LinkTarget, type PageLinks, type Rect } from "./api";
 import { editor } from "./editor.svelte";
+import { t as tr } from "./i18n.svelte";
 import { viewer } from "./viewer.svelte";
 
 export interface LinkDraft {
@@ -49,7 +50,7 @@ class Links {
     const t = link.target;
     if (t.kind === "page") viewer.goToPage(t.page);
     else if (t.kind === "uri") void editApi.openUrl(t.uri).catch((err) => (editor.error = String(err)));
-    else editor.error = "This link opens something Feuillet doesn't follow, such as another file.";
+    else editor.error = tr("This link opens something Feuillet doesn't follow, such as another file.");
   }
 
   /** Saves the draft: adds the link, or changes the one it came from. */
@@ -79,7 +80,7 @@ class Links {
 export const links = new Links();
 
 export function describe(t: LinkTarget): string {
-  if (t.kind === "page") return `Go to page ${t.page + 1}`;
+  if (t.kind === "page") return tr("Go to page {page}", { page: t.page + 1 });
   if (t.kind === "uri") return t.uri;
-  return "Opens something else (not followed)";
+  return tr("Opens something else (not followed)");
 }

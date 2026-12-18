@@ -3,6 +3,7 @@
   import { viewer } from "../lib/viewer.svelte";
   import { editor, isMarkupTool } from "../lib/editor.svelte";
   import Page from "./Page.svelte";
+  import { t } from "../lib/i18n.svelte";
 
   let scroller: HTMLDivElement;
   let frame = 0;
@@ -86,7 +87,7 @@
   bind:this={scroller}
   onscroll={onScroll}
   tabindex="0"
-  aria-label="Document pages"
+  aria-label={t("Document pages")}
 >
   <div class="content" style:width="{viewer.layout.contentWidth}px" style:height="{viewer.layout.contentHeight}px">
     {#each near as index (index)}

@@ -6,6 +6,7 @@
   import { parsePageRanges } from "../lib/ranges";
   import { session } from "../lib/stores.svelte";
   import { viewer } from "../lib/viewer.svelte";
+  import { t } from "../lib/i18n.svelte";
 
   let { onClose }: { onClose: () => void } = $props();
 
@@ -30,9 +31,9 @@
     busy = true;
     error = null;
     try {
-      const title = (doc.fileName ?? "Untitled.pdf").replace(/\.pdf$/i, "");
+      const title = (doc.fileName ?? `${t("Untitled")}.pdf`).replace(/\.pdf$/i, "");
       const how = await editApi.print(doc.id, list, annotations, title);
-      if (how === "viewer") editor.notice = "The pages opened in your PDF viewer: print from there.";
+      if (how === "viewer") editor.notice = t("The pages opened in your PDF viewer: print from there.");
       onClose();
     } catch (err) {
       error = errorMessage(err);
@@ -46,19 +47,19 @@
 
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 <div class="scrim" onclick={(e) => e.target === e.currentTarget && onClose()}>
-  <div class="sheet" role="dialog" aria-modal="true" aria-label="Print" tabindex="-1">
-    <h1>Print</h1>
-    <p class="lede">Choose the pages here; the printer, copies and paper come next.</p>
-    <label class="row"><input type="radio" bind:group={which} value="all" /> All pages ({count})</label>
-    <label class="row"><input type="radio" bind:group={which} value="current" /> Current page ({current + 1})</label>
+  <div class="sheet" role="dialog" aria-modal="true" aria-label={t("Print")} tabindex="-1">
+    <h1>{t("Print")}</h1>
+    <p class="lede">{t("Choose the pages here; the printer, copies and paper come next.")}</p>
+    <label class="row"><input type="radio" bind:group={which} value="all" /> {t("All pages ({count})", { count })}</label>
+    <label class="row"><input type="radio" bind:group={which} value="current" /> {t("Current page ({n})", { n: current + 1 })}</label>
     <label class="row">
       <input type="radio" bind:group={which} value="range" />
-      Pages
+      {t("Pages")}
       <input
         class="range"
         bind:value={range}
         placeholder="1-3, 8, 10-"
-        aria-label="Page ranges"
+        aria-label={t("Page ranges")}
         onfocus={() => (which = "range")}
         onkeydown={(e) => e.key === "Enter" && void print()}
       />
@@ -68,12 +69,12 @@
     {/if}
     <label class="row check">
       <input type="checkbox" bind:checked={annotations} />
-      <span>Annotations, stamps and signatures<small>Form field values always print; replies and hidden notes never do.</small></span>
+      <span>{t("Annotations, stamps and signatures")}<small>{t("Form field values always print; replies and hidden notes never do.")}</small></span>
     </label>
     {#if error}<p class="error" role="alert">{error}</p>{/if}
     <div class="actions">
-      <button onclick={onClose}>Cancel</button>
-      <button class="primary" disabled={busy || typeof pages === "string"} onclick={print}>{busy ? "Preparing…" : "Print…"}</button>
+      <button onclick={onClose}>{t("Cancel")}</button>
+      <button class="primary" disabled={busy || typeof pages === "string"} onclick={print}>{busy ? t("Preparing…") : t("Print…")}</button>
     </div>
   </div>
 </div>

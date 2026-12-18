@@ -10,6 +10,7 @@
   import { forms } from "../lib/pages.svelte";
   import { session } from "../lib/stores.svelte";
   import { viewer } from "../lib/viewer.svelte";
+  import { t } from "../lib/i18n.svelte";
 
   let { index }: { index: number } = $props();
 
@@ -51,6 +52,13 @@
 
   const LABELS: Record<Kind, string> = { text: "Text", checkbox: "Checkbox", comboBox: "Dropdown", listBox: "List" };
   const PREFIX: Record<Kind, string> = { text: "Text", checkbox: "Check", comboBox: "Dropdown", listBox: "List" };
+  // Fields of these kinds can be deleted here but not edited.
+  const NOT_EDITABLE: Record<string, string> = {
+    radio: "{name} is a radio button field; it can be deleted but not edited here.",
+    button: "{name} is a button field; it can be deleted but not edited here.",
+    signature: "{name} is a signature field; it can be deleted but not edited here.",
+    unknown: "{name} is a unknown field; it can be deleted but not edited here.",
+  };
   let lastKind: Kind = "text";
 
   function freeName(kind: Kind): string {
@@ -111,7 +119,7 @@
     const kind: Kind | null =
       f.kind === "text" ? "text" : f.kind === "checkbox" ? "checkbox" : f.kind === "comboBox" ? "comboBox" : f.kind === "listBox" ? "listBox" : null;
     if (!kind) {
-      editor.notice = `${f.name} is a ${f.kind === "radio" ? "radio button" : f.kind} field; it can be deleted but not edited here.`;
+      editor.notice = t(NOT_EDITABLE[f.kind] ?? NOT_EDITABLE.unknown!, { name: f.name });
     }
     draft = {
       from: f,
@@ -205,7 +213,7 @@
         style:width="{b.w}px"
         style:height="{b.h}px"
         title={b.p.field.name}
-        aria-label="Field {b.p.field.name}"
+        aria-label={t("Field {name}", { name: b.p.field.name })}
         onpointerdown={(e) => e.stopPropagation()}
         onclick={(e) => pick(e, b.p.field, b.p.widget.rect)}
       ><span>{b.p.field.name}</span></button>
@@ -228,7 +236,7 @@
     <div
       class="field-editor"
       role="dialog"
-      aria-label={draft.from ? "Edit field" : "New field"}
+      aria-label={draft.from ? t("Edit field") : t("New field")}
       tabindex="-1"
       style:left="{where.x}px"
       style:top="{where.y}px"
@@ -236,38 +244,38 @@
       onkeydown={keys}
     >
       {#if editable}
-        <div class="kinds" use:radiogroup role="radiogroup" aria-label="Kind">
+        <div class="kinds" use:radiogroup role="radiogroup" aria-label={t("Kind")}>
           {#each Object.keys(LABELS) as Kind[] as k (k)}
             <button
               role="radio"
               aria-checked={draft.kind === k}
               class:on={draft.kind === k}
               disabled={!!draft.from && draft.kind !== k}
-              onclick={() => draft && !draft.from && ((draft.kind = k), (draft.name = freeName(k)))}>{LABELS[k]}</button
+              onclick={() => draft && !draft.from && ((draft.kind = k), (draft.name = freeName(k)))}>{t(LABELS[k])}</button
             >
           {/each}
         </div>
-        <label class="row">Name <input bind:value={draft.name} aria-label="Field name" spellcheck="false" /></label>
+        <label class="row">{t("Name")} <input bind:value={draft.name} aria-label={t("Field name")} spellcheck="false" /></label>
         {#if draft.kind === "comboBox" || draft.kind === "listBox"}
           <label class="col"
-            >Options, one per line
-            <textarea bind:value={draft.options} rows="4" aria-label="Options"></textarea>
+            >{t("Options, one per line")}
+            <textarea bind:value={draft.options} rows="4" aria-label={t("Options")}></textarea>
           </label>
         {/if}
         <div class="checks">
-          <label><input type="checkbox" bind:checked={draft.required} /> Required</label>
-          {#if draft.kind === "text"}<label><input type="checkbox" bind:checked={draft.multiline} /> Several lines</label>{/if}
-          {#if draft.kind === "comboBox"}<label><input type="checkbox" bind:checked={draft.editable} /> Allow typing</label>{/if}
+          <label><input type="checkbox" bind:checked={draft.required} /> {t("Required")}</label>
+          {#if draft.kind === "text"}<label><input type="checkbox" bind:checked={draft.multiline} /> {t("Several lines")}</label>{/if}
+          {#if draft.kind === "comboBox"}<label><input type="checkbox" bind:checked={draft.editable} /> {t("Allow typing")}</label>{/if}
         </div>
-        {#if problem && draft.name.trim()}<p class="problem">{problem}</p>{/if}
+        {#if problem && draft.name.trim()}<p class="problem">{t(problem)}</p>{/if}
       {:else}
         <p>{draft.from?.name}</p>
       {/if}
       <div class="actions">
-        {#if draft.from}<button class="left" onclick={remove}>Delete</button>{/if}
-        <button onclick={() => (draft = null)}>Cancel</button>
+        {#if draft.from}<button class="left" onclick={remove}>{t("Delete")}</button>{/if}
+        <button onclick={() => (draft = null)}>{t("Cancel")}</button>
         {#if editable}
-          <button class="primary" disabled={!!problem || editor.busy} onclick={save}>{draft.from ? "Save" : "Add Field"}</button>
+          <button class="primary" disabled={!!problem || editor.busy} onclick={save}>{draft.from ? t("Save") : t("Add Field")}</button>
         {/if}
       </div>
     </div>

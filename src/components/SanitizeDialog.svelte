@@ -3,6 +3,7 @@
   import { onMount } from "svelte";
   import { type Sanitize, type SanitizeReport, contentApi, errorMessage } from "../lib/api";
   import { editor } from "../lib/editor.svelte";
+  import { t, tn } from "../lib/i18n.svelte";
 
   let { doc, onClose }: { doc: number; onClose: () => void } = $props();
 
@@ -38,7 +39,11 @@
       const res = await contentApi.sanitize(id, { ...chosen });
       await editor.apply(res.state);
       const total = KINDS.reduce((n, k) => n + res.value[k.id], 0);
-      editor.notice = `Removed ${total} ${total === 1 ? "item" : "items"} of hidden data. Save to make it permanent.`;
+      editor.notice = tn(
+        total,
+        "Removed {n} item of hidden data. Save to make it permanent.",
+        "Removed {n} items of hidden data. Save to make it permanent.",
+      );
     });
     busy = false;
     if (!editor.error) onClose();
@@ -49,39 +54,38 @@
 
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 <div class="scrim" onclick={(e) => e.target === e.currentTarget && onClose()}>
-  <div class="sheet" role="dialog" aria-modal="true" aria-label="Remove hidden data" tabindex="-1">
-    <h1>Remove Hidden Data</h1>
+  <div class="sheet" role="dialog" aria-modal="true" aria-label={t("Remove hidden data")} tabindex="-1">
+    <h1>{t("Remove Hidden Data")}</h1>
     <p class="lede">
-      What readers don't see but any PDF tool can find. Earlier versions of the document are never kept: Feuillet
-      always saves the whole file afresh.
+      {t("What readers don't see but any PDF tool can find. Earlier versions of the document are never kept: Feuillet always saves the whole file afresh.")}
     </p>
 
     {#if error}
       <p class="error" role="alert">{error}</p>
     {:else if !found}
-      <p class="lede">Looking…</p>
+      <p class="lede">{t("Looking…")}</p>
     {:else}
       <ul>
         {#each KINDS as k (k.id)}
           <li class:none={found[k.id] === 0}>
             <label>
               <input type="checkbox" bind:checked={chosen[k.id]} disabled={found[k.id] === 0} />
-              <span class="name">{k.label}</span>
-              <span class="count">{found[k.id] === 0 ? "None" : found[k.id]}</span>
+              <span class="name">{t(k.label)}</span>
+              <span class="count">{found[k.id] === 0 ? t("None") : found[k.id]}</span>
             </label>
-            <p>{k.detail}</p>
+            <p>{t(k.detail)}</p>
           </li>
         {/each}
       </ul>
       {#if clean}
-        <p class="lede">This document holds none of these.</p>
+        <p class="lede">{t("This document holds none of these.")}</p>
       {/if}
     {/if}
 
     <div class="actions">
-      <button onclick={onClose}>{clean ? "Done" : "Cancel"}</button>
+      <button onclick={onClose}>{clean ? t("Done") : t("Cancel")}</button>
       {#if !clean}
-        <button class="primary" disabled={!any || busy} onclick={remove}>Remove</button>
+        <button class="primary" disabled={!any || busy} onclick={remove}>{t("Remove")}</button>
       {/if}
     </div>
   </div>

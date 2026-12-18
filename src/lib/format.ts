@@ -1,4 +1,5 @@
 import type { PageSize } from "./api";
+import { t } from "./i18n.svelte";
 
 const MM_PER_PT = 25.4 / 72;
 
@@ -16,9 +17,9 @@ const PAPER: [string, number, number][] = [
 export function describePage({ width, height }: PageSize): string {
   const short = Math.min(width, height);
   const long = Math.max(width, height);
-  const orientation = width > height ? "landscape" : "portrait";
+  const landscape = width > height;
   const named = PAPER.find(([, w, h]) => Math.abs(w - short) <= 2 && Math.abs(h - long) <= 2);
-  if (named) return `${named[0]} ${orientation}`;
+  if (named) return landscape ? t("{paper} landscape", { paper: named[0] }) : t("{paper} portrait", { paper: named[0] });
   return `${Math.round(width * MM_PER_PT)} × ${Math.round(height * MM_PER_PT)} mm`;
 }
 

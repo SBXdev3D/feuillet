@@ -9,6 +9,7 @@
   import { describe, links } from "../lib/links.svelte";
   import { session } from "../lib/stores.svelte";
   import { viewer } from "../lib/viewer.svelte";
+  import { t } from "../lib/i18n.svelte";
 
   let { index }: { index: number } = $props();
 
@@ -175,26 +176,26 @@
     <div
       class="link-editor"
       role="dialog"
-      aria-label={draft.index === null ? "New link" : "Edit link"}
+      aria-label={draft.index === null ? t("New link") : t("Edit link")}
       tabindex="-1"
       style:left="{where.x}px"
       style:top="{where.y}px"
       onpointerdown={(e) => e.stopPropagation()}
       onkeydown={keys}
     >
-      <div class="kinds" use:radiogroup role="radiogroup" aria-label="Link to">
-        <button role="radio" aria-checked={draft.target.kind === "page"} class:on={draft.target.kind === "page"} onclick={() => setKind("page")}>Page</button>
-        <button role="radio" aria-checked={draft.target.kind === "uri"} class:on={draft.target.kind === "uri"} onclick={() => setKind("uri")}>Web or e-mail</button>
+      <div class="kinds" use:radiogroup role="radiogroup" aria-label={t("Link to")}>
+        <button role="radio" aria-checked={draft.target.kind === "page"} class:on={draft.target.kind === "page"} onclick={() => setKind("page")}>{t("Page")}</button>
+        <button role="radio" aria-checked={draft.target.kind === "uri"} class:on={draft.target.kind === "uri"} onclick={() => setKind("uri")}>{t("Web or e-mail")}</button>
       </div>
       {#if draft.target.kind === "page"}
-        <label>Page <input type="number" min="1" max={pageCount} bind:value={pageText} aria-label="Page number" /> of {pageCount}</label>
+        <label>{t("Page")} <input type="number" min="1" max={pageCount} bind:value={pageText} aria-label={t("Page number")} /> {t("of {count}", { count: pageCount })}</label>
       {:else}
-        <input class="url" bind:value={url} placeholder="https://… or mailto:…" aria-label="Web address" spellcheck="false" />
+        <input class="url" bind:value={url} placeholder={t("https://… or mailto:…")} aria-label={t("Web address")} spellcheck="false" />
       {/if}
       <div class="actions">
-        {#if draft.index !== null}<button class="left" onclick={() => links.remove()}>Delete</button>{/if}
-        <button onclick={() => (links.editing = null)}>Cancel</button>
-        <button class="primary" disabled={!valid || editor.busy} onclick={save}>{draft.index === null ? "Add Link" : "Save"}</button>
+        {#if draft.index !== null}<button class="left" onclick={() => links.remove()}>{t("Delete")}</button>{/if}
+        <button onclick={() => (links.editing = null)}>{t("Cancel")}</button>
+        <button class="primary" disabled={!valid || editor.busy} onclick={save}>{draft.index === null ? t("Add Link") : t("Save")}</button>
       </div>
     </div>
   {/if}

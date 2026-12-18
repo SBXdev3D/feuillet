@@ -4,6 +4,7 @@
 import { listen } from "@tauri-apps/api/event";
 import { editApi, errorMessage, type Change, type ChangeKind, type CompareProgress, type Comparison } from "./api";
 import { editor } from "./editor.svelte";
+import { t, tn } from "./i18n.svelte";
 import { session } from "./stores.svelte";
 import { viewer } from "./viewer.svelte";
 
@@ -133,23 +134,19 @@ function revOf(id: number): number {
 
 /** A short description of a change. */
 export function describe(c: Change): string {
-  const q = (s: string) => `“${s}”`;
-  const page = (n: number) => `page ${n + 1}`;
   switch (c.kind) {
     case "replaced":
-      return `${q(c.old!.text)} became ${q(c.new!.text)}`;
+      return t("“{old}” became “{new}”", { old: c.old!.text, new: c.new!.text });
     case "deleted":
-      return `Removed ${q(c.old!.text)} on ${page(c.old!.page)}`;
+      return t("Removed “{text}” on page {page}", { text: c.old!.text, page: c.old!.page + 1 });
     case "inserted":
-      return `Added ${q(c.new!.text)} on ${page(c.new!.page)}`;
-    case "visual": {
-      const n = c.old!.areas.length;
-      return `${page(c.old!.page)} looks different in ${n === 1 ? "one place" : `${n} places`}`;
-    }
+      return t("Added “{text}” on page {page}", { text: c.new!.text, page: c.new!.page + 1 });
+    case "visual":
+      return tn(c.old!.areas.length, "page {page} looks different in one place", "page {page} looks different in {n} places", { page: c.old!.page + 1 });
     case "pageAdded":
-      return `Page ${c.new!.page + 1} was added`;
+      return t("Page {page} was added", { page: c.new!.page + 1 });
     case "pageRemoved":
-      return `Page ${c.old!.page + 1} was removed`;
+      return t("Page {page} was removed", { page: c.old!.page + 1 });
   }
 }
 

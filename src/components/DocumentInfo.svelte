@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { DocInfo } from "../lib/api";
   import { formatDate, pageSizeSummary } from "../lib/format";
+  import { t, tn } from "../lib/i18n.svelte";
 
   let { doc, onClose, onSanitize }: { doc: DocInfo; onClose: () => void; onSanitize?: () => void } = $props();
 
@@ -17,7 +18,7 @@
         ["Application", doc.metadata.creator],
         ["PDF producer", doc.metadata.producer],
         ["PDF version", doc.pdfVersion],
-        ["Location", doc.path],
+        ["file|Location", doc.path],
       ] as [string, string | null][]
     ).filter((row): row is [string, string] => !!row[1]),
   );
@@ -27,11 +28,10 @@
 
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 <div class="scrim" onclick={(e) => e.target === e.currentTarget && onClose()}>
-<div class="sheet" role="dialog" aria-modal="true" aria-label="Document info" tabindex="-1">
-  <h1>{doc.metadata.title ?? doc.fileName ?? "Untitled"}</h1>
+<div class="sheet" role="dialog" aria-modal="true" aria-label={t("Document info")} tabindex="-1">
+  <h1>{doc.metadata.title ?? doc.fileName ?? t("Untitled")}</h1>
   <p class="lede">
-    {doc.pageCount}
-    {doc.pageCount === 1 ? "page" : "pages"}
+    {tn(doc.pageCount, "{n} page", "{n} pages")}
     {#each sizes as [label, count], i (label)}
       <span class="size">{i === 0 ? " · " : ", "}{sizes.length > 1 ? `${count} × ` : ""}{label}</span>
     {/each}
@@ -39,16 +39,16 @@
 
   <dl>
     {#each rows as [label, value] (label)}
-      <dt>{label}</dt>
-      <dd class:mono={label === "Location"}>{value}</dd>
+      <dt>{t(label)}</dt>
+      <dd class:mono={label === "file|Location"}>{value}</dd>
     {/each}
   </dl>
 
   <div class="actions">
     {#if onSanitize}
-      <button onclick={onSanitize}>Remove Hidden Data…</button>
+      <button onclick={onSanitize}>{t("Remove Hidden Data…")}</button>
     {/if}
-    <button onclick={onClose}>Done</button>
+    <button onclick={onClose}>{t("Done")}</button>
   </div>
 </div>
 </div>

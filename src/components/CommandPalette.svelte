@@ -12,6 +12,7 @@
 
 <script lang="ts">
   import { onMount, tick } from "svelte";
+  import { t } from "../lib/i18n.svelte";
 
   let { commands, onClose }: { commands: Command[]; onClose: () => void } = $props();
 
@@ -21,14 +22,15 @@
   let list: HTMLUListElement;
 
   /** Every word of the query must start a word of the label or group, or
-   * appear in it. Prefix matches rank first. */
+   * appear in it. Prefix matches rank first. Labels come translated; groups
+   * are translated here, as shown. */
   const shown = $derived.by(() => {
     const words = query.toLowerCase().split(/\s+/).filter(Boolean);
     const usable = commands.filter((c) => c.enabled !== false);
     if (!words.length) return usable;
     return usable
       .map((c) => {
-        const hay = `${c.label} ${c.group}`.toLowerCase();
+        const hay = `${c.label} ${t(c.group)}`.toLowerCase();
         let score = 0;
         for (const w of words) {
           if (new RegExp(`(^|[^a-z0-9])${w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`).test(hay)) score += 2;
@@ -75,12 +77,12 @@
 
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 <div class="scrim" onclick={onClose}>
-  <div class="palette" role="dialog" aria-label="Commands" tabindex="-1" onclick={(e) => e.stopPropagation()}>
+  <div class="palette" role="dialog" aria-label={t("Commands")} tabindex="-1" onclick={(e) => e.stopPropagation()}>
     <input
       bind:this={field}
       bind:value={query}
-      placeholder="Type a command…"
-      aria-label="Command"
+      placeholder={t("Type a command…")}
+      aria-label={t("Command")}
       role="combobox"
       aria-expanded="true"
       aria-controls="palette-list"
@@ -97,12 +99,12 @@
           onpointermove={() => (active = i)}
           onclick={() => run(c)}
         >
-          <span class="group">{c.group}</span>
+          <span class="group">{t(c.group)}</span>
           <span class="label">{c.label}</span>
           {#if c.keys}<kbd>{c.keys}</kbd>{/if}
         </li>
       {:else}
-        <li class="none">No matching command</li>
+        <li class="none">{t("No matching command")}</li>
       {/each}
     </ul>
   </div>

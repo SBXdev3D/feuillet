@@ -1,6 +1,7 @@
 // Threads of annotations and replies, their filters, and their export.
 import type { Annotation, PageAnnotations } from "./api";
 import { KIND_LABELS } from "./format";
+import { t as tr } from "./i18n.svelte";
 
 export interface Thread {
   page: number;
@@ -60,31 +61,31 @@ export function matches(t: Thread, f: Filter): boolean {
 const day = (iso: string | null) => (iso && /^\d{4}-\d{2}-\d{2}T/.test(iso) ? iso.slice(0, 16).replace("T", " ") : (iso ?? ""));
 
 export function toMarkdown(title: string, list: Thread[]): string {
-  const lines = [`# Comments: ${title}`, ""];
+  const lines = [tr("# Comments: {title}", { title }), ""];
   let page = -1;
   for (const t of list) {
     if (t.page !== page) {
       page = t.page;
       if (lines[lines.length - 1] !== "") lines.push("");
-      lines.push(`## Page ${page + 1}`, "");
+      lines.push(tr("## Page {page}", { page: page + 1 }), "");
     }
-    const head = [kindLabel(t.root), t.root.author, day(t.root.modified)].filter(Boolean).join(" · ");
+    const head = [tr(kindLabel(t.root)), t.root.author, day(t.root.modified)].filter(Boolean).join(" · ");
     lines.push(`- **${head}**${t.root.contents ? `: ${oneLine(t.root.contents)}` : ""}`);
     for (const { a, depth } of t.replies) {
-      const who = [a.author ?? "Reply", day(a.modified)].filter(Boolean).join(" · ");
+      const who = [a.author ?? tr("noun|Reply"), day(a.modified)].filter(Boolean).join(" · ");
       lines.push(`${"  ".repeat(depth)}- *${who}*: ${oneLine(a.contents ?? "")}`);
     }
   }
-  if (!list.length) lines.push("No comments.");
+  if (!list.length) lines.push(tr("No comments."));
   return lines.join("\n") + "\n";
 }
 
 export function toCsv(list: Thread[]): string {
-  const rows = [["Page", "Thread", "Type", "Author", "Date", "Text", "Reply"]];
+  const rows = [["Page", "Thread", "Type", "Author", "Date", "Text", "Reply"].map((h) => tr(h))];
   list.forEach((t, i) => {
-    rows.push([String(t.page + 1), String(i + 1), kindLabel(t.root), t.root.author ?? "", day(t.root.modified), t.root.contents ?? "", "no"]);
+    rows.push([String(t.page + 1), String(i + 1), tr(kindLabel(t.root)), t.root.author ?? "", day(t.root.modified), t.root.contents ?? "", tr("no")]);
     for (const { a } of t.replies) {
-      rows.push([String(t.page + 1), String(i + 1), "Reply", a.author ?? "", day(a.modified), a.contents ?? "", "yes"]);
+      rows.push([String(t.page + 1), String(i + 1), tr("noun|Reply"), a.author ?? "", day(a.modified), a.contents ?? "", tr("yes")]);
     }
   });
   return rows.map((r) => r.map(csvCell).join(",")).join("\r\n") + "\r\n";

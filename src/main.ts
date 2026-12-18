@@ -15,6 +15,9 @@ console.error = (...args: unknown[]) => {
 };
 import "./app.css";
 import App from "./App.svelte";
+import { i18n } from "./lib/i18n.svelte";
+
+i18n.start();
 
 const app = mount(App, { target: document.getElementById("app")! });
 

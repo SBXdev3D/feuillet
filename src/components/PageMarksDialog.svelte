@@ -5,6 +5,7 @@
   import { editor } from "../lib/editor.svelte";
   import { parsePageRanges } from "../lib/ranges";
   import { session } from "../lib/stores.svelte";
+  import { t, tn } from "../lib/i18n.svelte";
 
   let { onClose }: { onClose: () => void } = $props();
 
@@ -17,13 +18,13 @@
   let firstNumber = $state(1);
   let range = $state("");
   let watermarkOn = $state(false);
-  let watermark = $state({ text: "DRAFT", size: 96, color: "#e5484d", opacity: 0.25, angle: 45, behind: true });
+  let watermark = $state({ text: t("DRAFT"), size: 96, color: "#e5484d", opacity: 0.25, angle: 45, behind: true });
   let error = $state<string | null>(null);
   let busy = $state(false);
 
   const presets: [string, () => void][] = [
     ["Page numbers", () => ((footer = { left: "", center: "{page}", right: "" }), (header = blank()))],
-    ["Page X of Y", () => ((footer = { left: "", center: "Page {page} of {pages}", right: "" }), (header = blank()))],
+    ["Page X of Y", () => ((footer = { left: "", center: t("Page {page} of {pages}"), right: "" }), (header = blank()))],
     ["File and date", () => ((header = { left: "{file}", center: "", right: "{date}" }), (footer = { left: "", center: "", right: "{page}" }))],
   ];
 
@@ -33,7 +34,7 @@
     const date = new Date().toLocaleDateString();
     return s
       .replaceAll("{date}", date)
-      .replaceAll("{file}", doc?.fileName ?? "Untitled")
+      .replaceAll("{file}", doc?.fileName ?? t("Untitled"))
       .replaceAll("{title}", doc?.metadata.title ?? doc?.fileName ?? "");
   }
   const filled = (b: Band): Band => ({ left: fill(b.left), center: fill(b.center), right: fill(b.right) });
@@ -65,7 +66,11 @@
     await editor.run(async (id) => {
       const res = await contentApi.addPageMarks(id, marks);
       await editor.apply(res.state);
-      editor.notice = `Added to ${res.value} ${res.value === 1 ? "page" : "pages"}. Apply again to change them, or remove them from the same dialog.`;
+      editor.notice = tn(
+        res.value,
+        "Added to {n} page. Apply again to change them, or remove them from the same dialog.",
+        "Added to {n} pages. Apply again to change them, or remove them from the same dialog.",
+      );
     });
     busy = false;
     if (editor.error) error = editor.error;
@@ -77,7 +82,9 @@
     await editor.run(async (id) => {
       const res = await contentApi.removePageMarks(id);
       await editor.apply(res.state);
-      editor.notice = res.value ? "Removed the headers, footers and watermarks Feuillet added." : "No headers, footers or watermarks added by Feuillet were found.";
+      editor.notice = res.value
+        ? t("Removed the headers, footers and watermarks Feuillet added.")
+        : t("No headers, footers or watermarks added by Feuillet were found.");
     });
     busy = false;
     onClose();
@@ -88,53 +95,55 @@
 
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 <div class="scrim" onclick={(e) => e.target === e.currentTarget && onClose()}>
-  <div class="sheet" role="dialog" aria-modal="true" aria-label="Headers, footers and watermark" tabindex="-1">
-    <h1>Headers, Footers &amp; Watermark</h1>
+  <div class="sheet" role="dialog" aria-modal="true" aria-label={t("Headers, footers and watermark")} tabindex="-1">
+    <h1>{t("Headers, Footers & Watermark")}</h1>
     <p class="lede">
-      Use <code>{"{page}"}</code>, <code>{"{pages}"}</code>, <code>{"{date}"}</code>, <code>{"{file}"}</code> or
-      <code>{"{title}"}</code> in the text.
+      {t("Use")} <code>{"{page}"}</code>, <code>{"{pages}"}</code>, <code>{"{date}"}</code>, <code>{"{file}"}</code>
+      {t("or")}
+      <code>{"{title}"}</code>
+      {t("in the text.")}
     </p>
     <div class="presets">
       {#each presets as [label, run] (label)}
-        <button onclick={run}>{label}</button>
+        <button onclick={run}>{t(label)}</button>
       {/each}
     </div>
 
     {#each [["Header", header], ["Footer", footer]] as [label, band] (label)}
       {@const b = band as Band}
       <fieldset class="band">
-        <legend>{label}</legend>
-        <input bind:value={b.left} placeholder="Left" aria-label="{label} left" />
-        <input bind:value={b.center} placeholder="Centre" aria-label="{label} centre" />
-        <input bind:value={b.right} placeholder="Right" aria-label="{label} right" />
+        <legend>{t(label as string)}</legend>
+        <input bind:value={b.left} placeholder={t("Left")} aria-label={t("{band} left", { band: t(label as string) })} />
+        <input bind:value={b.center} placeholder={t("Centre")} aria-label={t("{band} centre", { band: t(label as string) })} />
+        <input bind:value={b.right} placeholder={t("Right")} aria-label={t("{band} right", { band: t(label as string) })} />
       </fieldset>
     {/each}
 
     <div class="row">
-      <label>Size <input type="number" min="4" max="200" bind:value={size} /> pt</label>
-      <label>Colour <input type="color" bind:value={color} /></label>
-      <label>Margin <input type="number" min="0" max="300" bind:value={margin} /> pt</label>
-      <label>Start at <input type="number" min="0" bind:value={firstNumber} /></label>
+      <label>{t("Size")} <input type="number" min="4" max="200" bind:value={size} /> pt</label>
+      <label>{t("Colour")} <input type="color" bind:value={color} /></label>
+      <label>{t("Margin")} <input type="number" min="0" max="300" bind:value={margin} /> pt</label>
+      <label>{t("Start at")} <input type="number" min="0" bind:value={firstNumber} /></label>
     </div>
 
     <fieldset>
-      <legend><label><input type="checkbox" bind:checked={watermarkOn} /> Watermark</label></legend>
+      <legend><label><input type="checkbox" bind:checked={watermarkOn} /> {t("Watermark")}</label></legend>
       {#if watermarkOn}
         <div class="row">
-          <input class="wide" bind:value={watermark.text} aria-label="Watermark text" />
-          <label>Size <input type="number" min="4" max="400" bind:value={watermark.size} /></label>
-          <label>Colour <input type="color" bind:value={watermark.color} /></label>
+          <input class="wide" bind:value={watermark.text} aria-label={t("Watermark text")} />
+          <label>{t("Size")} <input type="number" min="4" max="400" bind:value={watermark.size} /></label>
+          <label>{t("Colour")} <input type="color" bind:value={watermark.color} /></label>
         </div>
         <div class="row">
-          <label>Opacity <input type="range" min="0.05" max="1" step="0.05" bind:value={watermark.opacity} /></label>
-          <label>Angle <input type="number" min="-180" max="180" bind:value={watermark.angle} />°</label>
-          <label><input type="checkbox" bind:checked={watermark.behind} /> Behind the content</label>
+          <label>{t("Opacity")} <input type="range" min="0.05" max="1" step="0.05" bind:value={watermark.opacity} /></label>
+          <label>{t("Angle")} <input type="number" min="-180" max="180" bind:value={watermark.angle} />°</label>
+          <label><input type="checkbox" bind:checked={watermark.behind} /> {t("Behind the content")}</label>
         </div>
       {/if}
     </fieldset>
 
     <div class="row">
-      <label class="grow">Pages <input bind:value={range} placeholder="All, or e.g. 2-10, 12" /></label>
+      <label class="grow">{t("Pages")} <input bind:value={range} placeholder={t("All, or e.g. 2-10, 12")} /></label>
     </div>
 
     {#if error}
@@ -142,9 +151,9 @@
     {/if}
 
     <div class="actions">
-      <button class="left" onclick={remove} disabled={busy}>Remove Added Marks</button>
-      <button onclick={onClose}>Cancel</button>
-      <button class="primary" onclick={apply} disabled={busy}>Apply</button>
+      <button class="left" onclick={remove} disabled={busy}>{t("Remove Added Marks")}</button>
+      <button onclick={onClose}>{t("Cancel")}</button>
+      <button class="primary" onclick={apply} disabled={busy}>{t("Apply")}</button>
     </div>
   </div>
 </div>

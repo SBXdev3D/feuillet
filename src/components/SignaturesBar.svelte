@@ -5,6 +5,7 @@
   import { editor } from "../lib/editor.svelte";
   import { session } from "../lib/stores.svelte";
   import { viewer } from "../lib/viewer.svelte";
+  import { t, tn } from "../lib/i18n.svelte";
 
   let list = $state<SignatureInfo[]>([]);
   let open = $state(false);
@@ -32,26 +33,31 @@
   const invalid = $derived(list.filter((s) => s.status === "invalid").length);
   const unknown = $derived(list.filter((s) => s.status === "unknown").length);
   const changed = $derived(list.some((s) => s.changedAfter));
-  const signers = $derived([...new Set(list.map((s) => s.signer ?? "someone"))]);
+  const signers = $derived([...new Set(list.map((s) => s.signer ?? t("someone")))]);
   const summary = $derived.by(() => {
-    if (invalid) return invalid === 1 ? "A signature is invalid" : `${invalid} signatures are invalid`;
-    if (unknown) return unknown === list.length ? "Signed, but the signature can't be checked" : "Some signatures can't be checked";
-    const who = signers.length > 2 ? `${signers[0]} and ${signers.length - 1} others` : signers.join(" and ");
-    return `Signed by ${who}${changed ? " · changed since signing" : ""}`;
+    if (invalid) return tn(invalid, "A signature is invalid", "{n} signatures are invalid");
+    if (unknown) return unknown === list.length ? t("Signed, but the signature can't be checked") : t("Some signatures can't be checked");
+    const who =
+      signers.length > 2
+        ? t("{name} and {count} others", { name: signers[0]!, count: signers.length - 1 })
+        : signers.length === 2
+          ? t("{a} and {b}", { a: signers[0]!, b: signers[1]! })
+          : signers.join("");
+    return changed ? t("Signed by {who} · changed since signing", { who }) : t("Signed by {who}", { who });
   });
   const tone = $derived(invalid ? "bad" : unknown ? "warn" : "good");
 
   const when = (iso: string | null) =>
     iso ? new Date(iso).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }) : null;
   const heading = (s: SignatureInfo) =>
-    s.status === "valid" ? "Valid signature" : s.status === "invalid" ? "Invalid signature" : "Couldn't check this signature";
+    s.status === "valid" ? t("Valid signature") : s.status === "invalid" ? t("Invalid signature") : t("Couldn't check this signature");
 </script>
 
 {#if list.length}
   <div class="bar {tone}" role="status">
     <span class="mark" aria-hidden="true">{tone === "good" ? "✓" : tone === "bad" ? "✕" : "!"}</span>
     <span class="text">{summary}</span>
-    <button onclick={() => (open = true)}>Details…</button>
+    <button onclick={() => (open = true)}>{t("Details…")}</button>
   </div>
 {/if}
 
@@ -60,43 +66,42 @@
 {#if open}
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
   <div class="scrim" onclick={(e) => e.target === e.currentTarget && (open = false)}>
-    <div class="sheet" role="dialog" aria-modal="true" aria-label="Signatures" tabindex="-1">
-      <h1>Signatures</h1>
+    <div class="sheet" role="dialog" aria-modal="true" aria-label={t("Signatures")} tabindex="-1">
+      <h1>{t("Signatures")}</h1>
       <ol>
         {#each list as s (s.field)}
           <li class={s.status}>
             <h2>{heading(s)}</h2>
             <p>
-              Signed by <strong>{s.signer ?? "an unknown signer"}</strong>
-              {#if s.issuer}<span class="muted">({s.selfSigned ? "self-signed" : `certificate from ${s.issuer}`})</span>{/if}
-              {#if s.time}<br />on {when(s.time)}{/if}
+              {t("Signed by")} <strong>{s.signer ?? t("an unknown signer")}</strong>
+              {#if s.issuer}<span class="muted">({s.selfSigned ? t("self-signed") : t("certificate from {issuer}", { issuer: s.issuer })})</span>{/if}
+              {#if s.time}<br />{t("on {date}", { date: when(s.time) ?? "" })}{/if}
             </p>
             {#if s.reason || s.location}
               <p class="muted">
-                {#if s.reason}Reason: {s.reason}{/if}{#if s.reason && s.location}<br />{/if}{#if s.location}Location: {s.location}{/if}
+                {#if s.reason}{t("Reason: {reason}", { reason: s.reason })}{/if}{#if s.reason && s.location}<br />{/if}{#if s.location}{t("Location: {location}", { location: s.location })}{/if}
               </p>
             {/if}
             {#if s.problem}<p class="note">{s.problem[0]!.toUpperCase() + s.problem.slice(1)}.</p>{/if}
             {#if s.status === "valid" && s.changedAfter}
-              <p class="note">The document was changed after this signature. The signed version is intact; later changes aren't covered by it.</p>
+              <p class="note">{t("The document was changed after this signature. The signed version is intact; later changes aren't covered by it.")}</p>
             {/if}
-            {#if s.certificateExpired}<p class="note">The certificate wasn't valid at the signing time.</p>{/if}
+            {#if s.certificateExpired}<p class="note">{t("The certificate wasn't valid at the signing time.")}</p>{/if}
             {#if s.page !== null}
               <button
                 onclick={() => {
                   viewer.goToPage(s.page!);
                   open = false;
-                }}>Go to page {s.page + 1}</button
+                }}>{t("Go to page {n}", { n: s.page + 1 })}</button
               >
             {/if}
           </li>
         {/each}
       </ol>
       <p class="muted small">
-        Feuillet checks that the signed content is unchanged and that each signature matches its certificate. It doesn't check whether a
-        certificate is trusted or has been revoked.
+        {t("Feuillet checks that the signed content is unchanged and that each signature matches its certificate. It doesn't check whether a certificate is trusted or has been revoked.")}
       </p>
-      <div class="actions"><button class="primary" onclick={() => (open = false)}>Done</button></div>
+      <div class="actions"><button class="primary" onclick={() => (open = false)}>{t("Done")}</button></div>
     </div>
   </div>
 {/if}

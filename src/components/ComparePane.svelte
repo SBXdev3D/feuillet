@@ -6,6 +6,7 @@
   import { session } from "../lib/stores.svelte";
   import { viewer } from "../lib/viewer.svelte";
   import { compare } from "../lib/compare.svelte";
+  import { t } from "../lib/i18n.svelte";
   import CompareMarks from "./CompareMarks.svelte";
 
   const PAD = 12;
@@ -73,19 +74,19 @@
   });
 </script>
 
-<section class="pane" aria-label="Side by side">
+<section class="pane" aria-label={t("Side by side")}>
   <header>
     <select
-      aria-label="Document beside"
+      aria-label={t("Document beside")}
       value={session.beside}
       onchange={(e) => session.showBeside(Number(e.currentTarget.value))}
     >
-      {#each others as t (t.doc.id)}<option value={t.doc.id}>{t.doc.fileName ?? "Untitled"}</option>{/each}
+      {#each others as other (other.doc.id)}<option value={other.doc.id}>{other.doc.fileName ?? t("Untitled")}</option>{/each}
     </select>
-    <label title="Follow the page of the document on the left"><input type="checkbox" bind:checked={session.inStep} /> In step</label>
-    <button title="Edit this one: swap the two documents" onclick={() => session.swapBeside()}>Swap</button>
-    <button title="Find what changed from the document on the left to this one" onclick={() => void compare.start()} disabled={compare.running}>Compare</button>
-    <button class="close" aria-label="Close side by side" title="Close" onclick={() => session.showBeside(null)}>
+    <label title={t("Follow the page of the document on the left")}><input type="checkbox" bind:checked={session.inStep} /> {t("In step")}</label>
+    <button title={t("Edit this one: swap the two documents")} onclick={() => session.swapBeside()}>{t("Swap")}</button>
+    <button title={t("Find what changed from the document on the left to this one")} onclick={() => void compare.start()} disabled={compare.running}>{t("Compare")}</button>
+    <button class="close" aria-label={t("Close side by side")} title={t("Close")} onclick={() => session.showBeside(null)}>
       <svg viewBox="0 0 16 16" width="10" height="10" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" stroke-width="1.6" /></svg>
     </button>
   </header>
@@ -102,7 +103,7 @@
           {@const b = layout[i]!}
           <div class="page" style:top="{b.top}px" style:width="{b.width}px" style:height="{b.height}px" data-beside-page={i + 1}>
             <img
-              alt="Page {i + 1}"
+              alt={t("Page {n}", { n: i + 1 })}
               src={pageImageUrl({ doc: tab.doc.id, page: i, rev: tab.state?.rev ?? tab.doc.rev, scale: b.scale * dpr })}
               draggable="false"
             />
@@ -112,7 +113,7 @@
       </div>
     {/if}
   </div>
-  <footer>Page {current + 1} of {layout.length} · read only</footer>
+  <footer>{t("Page {n} of {count} · read only", { n: current + 1, count: layout.length })}</footer>
 </section>
 
 <svelte:window onresize={() => (dpr = window.devicePixelRatio || 1)} />
