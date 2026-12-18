@@ -100,6 +100,7 @@ Pass a PDF path to open it on launch: `npm run tauri dev -- -- path/to/file.pdf`
 
 ```sh
 cargo test -p feuillet-core            # core, against the real PDFium
+cargo test -p feuillet-cli             # the command-line tool, run as a program
 cargo clippy --workspace --all-targets -- -D warnings
 cargo fmt --all --check
 npm run check                          # svelte-check + TypeScript
@@ -110,6 +111,25 @@ The OCR tests run only when `FEUILLET_OCR_MODELS` names a folder holding `text-d
 The core tests generate their own PDFs, including encrypted ones, so the repo ships no sample files. Set `FEUILLET_PDFIUM` to use a PDFium library somewhere other than `vendor/pdfium/`.
 
 For a scripted UI walk-through in a debug build, run the app with `FEUILLET_SMOKE=viewer` (search, selection, 600 % tiles, page jumps) `FEUILLET_SMOKE=edit:/tmp/out.pdf` (every annotation tool, undo and redo, then Save As to that path) `FEUILLET_SMOKE=forms:/tmp/out.pdf` on a form (fills every field, then rotates, inserts, drags and deletes pages, undoes, and saves) or `FEUILLET_SMOKE=content:/tmp/out.pdf` (edits and adds text, places `pic.png` from the same folder, moves it, whites out, redacts, runs a command from the palette, finds and redacts a word on every page, redacts a page as an image, edits a paragraph, and saves) `FEUILLET_SMOKE=marks:/tmp/out.pdf` (page numbers and a watermark on every page, then save), `FEUILLET_SMOKE=tools:/tmp/folder` (split every 10 pages into that folder, then compress), `FEUILLET_SMOKE=sign:/tmp/out.pdf` (draws in the signature dialog without saving, places a stamp and a test signature, moves it, saves), `FEUILLET_SMOKE=comments:/tmp/folder` (notes by two authors, a reply typed in the panel, filters, export into that folder, deleting a thread; your author name is put back), `FEUILLET_SMOKE=links:/tmp/out.pdf` (bookmarks added, renamed, nested and undone; a page link and a web link drawn; the page link followed; saves), `FEUILLET_SMOKE=compare:/path/copy.pdf` (opens a copy of the file, deletes its page 5 and adds a line, compares from the palette, steps through the changes, edits the left one and compares again), `FEUILLET_SMOKE=pdfa:/folder` (PDF/A Archive: lists the issues, converts, checks again, saves a copy into that folder, undoes), `FEUILLET_SMOKE=fields` (the Form tool: adds, fills, edits, deletes and undoes fields), `FEUILLET_SMOKE=digisign:/folder` (creates a digital ID and a signed copy in that folder, checks the dialog and the signatures bar, then saves a change and checks the signature still holds), `FEUILLET_SMOKE=ocr:word` (on a scanned file: downloads the models if needed, cancels a run, recognizes every page and searches for that word, then checks a second run skips every page), `FEUILLET_SMOKE=tabs:/path/other.pdf` (opens a second tab; switching keeps each tab's page, edits and undo; side by side in step, swapped; closing a tab), `FEUILLET_SMOKE=print:/tmp/printed.pdf` (the Print dialog checked and cancelled; pages 2-3 printed through the system into that file with no panel, or `print:sheet` to open the real print sheet; flatten and undo) or `FEUILLET_SMOKE=sanitize:/tmp/out.pdf` (Remove Hidden Data from the palette, undo, redo, save). Each step logs a `feuillet ui [smoke]` line to the terminal.
+
+## Command-line tool
+
+`feuillet-cli` does the common whole-file jobs with the same engine, without opening the app:
+
+```sh
+cargo install --path crates/feuillet-cli        # or: cargo run -p feuillet-cli -- <command>
+
+feuillet-cli info report.pdf
+feuillet-cli merge a.pdf b.pdf c.pdf -o all.pdf
+feuillet-cli extract report.pdf 1-3,8,10- -o picked.pdf
+feuillet-cli split report.pdf --every 10 -o parts/       # or --ranges "1-3;4-10;11-"
+feuillet-cli rotate scan.pdf 90 --pages 2-4 --in-place
+feuillet-cli redact contract.pdf --text "Project Falcon" --emails --phones -o public.pdf
+feuillet-cli flatten form.pdf -o filled.pdf
+feuillet-cli compress big.pdf --dpi 150 -o smaller.pdf
+```
+
+Pages are counted from 1; `10-` runs to the end and `last` is the last page. Every command writes a new file with `-o` (and refuses to replace one without `--force`) or changes the input with `--in-place`. `redact --dry-run` lists what would be removed and writes nothing; redaction removes the text and what lies under it for good. Protected files take `--password`. The tool looks for PDFium in `--pdfium`, `FEUILLET_PDFIUM`, next to itself, in `/Applications/Feuillet.app` on a Mac, and in the repository's `vendor/pdfium/`. `feuillet-cli help <command>` lists each command's options.
 
 ## Building installers
 
@@ -125,6 +145,7 @@ To check that opening from the system works, run `open -a target/release/bundle/
 
 ```text
 crates/feuillet-core/   PDF engine: no UI, no Tauri
+crates/feuillet-cli/    command-line tool on the engine
 src-tauri/              app shell: commands and PDFium loading
 src/                    Svelte UI
 scripts/                PDFium download scripts
