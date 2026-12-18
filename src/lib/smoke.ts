@@ -26,6 +26,9 @@
 //                                printed through the system into <path>
 //                                without a panel ("sheet" instead of a path
 //                                opens the real print sheet); flatten and undo
+//   FEUILLET_SMOKE=tabs:<pdf>    opens <pdf> in a second tab; switching keeps
+//                                each tab's page, edits and undo; side by side
+//                                in step and swapped; closing a tab
 //   FEUILLET_SMOKE=sanitize:<path>  Remove Hidden Data from the palette, then
 //                                Save As to <path>
 // Each step logs a line; screenshots are taken from outside on a timer.
@@ -55,6 +58,7 @@ export async function runSmoke(mode: string, log: Log) {
   if (mode.startsWith("comments")) return runComments(mode.slice("comments:".length), log);
   if (mode.startsWith("links")) return runLinks(mode.slice("links:".length), log);
   if (mode.startsWith("print")) return runPrint(mode.slice("print:".length), log);
+  if (mode.startsWith("tabs")) return runTabs(mode.slice("tabs:".length), log);
   return runViewer(log);
 }
 
@@ -233,11 +237,11 @@ async function runEdit(savePath: string, log: Log) {
     await editor.settle();
     step(`after redo: ${await count()}; dirty=${session.dirty}`);
 
-    // 6. The Annotations tab.
-    const tab = [...document.querySelectorAll<HTMLButtonElement>('.tabs [role="tab"]')].find((b) => b.textContent?.trim() === "Annotations");
+    // 6. The Comments tab.
+    const tab = [...document.querySelectorAll<HTMLButtonElement>('.tabs [role="tab"]')].find((b) => b.textContent?.trim() === "Comments");
     tab?.click();
     await wait(1500);
-    step(`sidebar lists ${document.querySelectorAll(".list li").length} annotations`);
+    step(`sidebar lists ${document.querySelectorAll(".panel .thread").length} annotations`);
 
     // 7. Save As.
     if (savePath) {
@@ -906,6 +910,67 @@ async function runPrint(outPath: string, log: Log) {
     editor.undo();
     await editor.settle();
     step(`after undo: ${(await editApi.listAnnots(doc, 1)).annotations.length} on page 2`);
+    step("done");
+  } catch (err) {
+    step(`FAILED: ${err instanceof Error ? err.stack : String(err)}`);
+  }
+}
+
+async function runTabs(second: string, log: Log) {
+  const step = (msg: string) => log("smoke", `${(performance.now() / 1000).toFixed(1)}s ${msg}`);
+  const name = () => session.doc?.fileName;
+  const settled = async () => {
+    await editor.settle();
+    await wait(700);
+  };
+  try {
+    while (!viewer.doc) await wait(100);
+    await openedFresh();
+    await wait(800);
+    const first = session.doc!.id;
+    viewer.goToPage(2);
+    await wait(500);
+
+    await session.openPath(second);
+    await settled();
+    step(`tabs: ${session.tabs.map((t) => t.doc.fileName).join(", ")}; active ${name()}; tab bar ${!!document.querySelector(".tabbar")}`);
+    await editor.add(0, { kind: "note", at: { x: 100, y: 100 }, text: "tab note", color: "#ffd400" }, false);
+    await editor.settle();
+    step(`second dirty: ${session.dirty}`);
+
+    await session.cycle(1);
+    await settled();
+    step(`after switching: active ${name()}, viewer ${viewer.doc?.fileName}, page ${viewer.currentPage + 1}, dirty ${session.dirty}, can undo ${editor.docState?.canUndo}`);
+    const dots = [...document.querySelectorAll(".tabbar .tab")].map((t) => `${t.querySelector(".name")?.textContent?.trim()}`);
+    step(`tab labels: ${dots.join(" | ")}`);
+
+    await session.openPath(viewer.doc!.path!);
+    await settled();
+    step(`opening it again: ${session.tabs.length} tabs, active ${name()}`);
+
+    // Side by side, in step.
+    const other = session.tabs.find((t) => t.doc.id !== first)!.doc.id;
+    session.showBeside(other);
+    await wait(1500);
+    const imgs = [...document.querySelectorAll<HTMLImageElement>(".pane img")];
+    step(`beside: ${session.tabs.find((t) => t.doc.id === session.beside)?.doc.fileName}; images ${imgs.length}, loaded ${imgs.filter((i) => i.complete && i.naturalWidth > 0).length}`);
+    viewer.goToPage(1);
+    await wait(800);
+    step(`in step: left page ${viewer.currentPage + 1}, pane says "${document.querySelector(".pane footer")?.textContent}"`);
+    await session.swapBeside();
+    await settled();
+    step(`swapped: active ${name()} (dirty ${session.dirty}), beside ${session.tabs.find((t) => t.doc.id === session.beside)?.doc.fileName}`);
+    const notes = (await editApi.listAnnots(session.doc!.id, 0)).annotations.filter((a) => a.contents === "tab note").length;
+    step(`the note is still there: ${notes}`);
+
+    // Undo the note, then close that tab: no question to answer.
+    editor.undo();
+    await editor.settle();
+    const closing = name();
+    await session.closeTab(session.doc!.id);
+    await settled();
+    step(`closed ${closing}: ${session.tabs.length} tab(s), active ${name()}, beside ${session.beside}, tab bar ${!!document.querySelector(".tabbar")}`);
+    step(`page after return: ${viewer.currentPage + 1}`);
     step("done");
   } catch (err) {
     step(`FAILED: ${err instanceof Error ? err.stack : String(err)}`);

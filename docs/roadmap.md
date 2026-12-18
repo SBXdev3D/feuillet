@@ -30,7 +30,7 @@ Goal: lift the known limits of 1.0.
 
 ## Phase 8 · 1.3 Productivity
 
-- Tabs, and two documents side by side.
+- Tabs, and two documents side by side (done: a tab per open document; Side by Side shows another one, read only, in step).
 - A comments panel: every annotation with its replies, filters by author and type, and comment export (done: the Comments tab in the sidebar).
 - A visual signature (drawn, typed or from an image) saved for reuse, and stamps (Approved, Draft, Confidential) (done: the Sign & stamp tool, G).
 - Page numbers, headers and footers, watermarks (done: Pages › Headers, Footers & Watermark; added text is tagged as an artifact, so applying again replaces it and it can be removed), split by page ranges (done: Pages › Split into Files, by ranges or every N pages), and compress or optimise (done: File › Compress downsamples images to 96, 150 or 300 dpi where they are drawn largest, and compresses streams stored as is).
