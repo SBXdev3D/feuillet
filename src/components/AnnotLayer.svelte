@@ -17,7 +17,7 @@
   const scale = $derived(viewer.layout.scale);
   const tool = $derived(editor.tool);
   /** Tools that draw on the page take every pointer event over it. */
-  const capturing = $derived(isDrawTool(tool) || tool === "note" || tool === "text");
+  const capturing = $derived(isDrawTool(tool) || tool === "note" || tool === "text" || tool === "sign" || tool === "stamp");
 
   const MARKUP = new Set(["highlight", "underline", "strikeOut", "squiggly"]);
 
@@ -135,6 +135,18 @@
 
     if (tool === "note" || tool === "text") {
       if (moved < 4) editor.prompt = { page: index, x: start.x / scale, y: start.y / scale, mode: tool, initial: "" };
+    } else if (tool === "stamp") {
+      const at = toPdf(start);
+      if (at && editor.stampLabel.trim()) {
+        void editor.add(index, { kind: "stamp", label: editor.stampLabel.trim(), at, size: 20, color: editor.stampColor });
+      }
+    } else if (tool === "sign") {
+      // A click places it 180 × 60 pt from there; a drag sets its box.
+      const x = Math.min(start.x, end.x) / scale;
+      const y = Math.min(start.y, end.y) / scale;
+      const big = moved >= 12;
+      const box = { x, y, width: big ? Math.abs(end.x - start.x) / scale : 180, height: big ? Math.abs(end.y - start.y) / scale : 60 };
+      if (box.width >= 8 && box.height >= 8) void editor.sign(index, viewRectToPdf(g, box));
     } else if (tool === "ink") {
       const points = s.map((p) => toPdf(p)!).filter(Boolean);
       void editor.add(index, { kind: "ink", strokes: [points], color, width });

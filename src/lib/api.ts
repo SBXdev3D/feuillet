@@ -207,7 +207,9 @@ export type AnnotSpec =
   | { kind: "textBox"; at: Point; text: string; size: number; color: Color; rotation?: number }
   | { kind: "ink"; strokes: Point[][]; color: Color; width: number }
   | { kind: "shape"; shape: ShapeKind; rect: Rect; color: Color; width: number }
-  | { kind: "arrow"; from: Point; to: Point; color: Color; width: number };
+  | { kind: "arrow"; from: Point; to: Point; color: Color; width: number }
+  | { kind: "stamp"; label: string; at: Point; size: number; color: Color; rotation?: number }
+  | { kind: "signature"; rect: Rect };
 
 export type AnnotEdit =
   | { op: "replace"; spec: AnnotSpec }
@@ -223,6 +225,7 @@ export type AnnotKind =
   | "arrow"
   | "freeText"
   | "stamp"
+  | "signature"
   | "line"
   | "other";
 
@@ -263,6 +266,12 @@ export const editApi = {
   listAnnots: (doc: DocId, page: number) => invoke<PageAnnotations>("list_annots", { doc, page }),
   allAnnots: (doc: DocId) => invoke<PageAnnotations[]>("all_annots", { doc }),
   addAnnot: (doc: DocId, page: number, spec: AnnotSpec) => invoke<Edited<number>>("add_annot", { doc, page, spec }),
+  addSignature: (doc: DocId, page: number, rect: Rect, image: number[]) =>
+    invoke<Edited<number>>("add_signature", { doc, page, rect, image }),
+  savedSignature: () => invoke<number[] | null>("saved_signature"),
+  saveSignature: (image: number[]) => invoke<void>("save_signature", { image }),
+  forgetSignature: () => invoke<void>("forget_signature"),
+  readImageFile: (path: string) => invoke<number[]>("read_image_file", { path }),
   updateAnnot: (doc: DocId, page: number, index: number, edit: AnnotEdit) =>
     invoke<Edited<number>>("update_annot", { doc, page, index, edit }),
   deleteAnnot: (doc: DocId, page: number, index: number) =>

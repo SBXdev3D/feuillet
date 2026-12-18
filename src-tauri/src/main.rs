@@ -5,6 +5,7 @@ mod commands;
 mod launch;
 mod protocol;
 mod recent;
+mod signature;
 mod state;
 
 use tauri::{Emitter, Manager, RunEvent};
@@ -22,6 +23,8 @@ fn main() {
             app.manage(state);
             let store = app.path().app_config_dir().ok().map(|dir| dir.join("recent.json"));
             app.manage(recent::Recent::load(store));
+            let sig = app.path().app_config_dir().ok().map(|dir| dir.join("signature.img"));
+            app.manage(signature::Signature::new(sig));
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -69,6 +72,11 @@ fn main() {
             commands::edit_paragraph,
             commands::add_page_marks,
             commands::remove_page_marks,
+            commands::add_signature,
+            commands::saved_signature,
+            commands::save_signature,
+            commands::forget_signature,
+            commands::read_image_file,
             commands::compress,
             commands::split,
             commands::hidden_data,

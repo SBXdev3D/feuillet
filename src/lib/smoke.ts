@@ -12,6 +12,8 @@
 //                                on every page, then Save As to <path>
 //   FEUILLET_SMOKE=tools:<folder>  Split into Files (every 10 pages) into
 //                                <folder>, then Compress from the palette
+//   FEUILLET_SMOKE=sign:<path>   draw in the signature dialog (not saved), place
+//                                a stamp and a test signature, move it, Save As
 //   FEUILLET_SMOKE=sanitize:<path>  Remove Hidden Data from the palette, then
 //                                Save As to <path>
 // Each step logs a line; screenshots are taken from outside on a timer.
@@ -35,6 +37,7 @@ export async function runSmoke(mode: string, log: Log) {
   if (mode.startsWith("sanitize")) return runSanitize(mode.slice("sanitize:".length), log);
   if (mode.startsWith("marks")) return runMarks(mode.slice("marks:".length), log);
   if (mode.startsWith("tools")) return runTools(mode.slice("tools:".length), log);
+  if (mode.startsWith("sign")) return runSign(mode.slice("sign:".length), log);
   return runViewer(log);
 }
 
@@ -583,6 +586,80 @@ async function runTools(folder: string, log: Log) {
     await wait(300);
     await editor.settle();
     step(`compressed in ${((performance.now() - started) / 1000).toFixed(1)}s: ${editor.notice}; error: ${editor.error}`);
+    step("done");
+  } catch (err) {
+    step(`FAILED: ${err instanceof Error ? err.stack : String(err)}`);
+  }
+}
+
+async function runSign(savePath: string, log: Log) {
+  const step = (msg: string) => log("smoke", `${(performance.now() / 1000).toFixed(1)}s ${msg}`);
+  try {
+    while (!viewer.doc) await wait(100);
+    await openedFresh();
+    await wait(1000);
+    const doc = viewer.doc.id;
+
+    // The dialog: draw a stroke, check Save turns on, then cancel so the
+    // user's saved signature is left alone.
+    editor.signatureDialog = true;
+    await wait(400);
+    const pad = document.querySelector<HTMLCanvasElement>('[aria-label="Signature"] canvas');
+    if (pad) {
+      const r = pad.getBoundingClientRect();
+      const fire = (type: string, x: number, y: number) =>
+        pad.dispatchEvent(new PointerEvent(type, { clientX: r.left + x, clientY: r.top + y, pointerId: 1, bubbles: true }));
+      fire("pointerdown", 40, 100);
+      for (let i = 1; i <= 20; i++) fire("pointermove", 40 + i * 20, 100 - Math.sin(i / 2) * 40);
+      fire("pointerup", 440, 100);
+    }
+    await tick();
+    const save = document.querySelector<HTMLButtonElement>('[aria-label="Signature"] button.primary');
+    step(`signature dialog: canvas ${!!pad}, Save enabled after drawing: ${save ? !save.disabled : "no button"}`);
+    editor.signatureDialog = false;
+    await tick();
+
+    // A test signature, given to the editor directly.
+    const c = document.createElement("canvas");
+    c.width = 300;
+    c.height = 100;
+    const g = c.getContext("2d")!;
+    g.lineWidth = 4;
+    g.beginPath();
+    g.moveTo(10, 80);
+    g.bezierCurveTo(80, 0, 150, 100, 290, 20);
+    g.stroke();
+    const blob = await new Promise<Blob | null>((res) => c.toBlob(res, "image/png"));
+    editor.setSignature(Array.from(new Uint8Array(await blob!.arrayBuffer())));
+
+    // A stamp by clicking, then the signature by dragging a box.
+    editor.stampLabel = "Approved";
+    editor.setTool("stamp");
+    await wait(200);
+    await gesture(0, [[80, 80], [80, 80]]);
+    await editor.settle();
+    editor.setTool("sign");
+    editor.signatureDialog = false;
+    await wait(200);
+    await gesture(0, [[300, 500], [480, 560]]);
+    await editor.settle();
+    let list = (await editApi.listAnnots(doc, 0)).annotations;
+    const kinds = list.map((a) => a.kind).filter((k) => k === "stamp" || k === "signature");
+    step(`placed: ${kinds.join(", ")}; error: ${editor.error}`);
+    const sig = list.find((a) => a.kind === "signature");
+    if (sig) {
+      await editor.update(0, sig.index, { op: "move", dx: 0, dy: -40 });
+      await editor.settle();
+      list = (await editApi.listAnnots(doc, 0)).annotations;
+      const moved = list.find((a) => a.kind === "signature");
+      step(`signature moved by ${Math.round((moved?.rect.top ?? 0) - sig.rect.top)} pt`);
+    }
+    editor.setTool("select");
+    await wait(1500);
+    if (savePath) {
+      const info = await editApi.saveAs(doc, savePath);
+      step(`saved as ${info.fileName}`);
+    }
     step("done");
   } catch (err) {
     step(`FAILED: ${err instanceof Error ? err.stack : String(err)}`);
