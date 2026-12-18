@@ -229,6 +229,20 @@ export type AnnotKind =
   | "line"
   | "other";
 
+export interface OcrProgress {
+  stage: "download" | "recognize";
+  done: number;
+  total: number;
+  page: number | null;
+}
+
+export interface OcrReport {
+  pages: number;
+  skipped: number;
+  words: number;
+  state: DocState | null;
+}
+
 export type LinkTarget = { kind: "page"; page: number } | { kind: "uri"; uri: string } | { kind: "other" };
 
 export interface Link {
@@ -305,6 +319,10 @@ export const editApi = {
   openUrl: (url: string) => invoke<void>("open_url", { url }),
   print: (doc: DocId, pages: number[], annotations: boolean, title: string, to: string | null = null) =>
     invoke<"panel" | "viewer">("print", { doc, pages, annotations, title, to }),
+  ocrStatus: () => invoke<{ installed: boolean; bytes: number }>("ocr_status"),
+  ocrDownload: () => invoke<void>("ocr_download"),
+  ocrRun: (doc: DocId, pages: number[], skipText: boolean) => invoke<OcrReport>("ocr_run", { doc, pages, skipText }),
+  ocrCancel: () => invoke<void>("ocr_cancel"),
   flatten: (doc: DocId, pages: number[]) => invoke<Edited<number>>("flatten", { doc, pages }),
   addReply: (doc: DocId, page: number, parent: number, text: string) =>
     invoke<Edited<number>>("add_reply", { doc, page, parent, text }),

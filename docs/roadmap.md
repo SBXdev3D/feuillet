@@ -39,7 +39,7 @@ Goal: lift the known limits of 1.0.
 
 ## Phase 9 · 2.0 The large items deferred from v1
 
-- **OCR.** Make scanned PDFs searchable and selectable with an invisible text layer. Candidates: `ocrs` (MIT / Apache-2.0, pure Rust) or Tesseract (Apache-2.0).
+- **OCR.** Make scanned PDFs searchable and selectable with an invisible text layer (done: Recognize Text, with `ocrs`; models downloaded on first use).
 - **Digital signatures.** Sign with a certificate (PAdES) and check existing signatures.
 - **Form creation.** Add text fields, checkboxes and lists to any PDF.
 - **PDF/A.** Convert to it and check files against it.

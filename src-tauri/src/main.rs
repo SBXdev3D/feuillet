@@ -3,6 +3,7 @@
 
 mod commands;
 mod launch;
+mod ocr;
 mod print;
 mod protocol;
 mod recent;
@@ -26,6 +27,8 @@ fn main() {
             app.manage(recent::Recent::load(store));
             let sig = app.path().app_config_dir().ok().map(|dir| dir.join("signature.img"));
             app.manage(signature::Signature::new(sig));
+            let models = app.path().app_data_dir().ok().map(|dir| dir.join("ocr-models-1"));
+            app.manage(ocr::Ocr::new(models));
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -76,6 +79,10 @@ fn main() {
             commands::add_signature,
             commands::add_reply,
             commands::print,
+            commands::ocr_status,
+            commands::ocr_download,
+            commands::ocr_run,
+            commands::ocr_cancel,
             commands::flatten,
             commands::set_outline,
             commands::links,

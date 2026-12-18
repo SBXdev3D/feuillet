@@ -27,6 +27,7 @@
   import SplitDialog from "./components/SplitDialog.svelte";
   import SignatureDialog from "./components/SignatureDialog.svelte";
   import PrintDialog from "./components/PrintDialog.svelte";
+  import OcrDialog from "./components/OcrDialog.svelte";
   import TabBar from "./components/TabBar.svelte";
   import ComparePane from "./components/ComparePane.svelte";
   import { finder } from "./lib/finder.svelte";
@@ -38,6 +39,7 @@
   let marksOpen = $state(false);
   let compressOpen = $state(false);
   let printOpen = $state(false);
+  let ocrOpen = $state(false);
   let splitOpen = $state(false);
   let searchBar: SearchBar | undefined = $state();
   let paletteOpen = $state(false);
@@ -57,7 +59,7 @@
 
   $effect(() => {
     viewer.setDoc(session.doc);
-    if (!session.doc) infoOpen = sanitizeOpen = marksOpen = compressOpen = splitOpen = printOpen = false;
+    if (!session.doc) infoOpen = sanitizeOpen = marksOpen = compressOpen = splitOpen = printOpen = ocrOpen = false;
   });
 
   // Find and Redact belongs to the open document.
@@ -236,6 +238,7 @@
       { id: "split", group: "Pages", label: "Split into Files…", enabled: doc, run: () => (splitOpen = true) },
       { id: "compress", group: "File", label: "Compress…", enabled: doc, run: () => (compressOpen = true) },
       { id: "print", group: "File", label: "Print…", keys: `${modKey}P`, enabled: doc, run: () => (printOpen = true) },
+      { id: "ocr", group: "File", label: "Recognize Text (OCR)…", enabled: doc, run: () => (ocrOpen = true) },
       { id: "flatten", group: "File", label: "Flatten Annotations…", enabled: doc, run: () => void flattenAll() },
       { id: "merge", group: "Pages", label: "Insert Pages from PDF…", enabled: doc, run: () => pages.merge() },
       { id: "extract", group: "Pages", label: "Save Pages as PDF…", enabled: doc, run: () => pages.extract() },
@@ -426,6 +429,9 @@
 
   {#if editor.signatureDialog}
     <SignatureDialog onClose={() => (editor.signatureDialog = false)} />
+  {/if}
+  {#if ocrOpen && session.doc}
+    <OcrDialog onClose={() => (ocrOpen = false)} />
   {/if}
   {#if printOpen && session.doc}
     <PrintDialog onClose={() => (printOpen = false)} />

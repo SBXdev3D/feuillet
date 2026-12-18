@@ -1198,3 +1198,109 @@ fn stamps_and_signatures() {
     e.close(copy).unwrap();
     e.close(doc).unwrap();
 }
+
+/// The OCR models, from `FEUILLET_OCR_MODELS`; the OCR test is skipped
+/// without them.
+fn ocr_models() -> Option<feuillet_core::OcrModels> {
+    let dir = std::path::PathBuf::from(std::env::var_os("FEUILLET_OCR_MODELS")?);
+    Some(
+        feuillet_core::OcrModels::load(&dir.join("text-detection.onnx"), &dir.join("text-recognition.onnx"))
+            .unwrap(),
+    )
+}
+
+#[test]
+fn ocr_makes_a_scan_searchable() {
+    let Some(models) = ocr_models() else {
+        eprintln!("skipped: set FEUILLET_OCR_MODELS to the folder with the OCR models");
+        return;
+    };
+    let e = engine();
+    // A "scan": text drawn, rendered to an image, and that image placed on a
+    // blank page.
+    let source = PdfBuilder::new()
+        .page(595.0, 842.0)
+        .text(72.0, 700.0, 28.0, "Invoice number 48213")
+        .text(72.0, 600.0, 20.0, "Quarterly report for Feuillet")
+        .build();
+    let src = e.open_bytes(source, None).unwrap().id;
+    let (w, h, rgb) = render_rgb(src, 0, 2.0);
+    e.close(src).unwrap();
+    let mut png = Vec::new();
+    image::RgbImage::from_raw(w, h, rgb)
+        .unwrap()
+        .write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)
+        .unwrap();
+    let doc = e.open_bytes(PdfBuilder::new().page(595.0, 842.0).build(), None).unwrap().id;
+    let full = Rect { left: 0.0, bottom: 0.0, right: 595.0, top: 842.0 };
+    e.add_image_bytes(doc, 0, png, full).unwrap();
+    assert!(!e.page_has_text(doc, 0).unwrap());
+    let before = render_rgb(doc, 0, 1.0);
+
+    let t = std::time::Instant::now();
+    let image = e.ocr_image(doc, 0).unwrap();
+    let words = models.recognize(&image).unwrap();
+    eprintln!(
+        "{} words in {:?}: {:?}",
+        words.len(),
+        t.elapsed(),
+        words.iter().map(|w| &w.text).collect::<Vec<_>>()
+    );
+    assert!(words.iter().any(|w| w.text.contains("Invoice")), "recognized");
+
+    let written = e.add_text_layer(doc, vec![(0, words)]).unwrap().value;
+    assert!(written >= 6, "{written}");
+    assert!(e.page_has_text(doc, 0).unwrap());
+
+    // Found where it is drawn, and nothing new is visible.
+    for (word, x, y, size) in [("Invoice", 72.0, 700.0, 28.0), ("Quarterly", 72.0, 600.0, 20.0)] {
+        let found = e.search(doc, word, Default::default()).unwrap();
+        let r = found.hits.first().unwrap_or_else(|| panic!("{word} not found")).rects[0];
+        eprintln!("{word}: {r:?}");
+        assert!((r.left - x).abs() < 6.0, "{word} left {r:?}");
+        assert!(r.bottom < y + size * 0.3 && r.top > y + size * 0.5, "{word} height {r:?}");
+    }
+    let after = render_rgb(doc, 0, 1.0);
+    let ink = |img: &(u32, u32, Vec<u8>)| count_in(img, full, common::inked);
+    assert_eq!(ink(&before), ink(&after), "the text layer is invisible");
+
+    // It survives saving, and undo removes it.
+    let copy = e.open_bytes(e.to_bytes(doc).unwrap(), None).unwrap().id;
+    assert_eq!(e.search(copy, "48213", Default::default()).unwrap().hits.len(), 1);
+    e.close(copy).unwrap();
+    e.undo(doc).unwrap();
+    assert!(!e.page_has_text(doc, 0).unwrap());
+    e.close(doc).unwrap();
+}
+
+#[test]
+fn ocr_on_a_rotated_page() {
+    let Some(models) = ocr_models() else {
+        eprintln!("skipped: set FEUILLET_OCR_MODELS to the folder with the OCR models");
+        return;
+    };
+    let e = engine();
+    let source = PdfBuilder::new().page(595.0, 842.0).text(72.0, 700.0, 28.0, "Invoice number 48213").build();
+    let src = e.open_bytes(source, None).unwrap().id;
+    let (w, h, rgb) = render_rgb(src, 0, 2.0);
+    e.close(src).unwrap();
+    // Images are placed upright as the page is shown, so on this page turned
+    // a quarter right the image is stored turned a quarter left.
+    let upright = image::RgbImage::from_raw(w, h, rgb).unwrap();
+    let mut png = Vec::new();
+    upright.write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png).unwrap();
+    let doc = e.open_bytes(PdfBuilder::new().rotated_page(842.0, 595.0, 90).build(), None).unwrap().id;
+    e.add_image_bytes(doc, 0, png, Rect { left: 0.0, bottom: 0.0, right: 842.0, top: 595.0 }).unwrap();
+
+    let words = models.recognize(&e.ocr_image(doc, 0).unwrap()).unwrap();
+    assert!(words.iter().any(|w| w.text == "Invoice"), "{words:?}");
+    e.add_text_layer(doc, vec![(0, words)]).unwrap();
+    let hit = e.search(doc, "Invoice number", Default::default()).unwrap();
+    let geometry = e.annotations(doc, 0).unwrap().geometry;
+    let r = geometry.rect_to_view(&hit.hits.first().expect("found as a phrase").rects[0]);
+    eprintln!("as shown: {r:?}");
+    // As shown: 72 pt from the left, the line 142 pt from the top, and wide.
+    assert!((r.x - 72.0).abs() < 8.0 && (r.y + r.height - (842.0 - 700.0)).abs() < 12.0, "{r:?}");
+    assert!(r.width > 3.0 * r.height, "runs across the screen: {r:?}");
+    e.close(doc).unwrap();
+}

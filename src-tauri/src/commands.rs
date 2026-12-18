@@ -8,7 +8,7 @@ use feuillet_core::{
     RedactReport, Sanitize, SanitizeReport, SearchOptions, SearchResults, Sought,
 };
 use std::sync::Arc;
-use tauri::State;
+use tauri::{Manager, State};
 
 use crate::launch::Pending;
 use crate::recent::{Recent, RecentFile};
@@ -525,6 +525,41 @@ pub async fn print(
 #[tauri::command]
 pub async fn flatten(state: State<'_, AppState>, doc: DocId, pages: Vec<u32>) -> Result<Edited<u32>, Error> {
     on_engine(state, move |e| e.flatten(doc, pages)).await
+}
+
+#[tauri::command]
+pub fn ocr_status(ocr: State<'_, crate::ocr::Ocr>) -> crate::ocr::ModelStatus {
+    ocr.status()
+}
+
+/// Downloads the OCR models; progress arrives as `feuillet://ocr-progress`.
+#[tauri::command]
+pub async fn ocr_download(app: tauri::AppHandle) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || app.state::<crate::ocr::Ocr>().download(&app))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+/// Recognizes `pages` and lays their text over them, as one edit.
+#[tauri::command]
+pub async fn ocr_run(
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+    doc: DocId,
+    pages: Vec<u32>,
+    skip_text: bool,
+) -> Result<crate::ocr::OcrReport, String> {
+    let engine = state.engine().map_err(|e| e.to_string())?;
+    tauri::async_runtime::spawn_blocking(move || {
+        app.state::<crate::ocr::Ocr>().run(&app, &engine, doc, pages, skip_text)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub fn ocr_cancel(ocr: State<'_, crate::ocr::Ocr>) {
+    ocr.cancel();
 }
 
 /// The signature saved for reuse, if any.
