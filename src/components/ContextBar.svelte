@@ -7,6 +7,9 @@
     PALETTE,
     TOOL_LABELS,
     REDACT_TOOLS,
+    SIGN_TOOLS,
+    STAMPS,
+    isSignTool,
     WIDTHS,
     editor,
     isDrawTool,
@@ -27,7 +30,9 @@
   const size = $derived(spec?.kind === "textBox" ? spec.size : editor.fontSize);
   const showWidth = $derived(selected ? !!spec && "width" in spec : isDrawTool(tool));
   const showSize = $derived(selected ? spec?.kind === "textBox" : tool === "text" || tool === "edit");
-  const showColor = $derived(selected ? !!spec : tool !== "image" && !isRedactTool(tool));
+  const showColor = $derived(
+    selected ? !!spec && spec.kind !== "signature" : tool !== "image" && tool !== "sign" && !isRedactTool(tool),
+  );
   const picked = $derived(tool === "edit" ? content.object(content.selected) : null);
 
   function pickColor(c: Color) {
@@ -68,6 +73,12 @@
     {:else if isRedactTool(tool)}
       <div class="segmented" role="radiogroup" aria-label="Cover style">
         {#each REDACT_TOOLS as t (t)}
+          <button role="radio" aria-checked={tool === t} class:on={tool === t} onclick={() => editor.setTool(t)}>{TOOL_LABELS[t]}</button>
+        {/each}
+      </div>
+    {:else if isSignTool(tool)}
+      <div class="segmented" role="radiogroup" aria-label="Sign or stamp">
+        {#each SIGN_TOOLS as t (t)}
           <button role="radio" aria-checked={tool === t} class:on={tool === t} onclick={() => editor.setTool(t)}>{TOOL_LABELS[t]}</button>
         {/each}
       </div>
@@ -146,6 +157,36 @@
       {/if}
     {:else if tool === "whiteout"}
       <span class="hint">Drag to paint white over an area. What is underneath stays in the file: use Redact to remove it.</span>
+    {:else if tool === "sign"}
+      <span class="sep"></span>
+      {#if editor.signatureUrl}
+        <img class="sig" src={editor.signatureUrl} alt="Your signature" />
+      {/if}
+      <button onclick={() => (editor.signatureDialog = true)}>{editor.signatureUrl ? "Change…" : "Create Signature…"}</button>
+      <span class="hint">Click to place it, or drag a box for its size. Drag it afterwards with Select to move it.</span>
+    {:else if tool === "stamp"}
+      <span class="sep"></span>
+      <select
+        aria-label="Stamp"
+        value={STAMPS.some((s) => s.label === editor.stampLabel) ? editor.stampLabel : "custom"}
+        onchange={(e) => {
+          const v = e.currentTarget.value;
+          const preset = STAMPS.find((s) => s.label === v);
+          if (preset) {
+            editor.stampLabel = preset.label;
+            editor.stampColor = preset.color;
+          } else editor.stampLabel = "";
+        }}
+      >
+        {#each STAMPS as s (s.label)}
+          <option value={s.label}>{s.label}</option>
+        {/each}
+        <option value="custom">Other…</option>
+      </select>
+      {#if !STAMPS.some((s) => s.label === editor.stampLabel)}
+        <input class="stamp-text" bind:value={editor.stampLabel} placeholder="Stamp text" aria-label="Stamp text" />
+      {/if}
+      <span class="hint">Click where it goes.</span>
     {:else if tool === "text" || tool === "note"}
       <span class="hint">Click on the page to place it.</span>
     {:else if isMarkupTool(tool)}
@@ -184,6 +225,22 @@
   .segmented button.on {
     color: var(--text);
     background: var(--surface-hover);
+  }
+  .sig {
+    height: 24px;
+    max-width: 90px;
+    object-fit: contain;
+    background: #fff;
+    border: 1px solid var(--line);
+    border-radius: 3px;
+  }
+  .stamp-text {
+    width: 130px;
+    padding: 2px 6px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    background: var(--canvas);
+    color: var(--text);
   }
   .check {
     display: flex;

@@ -12,6 +12,7 @@ use tauri::State;
 
 use crate::launch::Pending;
 use crate::recent::{Recent, RecentFile};
+use crate::signature::Signature;
 use crate::state::AppState;
 
 async fn on_engine<R, F>(state: State<'_, AppState>, f: F) -> Result<R, Error>
@@ -383,6 +384,38 @@ pub async fn add_page_marks(
 #[tauri::command]
 pub async fn remove_page_marks(state: State<'_, AppState>, doc: DocId) -> Result<Edited<u32>, Error> {
     on_engine(state, move |e| e.remove_page_marks(doc)).await
+}
+
+#[tauri::command]
+pub async fn add_signature(
+    state: State<'_, AppState>,
+    doc: DocId,
+    page: u32,
+    rect: Rect,
+    image: Vec<u8>,
+) -> Result<Edited<u32>, Error> {
+    on_engine(state, move |e| e.add_signature(doc, page, rect, image)).await
+}
+
+/// The signature saved for reuse, if any.
+#[tauri::command]
+pub fn saved_signature(signature: State<'_, Signature>) -> Option<Vec<u8>> {
+    signature.get()
+}
+
+#[tauri::command]
+pub fn save_signature(signature: State<'_, Signature>, image: Vec<u8>) -> Result<(), String> {
+    signature.save(&image)
+}
+
+#[tauri::command]
+pub fn forget_signature(signature: State<'_, Signature>) {
+    signature.forget();
+}
+
+#[tauri::command]
+pub fn read_image_file(path: String) -> Result<Vec<u8>, String> {
+    crate::signature::read_image(&path)
 }
 
 #[tauri::command]

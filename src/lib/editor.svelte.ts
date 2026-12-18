@@ -24,12 +24,23 @@ export type DrawTool = "ink" | "square" | "circle" | "arrow";
 export type RedactTool = "redact" | "whiteout";
 /** Content tools change what the page draws, not annotations on top of it. */
 export type ContentTool = "edit" | "image" | RedactTool;
-export type Tool = "select" | MarkupTool | DrawTool | "text" | "note" | ContentTool;
+export type SignTool = "sign" | "stamp";
+export type Tool = "select" | MarkupTool | DrawTool | "text" | "note" | ContentTool | SignTool;
 
 export const MARKUP_TOOLS: MarkupTool[] = ["highlight", "underline", "strikeOut", "squiggly"];
 export const DRAW_TOOLS: DrawTool[] = ["ink", "square", "circle", "arrow"];
 export const REDACT_TOOLS: RedactTool[] = ["redact", "whiteout"];
 export const CONTENT_TOOLS: ContentTool[] = ["edit", "image", "redact", "whiteout"];
+export const SIGN_TOOLS: SignTool[] = ["sign", "stamp"];
+
+/** Stamps offered, with their colours; any other text can be typed. */
+export const STAMPS: { label: string; color: Color }[] = [
+  { label: "Approved", color: "#30a46c" },
+  { label: "Draft", color: "#3e63dd" },
+  { label: "Confidential", color: "#e5484d" },
+  { label: "Rejected", color: "#e5484d" },
+  { label: "Final", color: "#1c1c1c" },
+];
 
 export const TOOL_LABELS: Record<Tool, string> = {
   select: "Select",
@@ -47,6 +58,8 @@ export const TOOL_LABELS: Record<Tool, string> = {
   image: "Image",
   redact: "Redact",
   whiteout: "White out",
+  sign: "Signature",
+  stamp: "Stamp",
 };
 
 export const PALETTE: Color[] = ["#ffd400", "#ff8a3d", "#e5484d", "#30a46c", "#3e63dd", "#8e4ec6", "#1c1c1c"];
@@ -57,6 +70,7 @@ export const isMarkupTool = (t: Tool): t is MarkupTool => (MARKUP_TOOLS as Tool[
 export const isDrawTool = (t: Tool): t is DrawTool => (DRAW_TOOLS as Tool[]).includes(t);
 export const isRedactTool = (t: Tool): t is RedactTool => (REDACT_TOOLS as Tool[]).includes(t);
 export const isContentTool = (t: Tool): t is ContentTool => (CONTENT_TOOLS as Tool[]).includes(t);
+export const isSignTool = (t: Tool): t is SignTool => (SIGN_TOOLS as Tool[]).includes(t);
 
 /** A text field open on a page, in view-space points. */
 export interface TextPrompt {
@@ -81,6 +95,13 @@ class Editor {
   lastMarkup = $state<MarkupTool>("highlight");
   lastDraw = $state<DrawTool>("ink");
   lastRedact = $state<RedactTool>("redact");
+  lastSign = $state<SignTool>("sign");
+  stampLabel = $state("Approved");
+  stampColor = $state<Color>("#30a46c");
+  /** The saved signature image, loaded on first use; empty if there is none. */
+  signature = $state<number[] | null>(null);
+  signatureUrl = $state<string | null>(null);
+  signatureDialog = $state(false);
   /** Redact by turning the page into an image with the box burned in. */
   redactAsImage = $state(false);
 
@@ -127,12 +148,17 @@ class Editor {
     if (isMarkupTool(tool)) this.lastMarkup = tool;
     if (isDrawTool(tool)) this.lastDraw = tool;
     if (isRedactTool(tool)) this.lastRedact = tool;
+    if (isSignTool(tool)) {
+      this.lastSign = tool;
+      if (tool === "sign") void this.loadSignature();
+    }
   }
 
   colorFor(tool: Tool): Color {
     if (isMarkupTool(tool)) return this.markupColor;
     if (isDrawTool(tool)) return this.drawColor;
     if (tool === "text" || tool === "edit") return this.textColor;
+    if (tool === "stamp") return this.stampColor;
     return this.noteColor;
   }
 
@@ -140,6 +166,7 @@ class Editor {
     if (isMarkupTool(tool)) this.markupColor = color;
     else if (isDrawTool(tool)) this.drawColor = color;
     else if (tool === "text" || tool === "edit") this.textColor = color;
+    else if (tool === "stamp") this.stampColor = color;
     else this.noteColor = color;
   }
 
@@ -203,6 +230,35 @@ class Editor {
     this.version++;
   }
 
+  /** Loads the saved signature, once; asks for one if there is none. */
+  async loadSignature() {
+    if (this.signature === null) {
+      const saved = await editApi.savedSignature().catch(() => null);
+      this.setSignature(saved ?? []);
+    }
+    if (!this.signature?.length) this.signatureDialog = true;
+  }
+
+  setSignature(bytes: number[]) {
+    if (this.signatureUrl) URL.revokeObjectURL(this.signatureUrl);
+    this.signature = bytes;
+    this.signatureUrl = bytes.length ? URL.createObjectURL(new Blob([new Uint8Array(bytes)])) : null;
+  }
+
+  /** Places the saved signature in `rect` (PDF space). */
+  sign(page: number, rect: Rect) {
+    const image = this.signature;
+    if (!image?.length) {
+      this.signatureDialog = true;
+      return;
+    }
+    return this.run(async (doc) => {
+      const res = await editApi.addSignature(doc, page, rect, image);
+      await this.apply(res.state);
+      return res.value;
+    });
+  }
+
   add(page: number, spec: AnnotSpec, select = true) {
     return this.run(async (doc) => {
       const res = await editApi.addAnnot(doc, page, spec);
@@ -251,8 +307,8 @@ class Editor {
     // The page's list may be reloading after the previous edit.
     if (!this.annots.has(s.page)) await this.load(s.page);
     const spec = this.selectedAnnotation?.spec;
-    if (!spec || this.selected !== s) return;
-    const next = { ...spec } as AnnotSpec;
+    if (!spec || this.selected !== s || spec.kind === "signature") return;
+    const next = { ...spec };
     if (patch.color) next.color = patch.color;
     if (patch.width !== undefined && "width" in next) next.width = patch.width;
     if (patch.size !== undefined && next.kind === "textBox") next.size = patch.size;

@@ -575,7 +575,7 @@ fn filled_rect(raw: &RawPage<'_>, rect: Rect, color: Color) -> Result<()> {
 
 // ---- Images ----------------------------------------------------------------------------
 
-fn decode(bytes: &[u8], format: image::ImageFormat) -> Result<image::RgbaImage> {
+pub(crate) fn decode(bytes: &[u8], format: image::ImageFormat) -> Result<image::RgbaImage> {
     let mut reader = image::ImageReader::with_format(std::io::Cursor::new(bytes), format);
     let mut limits = image::Limits::default();
     limits.max_alloc = Some(MAX_PIXELS * 4);
@@ -621,7 +621,11 @@ fn load_jpeg(raw: &RawPage<'_>, obj: &PageObject<'_>, bytes: &[u8]) -> Result<(u
     Ok((w, h))
 }
 
-fn set_bitmap(raw: &RawPage<'_>, obj: &PageObject<'_>, img: &image::RgbaImage) -> Result<(u32, u32)> {
+pub(crate) fn set_bitmap(
+    raw: &RawPage<'_>,
+    obj: &PageObject<'_>,
+    img: &image::RgbaImage,
+) -> Result<(u32, u32)> {
     let (w, h) = img.dimensions();
     let opaque = img.pixels().all(|p| p.0[3] == 255);
     let b = raw.b;
@@ -648,7 +652,14 @@ fn set_bitmap(raw: &RawPage<'_>, obj: &PageObject<'_>, img: &image::RgbaImage) -
 
 /// Sets the image matrix so it sits centred in `rect`, keeps its aspect ratio
 /// and reads upright on a page turned by `rotation`. Returns its bounds.
-fn place_image(obj: FPDF_PAGEOBJECT, raw: &RawPage<'_>, rect: Rect, rotation: u16, pw: u32, ph: u32) -> Rect {
+pub(crate) fn place_image(
+    obj: FPDF_PAGEOBJECT,
+    raw: &RawPage<'_>,
+    rect: Rect,
+    rotation: u16,
+    pw: u32,
+    ph: u32,
+) -> Rect {
     let turned = rotation % 180 == 90;
     // The box as the reader sees it.
     let (bw, bh) = if turned {

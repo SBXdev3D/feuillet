@@ -24,6 +24,7 @@
   import PageMarksDialog from "./components/PageMarksDialog.svelte";
   import CompressDialog from "./components/CompressDialog.svelte";
   import SplitDialog from "./components/SplitDialog.svelte";
+  import SignatureDialog from "./components/SignatureDialog.svelte";
   import { finder } from "./lib/finder.svelte";
 
   let sidebarOpen = $state(true);
@@ -136,6 +137,7 @@
     e: () => editor.setTool("edit"),
     i: () => editor.setTool("image"),
     r: () => editor.setTool(editor.lastRedact),
+    g: () => editor.setTool(editor.lastSign),
   };
 
   const shift = isMac ? "⇧" : "Shift+";
@@ -356,6 +358,9 @@
     <div class="drop" aria-hidden="true"><span>Drop to open</span></div>
   {/if}
 
+  {#if editor.signatureDialog}
+    <SignatureDialog onClose={() => (editor.signatureDialog = false)} />
+  {/if}
   {#if compressOpen && session.doc}
     <CompressDialog onClose={() => (compressOpen = false)} />
   {/if}

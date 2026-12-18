@@ -1133,3 +1133,68 @@ fn split_writes_each_range_to_its_own_file() {
     }
     std::fs::remove_dir_all(&dir).unwrap();
 }
+
+#[test]
+fn stamps_and_signatures() {
+    use feuillet_core::{AnnotEdit, AnnotSpec};
+    let e = engine();
+    let pdf = PdfBuilder::new()
+        .page(595.0, 842.0)
+        .raw_content("0 0 1 rg 300 300 200 100 re f\n")
+        .rotated_page(400.0, 300.0, 90)
+        .build();
+    let doc = e.open_bytes(pdf, None).unwrap().id;
+    let green = Color { r: 0, g: 150, b: 60 };
+    let spec =
+        |at| AnnotSpec::Stamp { label: "Approved".into(), at, size: 24.0, color: green, rotation: None };
+
+    let i = e.add_annotation(doc, 0, spec(Point { x: 60.0, y: 780.0 })).unwrap().value;
+    let a = e.annotations(doc, 0).unwrap().annotations.into_iter().find(|a| a.index == i).unwrap();
+    assert_eq!(a.kind, "stamp");
+    assert!(a.rect.right - a.rect.left > 3.0 * (a.rect.top - a.rect.bottom), "{:?}", a.rect);
+    let img = render_rgb(doc, 0, 1.0);
+    let greenish = |p: &[u8]| p[1] > 100 && p[0] < 80 && p[2] < 120;
+    assert!(count_in(&img, a.rect, greenish) > 200, "stamp drawn");
+    let moved = e.update_annotation(doc, 0, i, AnnotEdit::Move { dx: 0.0, dy: -100.0 }).unwrap().value;
+    let m = e.annotations(doc, 0).unwrap().annotations.into_iter().find(|x| x.index == moved).unwrap();
+    assert!((m.rect.top - (a.rect.top - 100.0)).abs() < 0.5);
+
+    // On a page turned 90°, it reads across the screen.
+    e.add_annotation(doc, 1, spec(Point { x: 100.0, y: 100.0 })).unwrap();
+    let c = e.annotations(doc, 1).unwrap();
+    let r = c.geometry.rect_to_view(&c.annotations[0].rect);
+    assert!(r.width > 3.0 * r.height, "{r:?}");
+
+    // A signature: a black stroke on a transparent background, over blue.
+    let sig = image::RgbaImage::from_fn(200, 80, |x, y| {
+        if (y as i32 - (x as i32 * 80 / 200)).abs() < 4 {
+            image::Rgba([0, 0, 0, 255])
+        } else {
+            image::Rgba([0, 0, 0, 0])
+        }
+    });
+    let mut png = Vec::new();
+    sig.write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png).unwrap();
+    let area = Rect { left: 300.0, bottom: 300.0, right: 500.0, top: 380.0 };
+    let s = e.add_signature(doc, 0, area, png).unwrap().value;
+    let listed = e.annotations(doc, 0).unwrap().annotations.into_iter().find(|a| a.index == s).unwrap();
+    assert_eq!(listed.kind, "signature");
+    let img = render_rgb(doc, 0, 1.0);
+    let black = |p: &[u8]| p[0] < 60 && p[1] < 60 && p[2] < 60;
+    let blue = |p: &[u8]| p[2] > 180 && p[0] < 60;
+    assert!(count_in(&img, area, black) > 500, "stroke drawn");
+    assert!(count_in(&img, area, blue) > 8000, "background shows through");
+
+    let s = e.update_annotation(doc, 0, s, AnnotEdit::Move { dx: -250.0, dy: 200.0 }).unwrap().value;
+    let img = render_rgb(doc, 0, 1.0);
+    let there = area.translate(-250.0, 200.0);
+    assert!(count_in(&img, there, black) > 500 && count_in(&img, area, black) < 50, "moved");
+    let listed = e.annotations(doc, 0).unwrap().annotations.into_iter().find(|a| a.index == s).unwrap();
+    assert!((listed.rect.left - there.left).abs() < 1.0);
+
+    // It survives saving.
+    let copy = reloaded(doc);
+    assert!(count_in(&render_rgb(copy, 0, 1.0), there, black) > 500);
+    e.close(copy).unwrap();
+    e.close(doc).unwrap();
+}

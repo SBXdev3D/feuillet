@@ -99,6 +99,21 @@ pub enum AnnotSpec {
         color: Color,
         width: f32,
     },
+    /// A stamp such as APPROVED: bold capitals in a border. `at` is its
+    /// top-left corner as displayed.
+    Stamp {
+        label: String,
+        at: Point,
+        size: f32,
+        color: Color,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        rotation: Option<u16>,
+    },
+    /// A signature image, placed with [`Engine::add_signature`]. The image
+    /// lives in the annotation's appearance; the spec keeps where it is.
+    Signature {
+        rect: Rect,
+    },
 }
 
 /// A change to an existing annotation.
@@ -295,7 +310,7 @@ fn list(raw: &RawPage<'_>) -> Vec<Annotation> {
 }
 
 fn create(raw: &RawPage<'_>, geometry: &PageGeometry, mut spec: AnnotSpec) -> Result<u32> {
-    if let AnnotSpec::TextBox { rotation, .. } = &mut spec {
+    if let AnnotSpec::TextBox { rotation, .. } | AnnotSpec::Stamp { rotation, .. } = &mut spec {
         rotation.get_or_insert(geometry.rotation);
     }
     let annot = match &spec {
@@ -339,6 +354,16 @@ fn create(raw: &RawPage<'_>, geometry: &PageGeometry, mut spec: AnnotSpec) -> Re
             a.set_string("Subj", "Arrow")?;
             a
         }
+        AnnotSpec::Stamp { label, at, size, color, rotation } => {
+            let a = raw.create_annot(FPDF_ANNOT_STAMP)?;
+            stamp(raw, &a, label, *at, *size, *color, rotation.unwrap_or(0))?;
+            a.set_string("Contents", label)?;
+            a.set_string("Subj", "Stamp")?;
+            a
+        }
+        AnnotSpec::Signature { .. } => {
+            return Err(Error::InvalidRequest("signatures are placed with their image".into()));
+        }
         AnnotSpec::Shape { shape, rect, color, width } => {
             let subtype = match shape {
                 ShapeKind::Square => FPDF_ANNOT_SQUARE,
@@ -351,14 +376,19 @@ fn create(raw: &RawPage<'_>, geometry: &PageGeometry, mut spec: AnnotSpec) -> Re
             a
         }
     };
+    finish(&annot, &spec)?;
+    drop(annot);
+    Ok(raw.annot_count() - 1)
+}
+
+/// Print flag, dates and the spec, on a new annotation.
+fn finish(annot: &Annot<'_>, spec: &AnnotSpec) -> Result<()> {
     annot.set_flags(FLAG_PRINT)?;
     let now = pdf_date_now();
     annot.set_string("M", &now)?;
     annot.set_string("CreationDate", &now)?;
-    let json = serde_json::to_string(&spec).map_err(|e| Error::Pdfium(e.to_string()))?;
-    annot.set_string(SPEC_KEY, &json)?;
-    drop(annot);
-    Ok(raw.annot_count() - 1)
+    let json = serde_json::to_string(spec).map_err(|e| Error::Pdfium(e.to_string()))?;
+    annot.set_string(SPEC_KEY, &json)
 }
 
 fn update(raw: &RawPage<'_>, geometry: &PageGeometry, index: u32, edit: AnnotEdit) -> Result<u32> {
@@ -368,6 +398,25 @@ fn update(raw: &RawPage<'_>, geometry: &PageGeometry, index: u32, edit: AnnotEdi
     }
     let spec: Option<AnnotSpec> = annot.string(SPEC_KEY).and_then(|json| serde_json::from_str(&json).ok());
 
+    if let Some(AnnotSpec::Signature { rect }) = &spec {
+        let AnnotEdit::Move { dx, dy } = edit else {
+            if let AnnotEdit::SetText { text } = edit {
+                check_text(&text)?;
+                annot.set_string("Contents", &text)?;
+                return Ok(index);
+            }
+            return Err(Error::InvalidRequest("a signature can only be moved".into()));
+        };
+        // Readers map the appearance's box onto the annotation's rectangle,
+        // so moving the rectangle moves the image; nothing is rebuilt.
+        let moved = rect.translate(dx, dy);
+        annot.set_rect(moved)?;
+        let json = serde_json::to_string(&AnnotSpec::Signature { rect: moved })
+            .map_err(|e| Error::Pdfium(e.to_string()))?;
+        annot.set_string(SPEC_KEY, &json)?;
+        annot.set_string("M", &pdf_date_now())?;
+        return Ok(index);
+    }
     let new_spec = match (edit, spec) {
         (AnnotEdit::Replace { spec }, Some(_)) => spec,
         (AnnotEdit::Replace { .. }, None) => {
@@ -429,6 +478,74 @@ fn arrow_strokes(from: Point, to: Point, width: f32) -> Vec<Vec<Point>> {
         Point { x: to.x + bx * head, y: to.y + by * head }
     };
     vec![vec![from, to], vec![wing(1.0), to, wing(-1.0)]]
+}
+
+/// Bold capitals in a border, its top-left corner at `at` as displayed.
+fn stamp(
+    raw: &RawPage<'_>,
+    a: &Annot<'_>,
+    label: &str,
+    at: Point,
+    size: f32,
+    color: Color,
+    rotation: u16,
+) -> Result<()> {
+    let text = raw.new_text("Helvetica-Bold", size, &label.trim().to_uppercase(), color)?;
+    let tw = text.bounds().map_or(size * label.len() as f32 * 0.6, |b| b.right - b.left);
+    let (pad_x, pad_y) = (size * 0.45, size * 0.3);
+    let line = (size / 10.0).clamp(1.0, 6.0);
+    let (w, h) = (tw + 2.0 * pad_x, size * 0.72 + 2.0 * pad_y);
+    let theta = (rotation as f32).to_radians();
+    let (cos, sin) = (theta.cos().round(), theta.sin().round());
+    let place = |x: f32, y: f32| Point { x: at.x + x * cos - y * sin, y: at.y + x * sin + y * cos };
+    // Text baseline, then the border, in the stamp's upright coordinates
+    // (origin top-left, y up).
+    let base = place(pad_x, -(pad_y + size * 0.72));
+    text.transform([cos, sin, -sin, cos, base.x, base.y]);
+    let b = raw.b;
+    let half = line / 2.0;
+    let border = crate::ffi::PageObject::adopt(b, unsafe {
+        b.FPDFPageObj_CreateNewRect(half, -h + half, w - line, h - line)
+    });
+    unsafe {
+        b.FPDFPageObj_SetStrokeColor(border.raw(), color.r as u32, color.g as u32, color.b as u32, 255);
+        b.FPDFPageObj_SetStrokeWidth(border.raw(), line);
+        b.FPDFPath_SetDrawMode(border.raw(), 0, 1);
+    }
+    border.transform([cos, sin, -sin, cos, at.x, at.y]);
+    let corners = [place(0.0, 0.0), place(w, 0.0), place(0.0, -h), place(w, -h)];
+    a.set_rect(Rect::around(corners).expect("four corners"))?;
+    a.append_object(border)?;
+    a.append_object(text)
+}
+
+impl Engine {
+    /// Places a signature image (PNG, JPEG, GIF or WebP; transparency kept)
+    /// centred in `rect`, upright as the page is shown. It is an annotation:
+    /// it can be moved or deleted, and flattening makes it part of the page.
+    pub fn add_signature(&self, doc: DocId, page: u32, rect: Rect, image: Vec<u8>) -> Result<Edited<u32>> {
+        let rect = rect.normalized();
+        AnnotSpec::Signature { rect }.validate()?;
+        let format = image::guess_format(&image).map_err(|_| {
+            Error::InvalidRequest("the signature is not a PNG, JPEG, GIF or WebP image".into())
+        })?;
+        let decoded = crate::content::decode(&image, format)?;
+        self.call(move |ws| {
+            edit_page(ws, doc, page, move |raw, geometry| {
+                let obj =
+                    crate::ffi::PageObject::adopt(raw.b, unsafe { raw.b.FPDFPageObj_NewImageObj(raw.doc) });
+                let (pw, ph) = crate::content::set_bitmap(raw, &obj, &decoded)?;
+                let placed = crate::content::place_image(obj.raw(), raw, rect, geometry.rotation, pw, ph);
+                let a = raw.create_annot(FPDF_ANNOT_STAMP)?;
+                a.set_rect(placed)?;
+                a.append_object(obj)?;
+                a.set_string("Subj", "Signature")?;
+                finish(&a, &AnnotSpec::Signature { rect: placed })?;
+                drop(a);
+                Ok(raw.annot_count() - 1)
+            })
+        })
+    }
 }
 
 /// Lays out `text` from `at` (top-left as displayed) and puts the text objects
@@ -565,6 +682,8 @@ impl AnnotSpec {
             AnnotSpec::Shape { shape: ShapeKind::Square, .. } => "square",
             AnnotSpec::Shape { shape: ShapeKind::Circle, .. } => "circle",
             AnnotSpec::Arrow { .. } => "arrow",
+            AnnotSpec::Stamp { .. } => "stamp",
+            AnnotSpec::Signature { .. } => "signature",
         }
     }
 
@@ -575,7 +694,9 @@ impl AnnotSpec {
             | AnnotSpec::TextBox { color, .. }
             | AnnotSpec::Ink { color, .. }
             | AnnotSpec::Shape { color, .. }
-            | AnnotSpec::Arrow { color, .. } => *color,
+            | AnnotSpec::Arrow { color, .. }
+            | AnnotSpec::Stamp { color, .. } => *color,
+            AnnotSpec::Signature { .. } => Color { r: 0, g: 0, b: 0 },
         }
     }
 
@@ -616,6 +737,10 @@ impl AnnotSpec {
             AnnotSpec::Arrow { from, to, color, width } => {
                 AnnotSpec::Arrow { from: p(from), to: p(to), color, width }
             }
+            AnnotSpec::Stamp { label, at, size, color, rotation } => {
+                AnnotSpec::Stamp { label, at: p(at), size, color, rotation }
+            }
+            AnnotSpec::Signature { rect } => AnnotSpec::Signature { rect: rect.translate(dx, dy) },
         }
     }
 
@@ -672,6 +797,23 @@ impl AnnotSpec {
                 }
                 if !width_ok(*width) {
                     return bad("the stroke width must be between 0.1 and 100");
+                }
+            }
+            AnnotSpec::Stamp { label, at, size, rotation, .. } => {
+                if !finite(at) || label.trim().is_empty() || label.chars().count() > 60 {
+                    return bad("a stamp needs a position and 1 to 60 characters");
+                }
+                if !(size.is_finite() && (4.0..=200.0).contains(size)) {
+                    return bad("the stamp size must be between 4 and 200");
+                }
+                if rotation.is_some_and(|r| r % 90 != 0 || r >= 360) {
+                    return bad("rotation must be 0, 90, 180 or 270");
+                }
+            }
+            AnnotSpec::Signature { rect } => {
+                let r = rect.normalized();
+                if !r.is_finite() || r.right - r.left < 1.0 || r.top - r.bottom < 1.0 {
+                    return bad("a signature needs a finite rectangle at least 1 point wide and high");
                 }
             }
             AnnotSpec::Arrow { from, to, width, .. } => {

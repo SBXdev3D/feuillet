@@ -26,6 +26,7 @@ A Rust core (`feuillet-core`) owns every PDF operation through [PDFium](https://
   - Place, move and resize images (PNG, JPEG, GIF or WebP).
   - White out an area.
   - Headers, footers, page numbers and watermarks (Pages › Headers, Footers & Watermark): text at the left, centre or right of the top and bottom of every page or a range, with `{page}`, `{pages}`, `{date}`, `{file}` and `{title}`, and a rotated, see-through watermark behind or over the content. It is part of the page, so it prints; applying again replaces it, and it can be removed.
+  - Sign and stamp (G): a signature drawn, typed in a handwriting font or taken from an image, saved on this computer for reuse, placed with a click or a dragged box; stamps (Approved, Draft, Confidential, Rejected, Final, or any text). Both are annotations: move them with Select, delete them, or flatten them. Placed signatures are images, not certified digital signatures.
   - Split into Files (Pages): each range, or every N pages, becomes its own file in a folder you choose; existing files are never overwritten.
   - Compress (File): images with more detail than their size on the page needs are downsampled (Screen 96, Standard 150 or Print 300 dpi) and stored as JPEG, or kept lossless when that is about as small; an image used on many pages stays one image. A 150 MB scan of 50 pages became 30 MB.
   - Edit a paragraph: clicking text that belongs to a block of lines opens the whole block. The new text is wrapped to the block's width, in the same font, size, colour and line spacing. Text after the block is not moved, so a block that grows can overlap it; Feuillet says when a paragraph gained lines.
@@ -54,7 +55,7 @@ A Rust core (`feuillet-core`) owns every PDF operation through [PDFium](https://
 | ⌘/Ctrl+Z, ⇧⌘/Ctrl+Z | Undo, redo (Ctrl+Y also redoes on Windows and Linux) |
 | ⌘/Ctrl+K | Command palette |
 | V, H, D, T, N | Select, Markup, Draw, Text box, Note |
-| E, I, R | Edit content, Image, Redact (Redact and White out share R) |
+| E, I, R, G | Edit content, Image, Redact (Redact and White out share R), Sign & stamp |
 | Delete or Backspace | Delete the selected annotation or image; double-click an annotation to edit its text |
 | Delete in thumbnails | Delete the picked pages; ⌘A picks every page, ⌘-click and Shift-click pick several |
 | Tab in a form | Move to the next field; Return commits a text field, Esc reverts it |
@@ -93,7 +94,7 @@ npm run check                          # svelte-check + TypeScript
 
 The core tests generate their own PDFs, including encrypted ones, so the repo ships no sample files. Set `FEUILLET_PDFIUM` to use a PDFium library somewhere other than `vendor/pdfium/`.
 
-For a scripted UI walk-through in a debug build, run the app with `FEUILLET_SMOKE=viewer` (search, selection, 600 % tiles, page jumps) `FEUILLET_SMOKE=edit:/tmp/out.pdf` (every annotation tool, undo and redo, then Save As to that path) `FEUILLET_SMOKE=forms:/tmp/out.pdf` on a form (fills every field, then rotates, inserts, drags and deletes pages, undoes, and saves) or `FEUILLET_SMOKE=content:/tmp/out.pdf` (edits and adds text, places `pic.png` from the same folder, moves it, whites out, redacts, runs a command from the palette, finds and redacts a word on every page, redacts a page as an image, edits a paragraph, and saves) `FEUILLET_SMOKE=marks:/tmp/out.pdf` (page numbers and a watermark on every page, then save), `FEUILLET_SMOKE=tools:/tmp/folder` (split every 10 pages into that folder, then compress) or `FEUILLET_SMOKE=sanitize:/tmp/out.pdf` (Remove Hidden Data from the palette, undo, redo, save). Each step logs a `feuillet ui [smoke]` line to the terminal.
+For a scripted UI walk-through in a debug build, run the app with `FEUILLET_SMOKE=viewer` (search, selection, 600 % tiles, page jumps) `FEUILLET_SMOKE=edit:/tmp/out.pdf` (every annotation tool, undo and redo, then Save As to that path) `FEUILLET_SMOKE=forms:/tmp/out.pdf` on a form (fills every field, then rotates, inserts, drags and deletes pages, undoes, and saves) or `FEUILLET_SMOKE=content:/tmp/out.pdf` (edits and adds text, places `pic.png` from the same folder, moves it, whites out, redacts, runs a command from the palette, finds and redacts a word on every page, redacts a page as an image, edits a paragraph, and saves) `FEUILLET_SMOKE=marks:/tmp/out.pdf` (page numbers and a watermark on every page, then save), `FEUILLET_SMOKE=tools:/tmp/folder` (split every 10 pages into that folder, then compress), `FEUILLET_SMOKE=sign:/tmp/out.pdf` (draws in the signature dialog without saving, places a stamp and a test signature, moves it, saves) or `FEUILLET_SMOKE=sanitize:/tmp/out.pdf` (Remove Hidden Data from the palette, undo, redo, save). Each step logs a `feuillet ui [smoke]` line to the terminal.
 
 ## Building installers
 
