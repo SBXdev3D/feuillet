@@ -43,7 +43,7 @@ Goal: lift the known limits of 1.0.
 - **Digital signatures.** Sign with a certificate (PAdES) and check existing signatures (done: Sign with Digital ID, the signatures bar, and saves that keep signatures valid).
 - **Form creation.** Add text fields, checkboxes and lists to any PDF (done: the Form tool).
 - **PDF/A.** Convert to it and check files against it (done: PDF/A Archive, for PDF/A-2b).
-- **Compare.** Show the text and visual differences between two PDFs.
+- **Compare.** Show the text and visual differences between two PDFs (done: Compare Documents, on Side by Side).
 
 ## Phase 10 · Platform and reach
 

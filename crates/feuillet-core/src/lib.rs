@@ -7,6 +7,7 @@
 mod annotate;
 mod bookmarks;
 mod colours;
+mod compare;
 mod compress;
 mod content;
 mod document;
@@ -38,6 +39,7 @@ mod text;
 
 pub use annotate::{AnnotEdit, AnnotSpec, Annotation, MarkupStyle, PageAnnotations, ShapeKind};
 pub use bookmarks::Bookmark;
+pub use compare::{Change, ChangeKind, ChangeSide, CompareProgress, Comparison, PageArea};
 pub use compress::{Compress, CompressReport};
 pub use content::{ContentObject, ObjectKind, PageContent, RedactReport};
 pub use document::{DocInfo, Metadata, OutlineItem, PageSize, parse_pdf_date};

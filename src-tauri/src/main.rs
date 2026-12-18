@@ -19,6 +19,7 @@ fn main() {
         .plugin(tauri_plugin_single_instance::init(launch::second_instance))
         .plugin(tauri_plugin_dialog::init())
         // Managed before setup: macOS can send "open this file" that early.
+        .manage(commands::CompareCancel::default())
         .manage(launch::Pending::from_args(std::env::args().skip(1), std::env::current_dir().ok()))
         .register_asynchronous_uri_scheme_protocol(protocol::SCHEME, protocol::handle)
         .setup(|app| {
@@ -99,6 +100,8 @@ fn main() {
             commands::delete_field,
             commands::pdfa_check,
             commands::pdfa_convert,
+            commands::compare_documents,
+            commands::compare_cancel,
             commands::add_link,
             commands::update_link,
             commands::delete_link,

@@ -38,6 +38,11 @@
 //                                opens the signed copy, checks the signatures
 //                                bar, then adds a note and saves: the
 //                                signature must stay valid
+//   FEUILLET_SMOKE=compare:<copy.pdf>  opens <copy.pdf> (a copy of the file),
+//                                deletes its page 5 and adds a line on page 10
+//                                without saving, compares from the palette,
+//                                steps through the changes, edits the left
+//                                one and compares again
 //   FEUILLET_SMOKE=pdfa:<folder>  PDF/A Archive from the palette: lists the
 //                                issues, converts, reopens the dialog (now
 //                                clean), undoes, and saves a converted copy
@@ -50,7 +55,8 @@
 // Each step logs a line; screenshots are taken from outside on a timer.
 
 import { tick } from "svelte";
-import { contentApi, editApi, formApi, viewerApi } from "./api";
+import { contentApi, editApi, formApi, pageApi, viewerApi } from "./api";
+import { compare, describe } from "./compare.svelte";
 import { finder } from "./finder.svelte";
 import { content } from "./content.svelte";
 import { forms, pages } from "./pages.svelte";
@@ -79,6 +85,7 @@ export async function runSmoke(mode: string, log: Log) {
   if (mode.startsWith("digisign")) return runDigitalSign(mode.slice("digisign:".length), log);
   if (mode.startsWith("fields")) return runFields(log);
   if (mode.startsWith("pdfa")) return runPdfa(mode.slice("pdfa:".length), log);
+  if (mode.startsWith("compare")) return runCompare(mode.slice("compare:".length), log);
   return runViewer(log);
 }
 
@@ -1263,6 +1270,66 @@ async function runPdfa(folder: string, log: Log) {
     await wait(800);
     const back = await editApi.pdfaCheck(viewer.doc!.id);
     step(`after undo: claimed ${back.claimed}, ${back.issues.length} issues`);
+  } catch (e) {
+    step(`error: ${e}`);
+  } finally {
+    step("done");
+  }
+}
+
+async function runCompare(other: string, log: Log) {
+  const step = (msg: string) => log("smoke", `${(performance.now() / 1000).toFixed(1)}s ${msg}`);
+  const until = async (ok: () => boolean, ms: number) => {
+    const end = performance.now() + ms;
+    while (!ok() && performance.now() < end) await wait(100);
+    return ok();
+  };
+  const bar = () => document.querySelector<HTMLElement>('[role="region"][aria-label="Compare"]');
+  const marks = () =>
+    `left ${document.querySelectorAll(".change").length - document.querySelectorAll(".pane .change").length}, right ${document.querySelectorAll(".pane .change").length}`;
+  try {
+    while (!viewer.doc) await wait(100);
+    await openedFresh();
+    await wait(600);
+    const left = viewer.doc.id;
+    await session.openPath(other);
+    await until(() => viewer.doc?.id !== left, 5000);
+    const right = viewer.doc!.id;
+    const removed = await pageApi.remove(right, [4]);
+    await editor.apply(removed);
+    const added = await contentApi.addText(right, 8, { x: 72, y: 60 }, "Reviewed by the committee", 11, "#c80000");
+    await editor.apply(added.state);
+    step(`edited the copy: ${viewer.doc!.pageCount} pages`);
+    await session.activate(left);
+    await wait(500);
+
+    const t = performance.now();
+    await palette("Compare Documents");
+    step(`beside: ${session.beside === right}`);
+    await until(() => !compare.running && !!compare.result, 60000);
+    step(`compared in ${((performance.now() - t) / 1000).toFixed(1)}s: ${compare.result?.changes.length} changes; bar: ${bar()?.querySelector('[role="status"]')?.textContent}`);
+    for (let i = 0; i < (compare.result?.changes.length ?? 0); i++) {
+      compare.select(i);
+      await wait(900);
+      step(`  ${i + 1}: ${describe(compare.current!)} · left page ${viewer.currentPage + 1} · marks ${marks()}`);
+    }
+    // Keyboard stepping wraps round.
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", altKey: true, bubbles: true }));
+    await tick();
+    step(`⌥↓ → ${compare.index + 1}`);
+
+    // An edit makes it stale; Compare Again catches up.
+    const more = await contentApi.addText(left, 0, { x: 72, y: 40 }, "Draft", 11, "#000000");
+    await editor.apply(more.state);
+    await tick();
+    const again = [...(bar()?.querySelectorAll("button") ?? [])].find((b) => b.textContent === "Compare Again");
+    step(`stale: ${compare.stale}, button: ${!!again}`);
+    again?.click();
+    await until(() => !compare.running && !compare.stale, 60000);
+    step(`again: ${compare.result?.changes.map((c) => describe(c)).join(" | ")}`);
+    compare.clear();
+    await tick();
+    step(`closed: bar ${!!bar()}, marks ${document.querySelectorAll(".change").length}`);
   } catch (e) {
     step(`error: ${e}`);
   } finally {

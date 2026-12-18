@@ -5,6 +5,8 @@
   import { pageImageUrl } from "../lib/api";
   import { session } from "../lib/stores.svelte";
   import { viewer } from "../lib/viewer.svelte";
+  import { compare } from "../lib/compare.svelte";
+  import CompareMarks from "./CompareMarks.svelte";
 
   const PAD = 12;
   const GAP = 10;
@@ -51,6 +53,16 @@
     if (box && page !== current) scroller.scrollTop = box.top - PAD;
   });
 
+  // Compare: show the selected change.
+  $effect(() => {
+    const focus = compare.besideFocus;
+    if (!focus || !scroller || !compare.shown) return;
+    const box = layout[focus.page];
+    if (!box) return;
+    const y = box.top + focus.y * box.scale;
+    if (y < scroller.scrollTop + 8 || y > scroller.scrollTop + scroller.clientHeight - 24) scroller.scrollTop = y - scroller.clientHeight / 3;
+  });
+
   onMount(() => {
     const observer = new ResizeObserver(() => {
       width = scroller.clientWidth;
@@ -72,6 +84,7 @@
     </select>
     <label title="Follow the page of the document on the left"><input type="checkbox" bind:checked={session.inStep} /> In step</label>
     <button title="Edit this one: swap the two documents" onclick={() => session.swapBeside()}>Swap</button>
+    <button title="Find what changed from the document on the left to this one" onclick={() => void compare.start()} disabled={compare.running}>Compare</button>
     <button class="close" aria-label="Close side by side" title="Close" onclick={() => session.showBeside(null)}>
       <svg viewBox="0 0 16 16" width="10" height="10" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" stroke-width="1.6" /></svg>
     </button>
@@ -93,6 +106,7 @@
               src={pageImageUrl({ doc: tab.doc.id, page: i, rev: tab.state?.rev ?? tab.doc.rev, scale: b.scale * dpr })}
               draggable="false"
             />
+            {#if compare.shown}<CompareMarks side="new" page={i} scale={b.scale} />{/if}
           </div>
         {/each}
       </div>
