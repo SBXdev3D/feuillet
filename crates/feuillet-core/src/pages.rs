@@ -262,7 +262,7 @@ fn neighbour_size(d: &OpenDocument<'_>, at: u32, count: u32) -> Result<PageSize>
 }
 
 /// A new PDF of `pages` of the document, in that order.
-fn extracted(ws: &mut crate::engine::Workspace<'_>, doc: DocId, pages: &[u32]) -> Result<Vec<u8>> {
+pub(crate) fn extracted(ws: &mut crate::engine::Workspace<'_>, doc: DocId, pages: &[u32]) -> Result<Vec<u8>> {
     let pdfium = ws.pdfium;
     let d = ws.doc(doc)?;
     let pages = check_pages(d, pages, false)?;

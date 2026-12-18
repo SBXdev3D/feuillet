@@ -505,6 +505,28 @@ pub fn open_url(url: String) -> Result<(), String> {
     cmd.arg(url).spawn().map(|_| ()).map_err(|e| e.to_string())
 }
 
+/// Prints `pages` (in that order), with or without annotations. With `to`,
+/// prints into that PDF file without showing anything (used by smoke runs).
+#[tauri::command]
+pub async fn print(
+    window: tauri::WebviewWindow,
+    state: State<'_, AppState>,
+    doc: DocId,
+    pages: Vec<u32>,
+    annotations: bool,
+    title: String,
+    to: Option<std::path::PathBuf>,
+) -> Result<crate::print::Printed, String> {
+    let pdf =
+        on_engine(state, move |e| e.print_pdf(doc, pages, annotations)).await.map_err(|e| e.to_string())?;
+    crate::print::print(window, pdf, title, to).await
+}
+
+#[tauri::command]
+pub async fn flatten(state: State<'_, AppState>, doc: DocId, pages: Vec<u32>) -> Result<Edited<u32>, Error> {
+    on_engine(state, move |e| e.flatten(doc, pages)).await
+}
+
 /// The signature saved for reuse, if any.
 #[tauri::command]
 pub fn saved_signature(signature: State<'_, Signature>) -> Option<Vec<u8>> {

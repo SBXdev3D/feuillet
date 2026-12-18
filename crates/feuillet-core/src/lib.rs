@@ -22,6 +22,7 @@ mod lowlevel;
 mod marks;
 mod pages;
 mod paragraph;
+mod print;
 mod redaction;
 mod render;
 mod sanitize;

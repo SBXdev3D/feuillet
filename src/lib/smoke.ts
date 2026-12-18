@@ -21,6 +21,11 @@
 //                                in the outline editor; a page link and a web
 //                                link drawn with the Link tool; the page link
 //                                followed with Select; Save As
+//   FEUILLET_SMOKE=print:<path>  the Print dialog (opened with the shortcut,
+//                                ranges checked, then cancelled); pages 2-3
+//                                printed through the system into <path>
+//                                without a panel ("sheet" instead of a path
+//                                opens the real print sheet); flatten and undo
 //   FEUILLET_SMOKE=sanitize:<path>  Remove Hidden Data from the palette, then
 //                                Save As to <path>
 // Each step logs a line; screenshots are taken from outside on a timer.
@@ -49,6 +54,7 @@ export async function runSmoke(mode: string, log: Log) {
   if (mode.startsWith("sign")) return runSign(mode.slice("sign:".length), log);
   if (mode.startsWith("comments")) return runComments(mode.slice("comments:".length), log);
   if (mode.startsWith("links")) return runLinks(mode.slice("links:".length), log);
+  if (mode.startsWith("print")) return runPrint(mode.slice("print:".length), log);
   return runViewer(log);
 }
 
@@ -845,6 +851,61 @@ async function runLinks(savePath: string, log: Log) {
       const info = await editApi.saveAs(doc, savePath);
       step(`saved as ${info.fileName}`);
     }
+    step("done");
+  } catch (err) {
+    step(`FAILED: ${err instanceof Error ? err.stack : String(err)}`);
+  }
+}
+
+async function runPrint(outPath: string, log: Log) {
+  const step = (msg: string) => log("smoke", `${(performance.now() / 1000).toFixed(1)}s ${msg}`);
+  try {
+    while (!viewer.doc) await wait(100);
+    await openedFresh();
+    await wait(1000);
+    const doc = viewer.doc.id;
+    await editor.add(1, { kind: "shape", shape: "square", rect: { left: 100, bottom: 300, right: 300, top: 500 }, color: "#e5484d", width: 6 }, false);
+    await editor.settle();
+
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "p", metaKey: true, ctrlKey: !/Mac/.test(navigator.platform), bubbles: true }));
+    await wait(300);
+    const dialog = document.querySelector('[role="dialog"][aria-label="Print"]');
+    step(`dialog: ${!!dialog}; ${dialog?.querySelector("label")?.textContent?.trim()}`);
+    const range = dialog?.querySelector<HTMLInputElement>('input[aria-label="Page ranges"]');
+    const printButton = () => dialog?.querySelector<HTMLButtonElement>("button.primary");
+    if (range) {
+      range.dispatchEvent(new FocusEvent("focus"));
+      range.value = "999";
+      range.dispatchEvent(new Event("input", { bubbles: true }));
+      await tick();
+      step(`"999": error "${dialog?.querySelector(".error")?.textContent}", Print enabled ${!printButton()?.disabled}`);
+      range.value = "2-3";
+      range.dispatchEvent(new Event("input", { bubbles: true }));
+      await tick();
+      step(`"2-3": Print enabled ${!printButton()?.disabled}`);
+    }
+    [...(dialog?.querySelectorAll<HTMLButtonElement>("button") ?? [])].find((b) => b.textContent === "Cancel")?.click();
+    await tick();
+
+    if (outPath === "sheet") {
+      // The real print sheet on this window; the run then ends and the app is stopped.
+      const how = await editApi.print(doc, [1, 2], true, "Smoke print");
+      step(`print sheet requested (${how})`);
+      await wait(3000);
+      step("app still running with the sheet open");
+    } else if (outPath) {
+      const t = performance.now();
+      const how = await editApi.print(doc, [1, 2], true, "Smoke print", outPath);
+      step(`printed through the system (${how}) in ${((performance.now() - t) / 1000).toFixed(1)}s`);
+    }
+
+    const flat = await editApi.flatten(doc, []);
+    await editor.apply(flat.state);
+    const left = (await editApi.listAnnots(doc, 1)).annotations.length;
+    step(`flattened ${flat.value} page(s); annotations left on page 2: ${left}`);
+    editor.undo();
+    await editor.settle();
+    step(`after undo: ${(await editApi.listAnnots(doc, 1)).annotations.length} on page 2`);
     step("done");
   } catch (err) {
     step(`FAILED: ${err instanceof Error ? err.stack : String(err)}`);

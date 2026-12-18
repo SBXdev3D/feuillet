@@ -303,6 +303,9 @@ export const editApi = {
     invoke<DocState>("update_link", { doc, page, index, rect, target }),
   deleteLink: (doc: DocId, page: number, index: number) => invoke<DocState>("delete_link", { doc, page, index }),
   openUrl: (url: string) => invoke<void>("open_url", { url }),
+  print: (doc: DocId, pages: number[], annotations: boolean, title: string, to: string | null = null) =>
+    invoke<"panel" | "viewer">("print", { doc, pages, annotations, title, to }),
+  flatten: (doc: DocId, pages: number[]) => invoke<Edited<number>>("flatten", { doc, pages }),
   addReply: (doc: DocId, page: number, parent: number, text: string) =>
     invoke<Edited<number>>("add_reply", { doc, page, parent, text }),
   setAuthor: (author: string | null) => invoke<void>("set_author", { author }),

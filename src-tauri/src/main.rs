@@ -3,6 +3,7 @@
 
 mod commands;
 mod launch;
+mod print;
 mod protocol;
 mod recent;
 mod signature;
@@ -74,6 +75,8 @@ fn main() {
             commands::remove_page_marks,
             commands::add_signature,
             commands::add_reply,
+            commands::print,
+            commands::flatten,
             commands::set_outline,
             commands::links,
             commands::add_link,
