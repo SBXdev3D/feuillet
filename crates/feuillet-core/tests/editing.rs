@@ -567,3 +567,54 @@ fn replies_and_authors() {
     assert_eq!(e.annotations(doc, 0).unwrap().annotations.len(), 4);
     e.close(doc).unwrap();
 }
+
+#[test]
+fn flatten_and_print() {
+    use feuillet_core::{AnnotSpec, ShapeKind};
+    let e = engine();
+    let pdf = PdfBuilder::new()
+        .page(300.0, 400.0)
+        .page(300.0, 400.0)
+        .raw_content("0 0 1 rg 20 20 60 60 re f\n")
+        .build();
+    let doc = e.open_bytes(pdf, None).unwrap().id;
+    let red = Color { r: 230, g: 20, b: 20 };
+    let area = Rect { left: 100.0, bottom: 200.0, right: 220.0, top: 300.0 };
+    e.add_annotation(
+        doc,
+        0,
+        AnnotSpec::Shape { shape: ShapeKind::Square, rect: area, color: red, width: 6.0 },
+    )
+    .unwrap();
+    let reds = |doc, page| {
+        count_in(&render_rgb(doc, page, 1.0), area, |p: &[u8]| p[0] > 180 && p[1] < 90 && p[2] < 90)
+    };
+
+    // The print copy: chosen pages in order; annotations drawn in or left out.
+    for (with, expect_red) in [(true, true), (false, false)] {
+        let bytes = e.print_pdf(doc, vec![1, 0], with).unwrap();
+        let info = e.open_bytes(bytes, None).unwrap();
+        let copy = info.id;
+        assert_eq!(info.pages.len(), 2);
+        assert!(e.annotations(copy, 1).unwrap().annotations.is_empty(), "flattened");
+        assert_eq!(reds(copy, 1) > 300, expect_red, "annotations={with}");
+        let blue = count_in(
+            &render_rgb(copy, 0, 1.0),
+            Rect { left: 20.0, bottom: 20.0, right: 80.0, top: 80.0 },
+            |p: &[u8]| p[2] > 180 && p[0] < 60,
+        );
+        assert!(blue > 2000, "page 2 printed first");
+        e.close(copy).unwrap();
+    }
+    assert_eq!(e.annotations(doc, 0).unwrap().annotations.len(), 1, "the open document is untouched");
+    assert!(e.print_pdf(doc, vec![5], true).is_err());
+
+    // Flattening: the drawing stays, the annotation goes; undo brings it back.
+    let before = reds(doc, 0);
+    assert_eq!(e.flatten(doc, vec![]).unwrap().value, 1);
+    assert!(e.annotations(doc, 0).unwrap().annotations.is_empty());
+    assert!(reds(doc, 0) >= before * 9 / 10, "{before}");
+    e.undo(doc).unwrap();
+    assert_eq!(e.annotations(doc, 0).unwrap().annotations.len(), 1);
+    e.close(doc).unwrap();
+}

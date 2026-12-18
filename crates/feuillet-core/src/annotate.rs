@@ -362,7 +362,7 @@ fn edit_page<R>(
 
 /// PDFium builds missing appearance streams when it draws a page; a 1 × 1
 /// render is enough.
-fn generate_appearances(page: &PdfPage<'_>) -> Result<()> {
+pub(crate) fn generate_appearances(page: &PdfPage<'_>) -> Result<()> {
     let config = PdfRenderConfig::new().set_fixed_size(1, 1).render_annotations(true);
     page.render_with_config(&config)?;
     Ok(())

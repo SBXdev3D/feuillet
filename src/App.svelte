@@ -3,7 +3,8 @@
   import { getCurrentWebview } from "@tauri-apps/api/webview";
   import { getCurrentWindow } from "@tauri-apps/api/window";
   import { listen } from "@tauri-apps/api/event";
-  import { api } from "./lib/api";
+  import { ask } from "@tauri-apps/plugin-dialog";
+  import { api, editApi } from "./lib/api";
   import { session, setTitle } from "./lib/stores.svelte";
   import { viewer } from "./lib/viewer.svelte";
   import { TOOL_LABELS, editor, type Tool } from "./lib/editor.svelte";
@@ -25,6 +26,7 @@
   import CompressDialog from "./components/CompressDialog.svelte";
   import SplitDialog from "./components/SplitDialog.svelte";
   import SignatureDialog from "./components/SignatureDialog.svelte";
+  import PrintDialog from "./components/PrintDialog.svelte";
   import { finder } from "./lib/finder.svelte";
 
   let sidebarOpen = $state(true);
@@ -33,6 +35,7 @@
   let sanitizeOpen = $state(false);
   let marksOpen = $state(false);
   let compressOpen = $state(false);
+  let printOpen = $state(false);
   let splitOpen = $state(false);
   let searchBar: SearchBar | undefined = $state();
   let paletteOpen = $state(false);
@@ -52,7 +55,7 @@
 
   $effect(() => {
     viewer.setDoc(session.doc);
-    if (!session.doc) infoOpen = sanitizeOpen = marksOpen = compressOpen = splitOpen = false;
+    if (!session.doc) infoOpen = sanitizeOpen = marksOpen = compressOpen = splitOpen = printOpen = false;
   });
 
   // Find and Redact belongs to the open document.
@@ -213,10 +216,27 @@
       },
       { id: "split", group: "Pages", label: "Split into Files…", enabled: doc, run: () => (splitOpen = true) },
       { id: "compress", group: "File", label: "Compress…", enabled: doc, run: () => (compressOpen = true) },
+      { id: "print", group: "File", label: "Print…", keys: `${modKey}P`, enabled: doc, run: () => (printOpen = true) },
+      { id: "flatten", group: "File", label: "Flatten Annotations…", enabled: doc, run: () => void flattenAll() },
       { id: "merge", group: "Pages", label: "Insert Pages from PDF…", enabled: doc, run: () => pages.merge() },
       { id: "extract", group: "Pages", label: "Save Pages as PDF…", enabled: doc, run: () => pages.extract() },
       { id: "delete-pages", group: "Pages", label: "Delete Pages", enabled: doc && (viewer.doc?.pageCount ?? 0) > 1, run: () => pages.remove() },
     ];
+  }
+
+  async function flattenAll() {
+    const ok = await ask(
+      "Annotations, stamps, signatures and form fields become part of the pages, as they print. They can no longer be moved, edited or filled in. Replies and hidden notes are removed. You can undo this until you close the document.",
+      { title: "Flatten Annotations?", kind: "warning", okLabel: "Flatten", cancelLabel: "Cancel" },
+    );
+    if (!ok) return;
+    await editor.run(async (doc) => {
+      const res = await editApi.flatten(doc, []);
+      await editor.apply(res.state);
+      editor.notice = res.value
+        ? `Flattened ${res.value} ${res.value === 1 ? "page" : "pages"}. Save to keep it.`
+        : "There was nothing to flatten.";
+    });
   }
 
   function onKeydown(event: KeyboardEvent) {
@@ -270,6 +290,11 @@
       return;
     }
 
+    if (session.doc && key === "p" && !event.shiftKey) {
+      event.preventDefault();
+      printOpen = true;
+      return;
+    }
     if (key === "o" && !event.shiftKey) {
       event.preventDefault();
       void session.chooseFile();
@@ -362,6 +387,9 @@
 
   {#if editor.signatureDialog}
     <SignatureDialog onClose={() => (editor.signatureDialog = false)} />
+  {/if}
+  {#if printOpen && session.doc}
+    <PrintDialog onClose={() => (printOpen = false)} />
   {/if}
   {#if compressOpen && session.doc}
     <CompressDialog onClose={() => (compressOpen = false)} />
