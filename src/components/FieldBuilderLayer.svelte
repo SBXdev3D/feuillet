@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { radiogroup } from "../lib/a11y.svelte";
   // The Form tool: drag a box to add a field, or click a field to change or
   // delete it. Filling fields is the Select tool's job (FormLayer).
   import { tick } from "svelte";
@@ -235,7 +236,7 @@
       onkeydown={keys}
     >
       {#if editable}
-        <div class="kinds" role="radiogroup" aria-label="Kind">
+        <div class="kinds" use:radiogroup role="radiogroup" aria-label="Kind">
           {#each Object.keys(LABELS) as Kind[] as k (k)}
             <button
               role="radio"

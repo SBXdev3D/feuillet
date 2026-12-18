@@ -4,6 +4,7 @@
   import { fromView, toView, viewRectToPdf } from "../lib/geometry";
   import { viewer } from "../lib/viewer.svelte";
   import TextPromptBox from "./TextPromptBox.svelte";
+  import { Nudge, announcer, arrowStep, describeAnnotation } from "../lib/a11y.svelte";
 
   let { index }: { index: number } = $props();
 
@@ -79,6 +80,46 @@
     const from = toPdf(d.start);
     const to = toPdf(local(e));
     if (from && to) void editor.update(index, d.index, { op: "move", dx: to.x - from.x, dy: to.y - from.y });
+  }
+
+  // ---- The keyboard: Tab to an annotation, Enter to edit its text, arrows to
+  // move it (Shift: 10 points), Delete to remove it --------------------------------
+
+  const nudge = new Nudge((key, dx, dy) => {
+    if (!listed) return;
+    const a = fromView(listed.geometry, 0, 0);
+    const b = fromView(listed.geometry, dx, dy);
+    refocus = key;
+    void editor.update(index, key, { op: "move", dx: b.x - a.x, dy: b.y - a.y });
+    announcer.say(`Moved ${Math.round(Math.hypot(dx, dy))} points`);
+  });
+
+  // The list reloads after a move: keep the keyboard on the same annotation.
+  let refocus = $state<number | null>(null);
+  $effect(() => {
+    void boxes;
+    const want = refocus;
+    if (want === null || !layer) return;
+    const el = layer.querySelector<HTMLElement>(`[data-annot="${want}"]`);
+    if (el && document.activeElement !== el && !editor.busy) {
+      el.focus();
+      refocus = null;
+    }
+  });
+
+  function onBoxKey(e: KeyboardEvent, a: Annotation) {
+    if (tool !== "select") return;
+    const step = arrowStep(e);
+    if (step && !e.altKey && !e.metaKey && !e.ctrlKey) {
+      e.preventDefault();
+      e.stopPropagation();
+      editor.selected = { page: index, index: a.index };
+      nudge.add(a.index, step.dx, step.dy);
+    } else if (e.key === "Enter" || e.key === " ") {
+      e.preventDefault();
+      nudge.flush();
+      editText(a);
+    }
   }
 
   function editText(a: Annotation) {
@@ -197,8 +238,20 @@
       style:top="{b.y}px"
       style:width="{b.w}px"
       style:height="{b.h}px"
-      style:transform={moving ? `translate(${drag!.dx}px, ${drag!.dy}px)` : null}
+      style:transform={moving
+        ? `translate(${drag!.dx}px, ${drag!.dy}px)`
+        : nudge.key === b.a.index
+          ? `translate(${nudge.dx * scale}px, ${nudge.dy * scale}px)`
+          : null}
       title={b.a.contents ?? ""}
+      role="button"
+      data-annot={b.a.index}
+      tabindex={tool === "select" ? 0 : -1}
+      aria-label={describeAnnotation(b.a)}
+      aria-describedby="annot-keys"
+      onfocus={() => tool === "select" && (editor.selected = { page: index, index: b.a.index })}
+      onblur={() => nudge.flush()}
+      onkeydown={(e) => onBoxKey(e, b.a)}
       onpointerdown={(e) => startDrag(e, b.a)}
       onpointermove={moveDrag}
       onpointerup={endDrag}
@@ -269,6 +322,10 @@
   .box.movable:hover {
     outline: 1px solid var(--accent);
     outline-offset: 1px;
+  }
+  .box:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 3px;
   }
   .box.selected {
     outline: 1.5px solid var(--accent);

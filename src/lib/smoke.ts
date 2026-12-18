@@ -38,6 +38,10 @@
 //                                opens the signed copy, checks the signatures
 //                                bar, then adds a note and saves: the
 //                                signature must stay valid
+//   FEUILLET_SMOKE=a11y           high contrast on and off from the palette;
+//                                a note reached and moved with the keyboard,
+//                                then deleted; a page object moved; arrows in
+//                                a radio group; unnamed controls counted
 //   FEUILLET_SMOKE=compare:<copy.pdf>  opens <copy.pdf> (a copy of the file),
 //                                deletes its page 5 and adds a line on page 10
 //                                without saving, compares from the palette,
@@ -57,6 +61,7 @@
 import { tick } from "svelte";
 import { contentApi, editApi, formApi, pageApi, viewerApi } from "./api";
 import { compare, describe } from "./compare.svelte";
+import { announcer, contrast } from "./a11y.svelte";
 import { finder } from "./finder.svelte";
 import { content } from "./content.svelte";
 import { forms, pages } from "./pages.svelte";
@@ -86,6 +91,7 @@ export async function runSmoke(mode: string, log: Log) {
   if (mode.startsWith("fields")) return runFields(log);
   if (mode.startsWith("pdfa")) return runPdfa(mode.slice("pdfa:".length), log);
   if (mode.startsWith("compare")) return runCompare(mode.slice("compare:".length), log);
+  if (mode.startsWith("a11y")) return runA11y(log);
   return runViewer(log);
 }
 
@@ -1330,6 +1336,95 @@ async function runCompare(other: string, log: Log) {
     compare.clear();
     await tick();
     step(`closed: bar ${!!bar()}, marks ${document.querySelectorAll(".change").length}`);
+  } catch (e) {
+    step(`error: ${e}`);
+  } finally {
+    step("done");
+  }
+}
+
+async function runA11y(log: Log) {
+  const step = (msg: string) => log("smoke", `${(performance.now() / 1000).toFixed(1)}s ${msg}`);
+  const until = async (ok: () => boolean, ms: number) => {
+    const end = performance.now() + ms;
+    while (!ok() && performance.now() < end) await wait(100);
+    return ok();
+  };
+  const key = (el: Element, k: string, opts: KeyboardEventInit = {}) =>
+    el.dispatchEvent(new KeyboardEvent("keydown", { key: k, bubbles: true, cancelable: true, ...opts }));
+  const unnamed = () =>
+    [...document.querySelectorAll<HTMLElement>('button, [role="button"], [role="radio"], input, select, textarea')]
+      .filter((el) => el.offsetParent !== null || el.getClientRects().length)
+      .filter((el) => {
+        const name = el.getAttribute("aria-label") ?? el.getAttribute("aria-labelledby") ?? el.textContent?.trim() ?? "";
+        const labelled = el.closest("label") !== null || (el.id && document.querySelector(`label[for="${el.id}"]`));
+        return !name && !labelled && (el as HTMLInputElement).type !== "hidden";
+      })
+      .map((el) => el.outerHTML.slice(0, 90));
+  try {
+    while (!viewer.doc) await wait(100);
+    await openedFresh();
+    await wait(800);
+    const doc = viewer.doc.id;
+
+    // High contrast.
+    const textColor = () => getComputedStyle(document.documentElement).getPropertyValue("--text").trim();
+    const before = textColor();
+    await palette("Turn High Contrast On");
+    step(`contrast: class ${document.documentElement.classList.contains("high-contrast")}, --text ${before} → ${textColor()}, said "${announcer.message}"`);
+    await palette("Turn High Contrast Off");
+    step(`contrast off: ${!document.documentElement.classList.contains("high-contrast")}, mode ${contrast.mode}`);
+
+    // A note, reached with the keyboard.
+    const added = await editApi.addAnnot(doc, 0, { kind: "note", at: { x: 300, y: 600 }, text: "Check the totals", color: "#ffd400" });
+    await editor.apply(added.state);
+    await editor.load(0);
+    await wait(500);
+    const box = () => document.querySelector<HTMLElement>('.page[data-page="1"] .annot-layer [role="button"][tabindex="0"]');
+    await until(() => !!box(), 3000);
+    const b = box()!;
+    b.focus();
+    await tick();
+    step(`focused: "${b.getAttribute("aria-label")}", selected ${editor.selected?.index === added.value}, focus inside ${document.activeElement === b}`);
+    const rectOf = () => editor.annots.get(0)?.annotations.find((a) => a.index === added.value)?.rect;
+    const r0 = rectOf()!;
+    key(b, "ArrowRight", { shiftKey: true });
+    key(b, "ArrowRight", { shiftKey: true });
+    key(b, "ArrowDown");
+    await wait(1200);
+    const r1 = rectOf()!;
+    step(`moved by ${(r1.left - r0.left).toFixed(1)}, ${(r1.top - r0.top).toFixed(1)} (want 20, -1); one undo step: ${editor.docState?.canUndo}; said "${announcer.message}"; still focused ${document.activeElement?.getAttribute("role") === "button"}`);
+    key(document.activeElement ?? b, "Delete");
+    await wait(800);
+    step(`deleted: ${!editor.annots.get(0)?.annotations.some((a) => a.index === added.value)}`);
+
+    // A page object, with the Edit Content tool.
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "e", bubbles: true }));
+    await wait(1200);
+    const obj = document.querySelector<HTMLElement>('.page[data-page="1"] .content-layer [role="button"]');
+    if (obj) {
+      obj.focus();
+      const label = obj.getAttribute("aria-label");
+      const left = obj.getBoundingClientRect().left;
+      key(obj, "ArrowRight", { shiftKey: true });
+      await wait(1500);
+      const again = document.querySelector<HTMLElement>('.page[data-page="1"] .content-layer [role="button"]');
+      step(`object "${label}" moved ${((again?.getBoundingClientRect().left ?? left) - left).toFixed(0)} px right; undo ${editor.docState?.canUndo}; still focused ${document.activeElement?.closest(".content-layer") !== null}`);
+    } else step("no page object on page 1");
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+
+    // Radio groups follow the arrow keys.
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "h", bubbles: true }));
+    await wait(400);
+    const radios = [...document.querySelectorAll<HTMLElement>('[aria-label="Markup style"] [role="radio"]')];
+    const first = editor.tool;
+    radios.find((r) => r.getAttribute("aria-checked") === "true")?.focus();
+    key(document.activeElement!, "ArrowRight");
+    await tick();
+    step(`radio: ${first} → ${editor.tool}; tab stops ${radios.filter((r) => r.tabIndex === 0).length} of ${radios.length}`);
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "v", bubbles: true }));
+    await wait(300);
+    step(`page label: ${document.querySelector('.page[data-page="1"]')?.getAttribute("aria-label")}; unnamed controls: ${JSON.stringify(unnamed())}`);
   } catch (e) {
     step(`error: ${e}`);
   } finally {

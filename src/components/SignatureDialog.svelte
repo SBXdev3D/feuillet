@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { radiogroup } from "../lib/a11y.svelte";
   // Create the signature kept for reuse: drawn, typed or from an image.
   import { open as openDialog } from "@tauri-apps/plugin-dialog";
   import { onMount } from "svelte";
@@ -181,7 +182,7 @@
   <div class="sheet" role="dialog" aria-modal="true" aria-label="Signature" tabindex="-1">
     <h1>Your Signature</h1>
     <p class="lede">Kept on this computer and reused each time you sign. Placed signatures are images, not certified digital signatures.</p>
-    <div class="segmented" role="radiogroup" aria-label="How">
+    <div class="segmented" use:radiogroup role="radiogroup" aria-label="How">
       {#each [["draw", "Draw"], ["type", "Type"], ["image", "Image"]] as [id, label] (id)}
         <button role="radio" aria-checked={mode === id} class:on={mode === id} onclick={() => (mode = id as Mode)}>{label}</button>
       {/each}

@@ -174,6 +174,12 @@ The page is the interface. Everything else stays quiet, thin and out of the way.
 - Single-letter tool keys: V select, H highlight, D draw, T text box, N note, E edit content, I image, R redact.
 - Ctrl/⌘+Z / Shift+Z for undo and redo; Ctrl/⌘+F to search; Ctrl/⌘ with + or − to zoom.
 
+**Accessibility** (`src/lib/a11y.svelte.ts`)
+
+- Annotations (Select tool) and page objects (Edit content) are focusable buttons named by what they are and say; Enter edits, arrow keys nudge (presses are gathered into one move once the keys rest, so a held key is one undo step), + and − resize images, Delete removes. Focus returns to the item after the page's list reloads.
+- One polite live region reads out results such as moves; radio groups take arrow keys with one tab stop.
+- High contrast is a class on the root that swaps the colour variables, set from `prefers-contrast: more` unless the palette's override is saved in local storage. `forced-colors` keeps marks and selections as system-coloured outlines, and `prefers-reduced-motion` stops transitions.
+
 ## Project structure
 
 One repository holds a Cargo workspace and the UI package.

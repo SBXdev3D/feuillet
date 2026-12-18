@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { radiogroup } from "../lib/a11y.svelte";
   // Links on the page. With Select, a click follows one. With the Link tool,
   // drag a box to add a link, or click one to change or delete it.
   import { tick } from "svelte";
@@ -181,7 +182,7 @@
       onpointerdown={(e) => e.stopPropagation()}
       onkeydown={keys}
     >
-      <div class="kinds" role="radiogroup" aria-label="Link to">
+      <div class="kinds" use:radiogroup role="radiogroup" aria-label="Link to">
         <button role="radio" aria-checked={draft.target.kind === "page"} class:on={draft.target.kind === "page"} onclick={() => setKind("page")}>Page</button>
         <button role="radio" aria-checked={draft.target.kind === "uri"} class:on={draft.target.kind === "uri"} onclick={() => setKind("uri")}>Web or e-mail</button>
       </div>

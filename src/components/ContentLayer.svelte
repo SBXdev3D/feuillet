@@ -9,6 +9,7 @@
   import { toView, viewRectToPdf, type ViewRect } from "../lib/geometry";
   import { session } from "../lib/stores.svelte";
   import { viewer } from "../lib/viewer.svelte";
+  import { Nudge, announcer, arrowStep, describeObject } from "../lib/a11y.svelte";
 
   let { index }: { index: number } = $props();
 
@@ -138,6 +139,55 @@
     if (r) void content.move({ page: index, index: d.o.index }, r);
   }
 
+  // ---- The keyboard: Tab to an object, Enter to edit text, arrows to move it
+  // (Shift: 10 points), + and - to resize an image, Delete to remove it -------------
+
+  const nudge = new Nudge((key, dx, dy) => {
+    const b = boxes.find((x) => x.o.index === key);
+    if (!b) return;
+    const r = toPdf({ x: b.x + dx * scale, y: b.y + dy * scale, width: b.w, height: b.h });
+    refocus = key;
+    if (r) void content.move({ page: index, index: key }, r);
+    announcer.say(`Moved ${Math.round(Math.hypot(dx, dy))} points`);
+  });
+
+  // The objects reload after a move: keep the keyboard on the same one.
+  let refocus = $state<number | null>(null);
+  $effect(() => {
+    void boxes;
+    const want = refocus;
+    if (want === null || !layer) return;
+    const el = layer.querySelector<HTMLElement>(`[data-object="${want}"]`);
+    if (el && document.activeElement !== el && !editor.busy) {
+      el.focus();
+      refocus = null;
+    }
+  });
+
+  function onObjectKey(e: KeyboardEvent, b: { o: ContentObject; x: number; y: number; w: number; h: number }) {
+    if (e.target !== e.currentTarget) return;
+    const step = arrowStep(e);
+    if (step && !e.altKey && !e.metaKey && !e.ctrlKey) {
+      e.preventDefault();
+      e.stopPropagation();
+      content.selected = { page: index, index: b.o.index };
+      nudge.add(b.o.index, step.dx, step.dy);
+    } else if ((e.key === "Enter" || e.key === " ") && b.o.kind === "text") {
+      e.preventDefault();
+      nudge.flush();
+      content.selected = { page: index, index: b.o.index };
+      void content.beginEdit(index, b.o.index);
+    } else if ((e.key === "+" || e.key === "=" || e.key === "-") && b.o.kind === "image") {
+      e.preventDefault();
+      nudge.flush();
+      const k = e.key === "-" ? 1 / 1.1 : 1.1;
+      const r = toPdf({ x: b.x, y: b.y, width: b.w * k, height: b.h * k });
+      refocus = b.o.index;
+      if (r) void content.move({ page: index, index: b.o.index }, r);
+      announcer.say(e.key === "-" ? "Smaller" : "Larger");
+    }
+  }
+
   // ---- Editing a text run in place -----------------------------------------------
 
   const editingBox = $derived.by(() => {
@@ -230,7 +280,16 @@
       style:top="{moving?.y ?? b.y}px"
       style:width="{moving?.width ?? b.w}px"
       style:height="{moving?.height ?? b.h}px"
+      style:transform={nudge.key === b.o.index ? `translate(${nudge.dx * scale}px, ${nudge.dy * scale}px)` : null}
       title={b.o.kind === "text" ? `${b.o.font ?? "Text"}, ${Math.round((b.o.size ?? 0) * 10) / 10} pt` : `Image, ${b.o.pixels?.[0]} × ${b.o.pixels?.[1]} px`}
+      role="button"
+      data-object={b.o.index}
+      tabindex="0"
+      aria-label={describeObject(b.o)}
+      aria-describedby="object-keys"
+      onfocus={() => (content.selected = { page: index, index: b.o.index })}
+      onblur={() => nudge.flush()}
+      onkeydown={(e) => onObjectKey(e, b)}
       onpointerdown={(e) => onObjectDown(e, b.o, { x: b.x, y: b.y, width: b.w, height: b.h })}
     >
       {#if b.o.kind === "image" && isSelected(b.o)}

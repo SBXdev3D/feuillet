@@ -108,3 +108,99 @@ kbd {
   font-size: 12px;
   color: var(--muted);
 }
+
+/* Read by screen readers, not shown. */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* High contrast: the system's "Increase contrast", or View › Turn High
+   Contrast On. Solid lines, full-strength text, a darker accent and thicker
+   focus rings. */
+:root.high-contrast {
+  --canvas: #e4e4e6;
+  --surface: #ffffff;
+  --surface-hover: #e0e0e4;
+  --line: #000000;
+  --text: #000000;
+  --muted: #2b2b30;
+  --accent: #0033cc;
+  --accent-soft: rgba(0, 51, 204, 0.2);
+  --danger: #a00020;
+  --selection: rgba(0, 51, 204, 0.4);
+  --page-edge: #000000;
+  --shadow: none;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root.high-contrast {
+    --canvas: #000000;
+    --surface: #0d0d0f;
+    --surface-hover: #26262b;
+    --line: #ffffff;
+    --text: #ffffff;
+    --muted: #d6d6dc;
+    --accent: #9db4ff;
+    --accent-soft: rgba(157, 180, 255, 0.28);
+    --danger: #ff8a9a;
+    --selection: rgba(157, 180, 255, 0.45);
+    --page-edge: #ffffff;
+  }
+}
+
+:root.high-contrast :focus-visible {
+  outline-width: 3px;
+  outline-offset: 2px;
+}
+
+:root.high-contrast button:not(.primary):not(:disabled) {
+  border-color: var(--line);
+}
+
+:root.high-contrast button:disabled {
+  opacity: 0.6;
+  border-style: dashed;
+}
+
+:root.high-contrast input,
+:root.high-contrast select,
+:root.high-contrast textarea {
+  border-color: var(--line);
+}
+
+/* Windows forced colours: the system picks every colour. Keep page marks,
+   selections and focus visible as outlines, since backgrounds are dropped. */
+@media (forced-colors: active) {
+  :focus-visible {
+    outline: 3px solid Highlight;
+  }
+  .change,
+  .mark,
+  .proposed,
+  .box.selected,
+  .obj.selected {
+    forced-color-adjust: none;
+    outline: 2px solid Highlight;
+  }
+  button.primary {
+    border-color: ButtonText;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
