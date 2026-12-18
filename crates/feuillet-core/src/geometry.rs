@@ -86,7 +86,7 @@ impl From<PdfRect> for Rect {
 }
 
 /// An axis-aligned rectangle in view space.
-#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct ViewRect {
     pub x: f32,
     pub y: f32,

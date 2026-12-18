@@ -29,6 +29,10 @@
 //   FEUILLET_SMOKE=tabs:<pdf>    opens <pdf> in a second tab; switching keeps
 //                                each tab's page, edits and undo; side by side
 //                                in step and swapped; closing a tab
+//   FEUILLET_SMOKE=ocr:<word>    on a scanned file: Recognize Text from the
+//                                palette (downloading the models if needed),
+//                                Cancel mid-run, then all pages; <word> is
+//                                searched for; a second run skips every page
 //   FEUILLET_SMOKE=sanitize:<path>  Remove Hidden Data from the palette, then
 //                                Save As to <path>
 // Each step logs a line; screenshots are taken from outside on a timer.
@@ -59,6 +63,7 @@ export async function runSmoke(mode: string, log: Log) {
   if (mode.startsWith("links")) return runLinks(mode.slice("links:".length), log);
   if (mode.startsWith("print")) return runPrint(mode.slice("print:".length), log);
   if (mode.startsWith("tabs")) return runTabs(mode.slice("tabs:".length), log);
+  if (mode.startsWith("ocr")) return runOcr(mode.slice("ocr:".length), log);
   return runViewer(log);
 }
 
@@ -971,6 +976,63 @@ async function runTabs(second: string, log: Log) {
     await settled();
     step(`closed ${closing}: ${session.tabs.length} tab(s), active ${name()}, beside ${session.beside}, tab bar ${!!document.querySelector(".tabbar")}`);
     step(`page after return: ${viewer.currentPage + 1}`);
+    step("done");
+  } catch (err) {
+    step(`FAILED: ${err instanceof Error ? err.stack : String(err)}`);
+  }
+}
+
+async function runOcr(word: string, log: Log) {
+  const step = (msg: string) => log("smoke", `${(performance.now() / 1000).toFixed(1)}s ${msg}`);
+  const dialog = () => document.querySelector('[role="dialog"][aria-label="Recognize Text"]');
+  const primary = () => dialog()?.querySelector<HTMLButtonElement>("button.primary");
+  const until = async (ok: () => boolean, ms: number) => {
+    const end = performance.now() + ms;
+    while (!ok() && performance.now() < end) await wait(100);
+    return ok();
+  };
+  try {
+    while (!viewer.doc) await wait(100);
+    await openedFresh();
+    await wait(800);
+    const doc = viewer.doc.id;
+    const before = await viewerApi.search(doc, word, { matchCase: false, wholeWord: false });
+    step(`before: "${word}" found ${before.hits.length} times`);
+
+    await palette("Recognize Text");
+    await until(() => !!primary(), 3000);
+    if (primary()?.textContent?.startsWith("Download")) {
+      step(`models missing; ${primary()!.textContent}`);
+      const t = performance.now();
+      primary()!.click();
+      const ok = await until(() => primary()?.textContent === "Recognize Text", 120000);
+      step(`downloaded: ${ok} in ${((performance.now() - t) / 1000).toFixed(1)}s`);
+    } else step("models already installed");
+
+    // Cancel during a run: nothing is written.
+    const undoBefore = editor.docState?.canUndo;
+    primary()!.click();
+    await until(() => !!dialog()?.querySelector('[role="status"]')?.textContent?.includes("Reading page"), 10000);
+    [...(dialog()?.querySelectorAll<HTMLButtonElement>("button") ?? [])].find((b) => b.textContent === "Cancel")?.click();
+    await until(() => !primary()?.disabled, 20000);
+    step(`cancelled: dialog open ${!!dialog()}, can undo ${editor.docState?.canUndo} (was ${undoBefore})`);
+
+    // The real run.
+    const t = performance.now();
+    primary()!.click();
+    await until(() => !dialog(), 120000);
+    step(`run: ${((performance.now() - t) / 1000).toFixed(1)}s; notice: ${editor.notice}; error: ${editor.error}`);
+    const after = await viewerApi.search(doc, word, { matchCase: false, wholeWord: false });
+    step(`after: "${word}" found ${after.hits.length} times, on pages ${[...new Set(after.hits.map((h) => h.page + 1))].join(",")}`);
+    const text = await viewerApi.pageText(doc, 0);
+    step(`page 1 text starts: ${JSON.stringify(text.runs.map((r) => r.text).join(" ").slice(0, 120))}`);
+
+    // Again: every page now has text.
+    await palette("Recognize Text");
+    await until(() => primary()?.textContent === "Recognize Text", 3000);
+    primary()!.click();
+    await until(() => !dialog(), 60000);
+    step(`second run: ${editor.notice}`);
     step("done");
   } catch (err) {
     step(`FAILED: ${err instanceof Error ? err.stack : String(err)}`);
