@@ -1446,7 +1446,7 @@ dependencies = [
 
 [[package]]
 name = "feuillet"
-version = "2.0.0"
+version = "2.1.0"
 dependencies = [
  "feuillet-core",
  "objc2",
@@ -1465,7 +1465,7 @@ dependencies = [
 
 [[package]]
 name = "feuillet-cli"
-version = "2.0.0"
+version = "2.1.0"
 dependencies = [
  "clap",
  "feuillet-core",
@@ -1477,7 +1477,7 @@ dependencies = [
 
 [[package]]
 name = "feuillet-core"
-version = "2.0.0"
+version = "2.1.0"
 dependencies = [
  "cms",
  "der",
