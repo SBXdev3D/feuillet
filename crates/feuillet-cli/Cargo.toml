@@ -1,0 +1,22 @@
+[package]
+name = "feuillet-cli"
+description = "Merge, split, rotate, redact and flatten PDFs from the command line, with Feuillet's engine"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[[bin]]
+name = "feuillet-cli"
+path = "src/main.rs"
+
+[dependencies]
+feuillet-core.workspace = true
+clap = { version = "4", features = ["derive"] }
+
+[dev-dependencies]
+flate2 = "1"
+image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
+md-5 = "0.11"
+png = "0.18"

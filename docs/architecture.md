@@ -185,6 +185,7 @@ feuillet/
     src/engine.rs  document.rs  render.rs  text.rs  search.rs
     src/annotate.rs  content.rs  forms.rs  pages.rs  history.rs  fonts.rs
     tests/                sample PDFs + integration tests
+  crates/feuillet-cli/    command-line tool (clap) on feuillet-core
   src-tauri/              app shell
     src/main.rs  commands.rs  protocol.rs  state.rs
     tauri.conf.json  capabilities/

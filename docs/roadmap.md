@@ -47,7 +47,7 @@ Goal: lift the known limits of 1.0.
 
 ## Phase 10 · Platform and reach
 
-- **A command-line tool** on `feuillet-core`: merge, split, rotate, redact and flatten.
+- **A command-line tool** on `feuillet-core`: merge, split, rotate, redact and flatten (done: `feuillet-cli`, also with info, extract and compress).
 - **Accessibility.** Screen-reader labels, keyboard access to annotations and page objects, and high-contrast mode.
 - **A translated interface**, French first.
 
