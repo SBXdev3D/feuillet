@@ -24,7 +24,8 @@
 //   FEUILLET_SMOKE=print:<path>  the Print dialog (opened with the shortcut,
 //                                ranges checked, then cancelled); pages 2-3
 //                                printed through the system into <path>
-//                                without a panel; flatten and undo
+//                                without a panel ("sheet" instead of a path
+//                                opens the real print sheet); flatten and undo
 //   FEUILLET_SMOKE=sanitize:<path>  Remove Hidden Data from the palette, then
 //                                Save As to <path>
 // Each step logs a line; screenshots are taken from outside on a timer.
@@ -886,7 +887,13 @@ async function runPrint(outPath: string, log: Log) {
     [...(dialog?.querySelectorAll<HTMLButtonElement>("button") ?? [])].find((b) => b.textContent === "Cancel")?.click();
     await tick();
 
-    if (outPath) {
+    if (outPath === "sheet") {
+      // The real print sheet on this window; the run then ends and the app is stopped.
+      const how = await editApi.print(doc, [1, 2], true, "Smoke print");
+      step(`print sheet requested (${how})`);
+      await wait(3000);
+      step("app still running with the sheet open");
+    } else if (outPath) {
       const t = performance.now();
       const how = await editApi.print(doc, [1, 2], true, "Smoke print", outPath);
       step(`printed through the system (${how}) in ${((performance.now() - t) / 1000).toFixed(1)}s`);
