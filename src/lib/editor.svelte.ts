@@ -2,6 +2,7 @@
 // selection, and the undo/redo/dirty state. Edits run one at a time.
 
 import { SvelteMap } from "svelte/reactivity";
+import { t } from "./i18n.svelte";
 import {
   contentApi,
   editApi,
@@ -99,6 +100,13 @@ class Editor {
   lastRedact = $state<RedactTool>("redact");
   lastSign = $state<SignTool>("sign");
   stampLabel = $state("Approved");
+
+  /** The stamp's text as placed: a preset in the interface's language, or
+   * what was typed. */
+  stampText(): string {
+    const label = this.stampLabel.trim();
+    return STAMPS.some((s) => s.label === label) ? t(label) : label;
+  }
   stampColor = $state<Color>("#30a46c");
   /** The saved signature image, loaded on first use; empty if there is none. */
   signature = $state<number[] | null>(null);

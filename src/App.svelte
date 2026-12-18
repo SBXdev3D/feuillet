@@ -34,6 +34,7 @@
   import CompareBar from "./components/CompareBar.svelte";
   import { compare } from "./lib/compare.svelte";
   import { announcer, contrast } from "./lib/a11y.svelte";
+  import { LOCALES, i18n, t, tn } from "./lib/i18n.svelte";
   import TabBar from "./components/TabBar.svelte";
   import ComparePane from "./components/ComparePane.svelte";
   import { finder } from "./lib/finder.svelte";
@@ -166,66 +167,73 @@
   function commands(): Command[] {
     const doc = !!session.doc;
     const state = editor.docState;
-    const tools = (Object.keys(TOOL_LABELS) as Tool[]).map((t) => ({
-      id: `tool-${t}`,
+    const tools = (Object.keys(TOOL_LABELS) as Tool[]).map((tool) => ({
+      id: `tool-${tool}`,
       group: "Tool",
-      label: TOOL_LABELS[t],
-      keys: toolKey[t],
+      label: t(TOOL_LABELS[tool]),
+      keys: toolKey[tool],
       enabled: doc,
-      run: () => editor.setTool(t),
+      run: () => editor.setTool(tool),
     }));
     return [
-      { id: "open", group: "File", label: "Open…", keys: `${modKey}O`, run: () => session.chooseFile() },
+      { id: "open", group: "File", label: t("Open…"), keys: `${modKey}O`, run: () => session.chooseFile() },
       ...session.tabs
-        .filter((t) => t.doc.id !== session.doc?.id)
-        .map((t) => ({
-          id: `tab:${t.doc.id}`,
+        .filter((tab) => tab.doc.id !== session.doc?.id)
+        .map((tab) => ({
+          id: `tab:${tab.doc.id}`,
           group: "Tabs",
-          label: t.doc.fileName ?? "Untitled",
-          run: () => session.activate(t.doc.id),
+          label: tab.doc.fileName ?? t("Untitled"),
+          run: () => session.activate(tab.doc.id),
         })),
-      { id: "next-tab", group: "Tabs", label: "Next Tab", keys: isMac ? "⇧⌘]" : "Ctrl+Tab", enabled: session.tabs.length > 1, run: () => session.cycle(1) },
-      { id: "prev-tab", group: "Tabs", label: "Previous Tab", keys: isMac ? "⇧⌘[" : "Ctrl+Shift+Tab", enabled: session.tabs.length > 1, run: () => session.cycle(-1) },
+      { id: "next-tab", group: "Tabs", label: t("Next Tab"), keys: isMac ? "⇧⌘]" : "Ctrl+Tab", enabled: session.tabs.length > 1, run: () => session.cycle(1) },
+      { id: "prev-tab", group: "Tabs", label: t("Previous Tab"), keys: isMac ? "⇧⌘[" : "Ctrl+Shift+Tab", enabled: session.tabs.length > 1, run: () => session.cycle(-1) },
+      // Each language offered in its own words.
+      ...LOCALES.filter((l) => l.id !== i18n.locale).map((l) => ({
+        id: `language:${l.id}`,
+        group: "View",
+        label: l.id === "fr" ? "Interface en français" : "Interface in English",
+        run: () => i18n.use(l.id, true),
+      })),
       {
         id: "high-contrast",
         group: "View",
-        label: contrast.on ? "Turn High Contrast Off" : "Turn High Contrast On",
+        label: contrast.on ? t("Turn High Contrast Off") : t("Turn High Contrast On"),
         run: () => contrast.toggle(),
       },
       {
         id: "side-by-side",
         group: "Tabs",
-        label: session.beside === null ? "Show Side by Side" : "Hide Side by Side",
+        label: session.beside === null ? t("Show Side by Side") : t("Hide Side by Side"),
         enabled: session.tabs.length > 1,
-        run: () => session.showBeside(session.beside === null ? (session.tabs.find((t) => t.doc.id !== session.doc?.id)?.doc.id ?? null) : null),
+        run: () => session.showBeside(session.beside === null ? (session.tabs.find((tab) => tab.doc.id !== session.doc?.id)?.doc.id ?? null) : null),
       },
       ...session.recent
-        .filter((r) => !session.tabs.some((t) => t.doc.path === r.path))
+        .filter((r) => !session.tabs.some((tab) => tab.doc.path === r.path))
         .map((r) => ({
           id: `recent:${r.path}`,
           group: "Open Recent",
           label: r.path.split(/[\\/]/).pop() ?? r.path,
           run: () => session.openPath(r.path),
         })),
-      { id: "save", group: "File", label: "Save", keys: `${modKey}S`, enabled: doc, run: () => session.save() },
-      { id: "save-as", group: "File", label: "Save As…", keys: `${shift}${modKey}S`, enabled: doc, run: () => session.saveAs() },
-      { id: "close", group: "File", label: "Close Tab", enabled: doc, run: () => session.close() },
-      { id: "info", group: "File", label: "Document Info", enabled: doc, run: () => (infoOpen = true) },
+      { id: "save", group: "File", label: t("Save"), keys: `${modKey}S`, enabled: doc, run: () => session.save() },
+      { id: "save-as", group: "File", label: t("Save As…"), keys: `${shift}${modKey}S`, enabled: doc, run: () => session.saveAs() },
+      { id: "close", group: "File", label: t("Close Tab"), enabled: doc, run: () => session.close() },
+      { id: "info", group: "File", label: t("Document Info"), enabled: doc, run: () => (infoOpen = true) },
       {
         id: "sanitize",
         group: "File",
-        label: "Remove Hidden Data…",
+        label: t("Remove Hidden Data…"),
         enabled: doc,
         run: () => (sanitizeOpen = true),
       },
-      { id: "undo", group: "Edit", label: "Undo", keys: `${modKey}Z`, enabled: !!state?.canUndo, run: () => editor.undo() },
-      { id: "redo", group: "Edit", label: "Redo", keys: `${shift}${modKey}Z`, enabled: !!state?.canRedo, run: () => editor.redo() },
-      { id: "find", group: "Edit", label: "Find", keys: `${modKey}F`, enabled: doc, run: () => openSearch() },
-      { id: "find-redact", group: "Edit", label: "Find and Redact…", enabled: doc, run: () => finder.show() },
+      { id: "undo", group: "Edit", label: t("Undo"), keys: `${modKey}Z`, enabled: !!state?.canUndo, run: () => editor.undo() },
+      { id: "redo", group: "Edit", label: t("Redo"), keys: `${shift}${modKey}Z`, enabled: !!state?.canRedo, run: () => editor.redo() },
+      { id: "find", group: "Edit", label: t("Find"), keys: `${modKey}F`, enabled: doc, run: () => openSearch() },
+      { id: "find-redact", group: "Edit", label: t("Find and Redact…"), enabled: doc, run: () => finder.show() },
       {
         id: "redact-image",
         group: "Edit",
-        label: editor.redactAsImage ? "Redact by Removing Content" : "Redact as Image",
+        label: editor.redactAsImage ? t("Redact by Removing Content") : t("Redact as Image"),
         enabled: doc,
         run: () => {
           editor.redactAsImage = !editor.redactAsImage;
@@ -233,50 +241,52 @@
         },
       },
       ...tools,
-      { id: "zoom-in", group: "View", label: "Zoom In", keys: `${modKey}+`, enabled: doc, run: () => viewer.zoomStep(1) },
-      { id: "zoom-out", group: "View", label: "Zoom Out", keys: `${modKey}−`, enabled: doc, run: () => viewer.zoomStep(-1) },
-      { id: "actual", group: "View", label: "Actual Size", keys: `${modKey}0`, enabled: doc, run: () => viewer.setZoom(1) },
-      { id: "fit-width", group: "View", label: "Fit Width", keys: `${modKey}9`, enabled: doc, run: () => viewer.setMode("fit-width") },
-      { id: "fit-page", group: "View", label: "Fit Page", enabled: doc, run: () => viewer.setMode("fit-page") },
-      { id: "sidebar", group: "View", label: sidebarOpen ? "Hide Sidebar" : "Show Sidebar", enabled: doc, run: () => (sidebarOpen = !sidebarOpen) },
-      { id: "first", group: "Go", label: "First Page", enabled: doc, run: () => viewer.goToPage(0) },
-      { id: "last", group: "Go", label: "Last Page", enabled: doc, run: () => viewer.goToPage((viewer.doc?.pageCount ?? 1) - 1) },
-      { id: "rot-left", group: "Pages", label: "Rotate Left", enabled: doc, run: () => pages.rotate(-90) },
-      { id: "rot-right", group: "Pages", label: "Rotate Right", enabled: doc, run: () => pages.rotate(90) },
-      { id: "blank", group: "Pages", label: "Insert Blank Page", enabled: doc, run: () => pages.insertBlank() },
+      { id: "zoom-in", group: "View", label: t("Zoom In"), keys: `${modKey}+`, enabled: doc, run: () => viewer.zoomStep(1) },
+      { id: "zoom-out", group: "View", label: t("Zoom Out"), keys: `${modKey}−`, enabled: doc, run: () => viewer.zoomStep(-1) },
+      { id: "actual", group: "View", label: t("Actual Size"), keys: `${modKey}0`, enabled: doc, run: () => viewer.setZoom(1) },
+      { id: "fit-width", group: "View", label: t("Fit Width"), keys: `${modKey}9`, enabled: doc, run: () => viewer.setMode("fit-width") },
+      { id: "fit-page", group: "View", label: t("Fit Page"), enabled: doc, run: () => viewer.setMode("fit-page") },
+      { id: "sidebar", group: "View", label: sidebarOpen ? t("Hide Sidebar") : t("Show Sidebar"), enabled: doc, run: () => (sidebarOpen = !sidebarOpen) },
+      { id: "first", group: "Go", label: t("First Page"), enabled: doc, run: () => viewer.goToPage(0) },
+      { id: "last", group: "Go", label: t("Last Page"), enabled: doc, run: () => viewer.goToPage((viewer.doc?.pageCount ?? 1) - 1) },
+      { id: "rot-left", group: "Pages", label: t("Rotate Left"), enabled: doc, run: () => pages.rotate(-90) },
+      { id: "rot-right", group: "Pages", label: t("Rotate Right"), enabled: doc, run: () => pages.rotate(90) },
+      { id: "blank", group: "Pages", label: t("Insert Blank Page"), enabled: doc, run: () => pages.insertBlank() },
       {
         id: "page-marks",
         group: "Pages",
-        label: "Headers, Footers & Watermark…",
+        label: t("Headers, Footers & Watermark…"),
         enabled: doc,
         run: () => (marksOpen = true),
       },
-      { id: "split", group: "Pages", label: "Split into Files…", enabled: doc, run: () => (splitOpen = true) },
-      { id: "compress", group: "File", label: "Compress…", enabled: doc, run: () => (compressOpen = true) },
-      { id: "print", group: "File", label: "Print…", keys: `${modKey}P`, enabled: doc, run: () => (printOpen = true) },
-      { id: "digital-sign", group: "File", label: "Sign with Digital ID…", enabled: doc, run: () => (digitalSignOpen = true) },
-      { id: "ocr", group: "File", label: "Recognize Text (OCR)…", enabled: doc, run: () => (ocrOpen = true) },
-      { id: "compare", group: "File", label: "Compare Documents…", enabled: doc && !compare.running, run: () => void compare.start() },
-      { id: "pdfa", group: "File", label: "PDF/A Archive…", enabled: doc, run: () => (pdfaOpen = true) },
-      { id: "flatten", group: "File", label: "Flatten Annotations…", enabled: doc, run: () => void flattenAll() },
-      { id: "merge", group: "Pages", label: "Insert Pages from PDF…", enabled: doc, run: () => pages.merge() },
-      { id: "extract", group: "Pages", label: "Save Pages as PDF…", enabled: doc, run: () => pages.extract() },
-      { id: "delete-pages", group: "Pages", label: "Delete Pages", enabled: doc && (viewer.doc?.pageCount ?? 0) > 1, run: () => pages.remove() },
+      { id: "split", group: "Pages", label: t("Split into Files…"), enabled: doc, run: () => (splitOpen = true) },
+      { id: "compress", group: "File", label: t("Compress…"), enabled: doc, run: () => (compressOpen = true) },
+      { id: "print", group: "File", label: t("Print…"), keys: `${modKey}P`, enabled: doc, run: () => (printOpen = true) },
+      { id: "digital-sign", group: "File", label: t("Sign with Digital ID…"), enabled: doc, run: () => (digitalSignOpen = true) },
+      { id: "ocr", group: "File", label: t("Recognize Text (OCR)…"), enabled: doc, run: () => (ocrOpen = true) },
+      { id: "compare", group: "File", label: t("Compare Documents…"), enabled: doc && !compare.running, run: () => void compare.start() },
+      { id: "pdfa", group: "File", label: t("PDF/A Archive…"), enabled: doc, run: () => (pdfaOpen = true) },
+      { id: "flatten", group: "File", label: t("Flatten Annotations…"), enabled: doc, run: () => void flattenAll() },
+      { id: "merge", group: "Pages", label: t("Insert Pages from PDF…"), enabled: doc, run: () => pages.merge() },
+      { id: "extract", group: "Pages", label: t("Save Pages as PDF…"), enabled: doc, run: () => pages.extract() },
+      { id: "delete-pages", group: "Pages", label: t("Delete Pages"), enabled: doc && (viewer.doc?.pageCount ?? 0) > 1, run: () => pages.remove() },
     ];
   }
 
   async function flattenAll() {
     const ok = await ask(
-      "Annotations, stamps, signatures and form fields become part of the pages, as they print. They can no longer be moved, edited or filled in. Replies and hidden notes are removed. You can undo this until you close the document.",
-      { title: "Flatten Annotations?", kind: "warning", okLabel: "Flatten", cancelLabel: "Cancel" },
+      t(
+        "Annotations, stamps, signatures and form fields become part of the pages, as they print. They can no longer be moved, edited or filled in. Replies and hidden notes are removed. You can undo this until you close the document.",
+      ),
+      { title: t("Flatten Annotations?"), kind: "warning", okLabel: t("Flatten"), cancelLabel: t("Cancel") },
     );
     if (!ok) return;
     await editor.run(async (doc) => {
       const res = await editApi.flatten(doc, []);
       await editor.apply(res.state);
       editor.notice = res.value
-        ? `Flattened ${res.value} ${res.value === 1 ? "page" : "pages"}. Save to keep it.`
-        : "There was nothing to flatten.";
+        ? tn(res.value, "Flattened {n} page. Save to keep it.", "Flattened {n} pages. Save to keep it.")
+        : t("There was nothing to flatten.");
     });
   }
 
@@ -389,19 +399,19 @@
   {#if session.error}
     <div class="banner" role="alert">
       <span>{session.error}</span>
-      <button onclick={() => (session.error = null)} aria-label="Dismiss">Dismiss</button>
+      <button onclick={() => (session.error = null)} aria-label={t("Dismiss")}>{t("Dismiss")}</button>
     </div>
   {/if}
   {#if editor.notice}
     <div class="banner notice" role="status">
       <span>{editor.notice}</span>
-      <button onclick={() => (editor.notice = null)} aria-label="Dismiss">Dismiss</button>
+      <button onclick={() => (editor.notice = null)} aria-label={t("Dismiss")}>{t("Dismiss")}</button>
     </div>
   {/if}
   {#if editor.error}
     <div class="banner" role="alert">
       <span>{editor.error}</span>
-      <button onclick={() => (editor.error = null)} aria-label="Dismiss">Dismiss</button>
+      <button onclick={() => (editor.error = null)} aria-label={t("Dismiss")}>{t("Dismiss")}</button>
     </div>
   {/if}
 
@@ -436,8 +446,8 @@
           />
           <path d="M30 1.5V16a2 2 0 0 0 2 2h14.5" fill="none" stroke="currentColor" />
         </svg>
-        <p>Drop a PDF here, or</p>
-        <button class="primary" onclick={() => session.chooseFile()} disabled={session.busy}>Open a PDF…</button>
+        <p>{t("Drop a PDF here, or")}</p>
+        <button class="primary" onclick={() => session.chooseFile()} disabled={session.busy}>{t("Open a PDF…")}</button>
         <kbd>{modKey}O</kbd>
         <RecentFiles />
       </div>
@@ -445,7 +455,7 @@
   </div>
 
   {#if dragging}
-    <div class="drop" aria-hidden="true"><span>Drop to open</span></div>
+    <div class="drop" aria-hidden="true"><span>{t("Drop to open")}</span></div>
   {/if}
 
   {#if editor.signatureDialog}
@@ -497,8 +507,8 @@
 
 <!-- For screen readers: what just happened, and how to work page items with the keyboard. -->
 <div class="sr-only" aria-live="polite" aria-atomic="true">{announcer.message}</div>
-<p id="annot-keys" class="sr-only">Enter edits its text. Arrow keys move it, Shift with them moves further. Delete removes it.</p>
-<p id="object-keys" class="sr-only">Enter edits text. Arrow keys move it, Shift with them moves further. Plus and minus resize an image. Delete removes it.</p>
+<p id="annot-keys" class="sr-only">{t("Enter edits its text. Arrow keys move it, Shift with them moves further. Delete removes it.")}</p>
+<p id="object-keys" class="sr-only">{t("Enter edits text. Arrow keys move it, Shift with them moves further. Plus and minus resize an image. Delete removes it.")}</p>
 
 <style>
   .app {

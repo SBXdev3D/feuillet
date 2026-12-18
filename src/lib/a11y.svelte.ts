@@ -2,6 +2,7 @@
 // page, arrow keys in radio groups, nudging with the keyboard, and the
 // high-contrast setting.
 import type { Annotation, Color, ContentObject } from "./api";
+import { t } from "./i18n.svelte";
 
 // ---- Announcements ---------------------------------------------------------------
 
@@ -53,7 +54,8 @@ const COLOR_NAMES: Record<string, string> = {
 
 /** A colour's name for people, for the colours Feuillet offers. */
 export function colorName(c: Color): string {
-  return COLOR_NAMES[c.toLowerCase()] ?? c;
+  const name = COLOR_NAMES[c.toLowerCase()];
+  return name ? t(name) : c;
 }
 
 function clip(s: string, n = 80): string {
@@ -63,17 +65,16 @@ function clip(s: string, n = 80): string {
 
 /** What an annotation is, who made it and what it says, in a sentence. */
 export function describeAnnotation(a: Annotation): string {
-  const kind = KIND_NAMES[a.kind] ?? a.subtype ?? "Annotation";
-  const by = a.author ? ` by ${a.author}` : "";
-  const says = a.contents?.trim() ? `: ${clip(a.contents)}` : "";
-  return `${kind}${by}${says}`;
+  const kind = t(KIND_NAMES[a.kind] ?? a.subtype ?? "Annotation");
+  const head = a.author ? t("{kind} by {author}", { kind, author: a.author }) : kind;
+  return a.contents?.trim() ? t("{label}: {text}", { label: head, text: clip(a.contents) }) : head;
 }
 
 /** A page object, in a few words. */
 export function describeObject(o: ContentObject): string {
-  if (o.kind === "image") return o.pixels ? `Image, ${o.pixels[0]} by ${o.pixels[1]} pixels` : "Image";
-  const size = o.size ? `, ${Math.round(o.size * 10) / 10} point` : "";
-  return `Text: ${clip(o.text ?? "")}${o.font ? `, ${o.font}` : ""}${size}`;
+  if (o.kind === "image") return o.pixels ? t("Image, {w} by {h} pixels", { w: o.pixels[0], h: o.pixels[1] }) : t("Image");
+  const size = o.size ? `, ${t("{size} point", { size: Math.round(o.size * 10) / 10 })}` : "";
+  return `${t("Text: {text}", { text: clip(o.text ?? "") })}${o.font ? `, ${o.font}` : ""}${size}`;
 }
 
 // ---- Radio groups --------------------------------------------------------------------
@@ -195,7 +196,7 @@ class Contrast {
   toggle() {
     const want = !this.on;
     this.set(want === this.system ? "auto" : want ? "on" : "off");
-    announcer.say(`High contrast ${this.on ? "on" : "off"}`);
+    announcer.say(this.on ? t("High contrast on") : t("High contrast off"));
   }
 
   private apply() {

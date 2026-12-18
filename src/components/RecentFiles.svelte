@@ -1,6 +1,7 @@
 <script lang="ts">
   // Recently opened files on the start screen.
   import { session } from "../lib/stores.svelte";
+  import { t } from "../lib/i18n.svelte";
 
   const name = (path: string) => path.split(/[\\/]/).pop() ?? path;
 
@@ -12,10 +13,10 @@
 </script>
 
 {#if session.recent.length}
-  <section class="recent" aria-label="Recent files">
+  <section class="recent" aria-label={t("Recent files")}>
     <header>
-      <h2>Recent</h2>
-      <button class="link" onclick={() => session.forgetRecent()}>Clear</button>
+      <h2>{t("Recent")}</h2>
+      <button class="link" onclick={() => session.forgetRecent()}>{t("Clear")}</button>
     </header>
     <ul>
       {#each session.recent as file (file.path)}
@@ -31,8 +32,8 @@
           </button>
           <button
             class="forget"
-            aria-label="Remove {name(file.path)} from the list"
-            title="Remove from the list"
+            aria-label={t("Remove {name} from the list", { name: name(file.path) })}
+            title={t("Remove from the list")}
             onclick={() => session.forgetRecent(file.path)}>×</button
           >
         </li>

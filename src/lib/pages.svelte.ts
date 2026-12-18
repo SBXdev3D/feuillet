@@ -17,6 +17,7 @@ import {
 import { content } from "./content.svelte";
 import { links } from "./links.svelte";
 import { editor } from "./editor.svelte";
+import { t } from "./i18n.svelte";
 import { viewer } from "./viewer.svelte";
 
 export interface PlacedWidget {
@@ -134,7 +135,7 @@ class Pages {
     const pages = this.targets();
     const count = viewer.doc?.pageCount ?? 0;
     if (pages.length >= count) {
-      editor.error = "A document needs at least one page.";
+      editor.error = t("A document needs at least one page.");
       return;
     }
     return this.edit(
@@ -197,8 +198,8 @@ class Pages {
     const pages = this.targets();
     const doc = viewer.doc;
     if (!doc) return;
-    const stem = (doc.fileName ?? "Untitled.pdf").replace(/\.pdf$/i, "");
-    const label = pages.length === 1 ? `page ${pages[0]! + 1}` : `pages ${pages[0]! + 1}-${pages.at(-1)! + 1}`;
+    const stem = (doc.fileName ?? t("Untitled")).replace(/\.pdf$/i, "");
+    const label = pages.length === 1 ? t("page {n}", { n: pages[0]! + 1 }) : t("pages {from}-{to}", { from: pages[0]! + 1, to: pages.at(-1)! + 1 });
     let path = await saveDialog({ defaultPath: `${stem} (${label}).pdf`, filters: [{ name: "PDF", extensions: ["pdf"] }] });
     if (!path) return;
     if (!/\.pdf$/i.test(path)) path += ".pdf";
@@ -207,7 +208,7 @@ class Pages {
       try {
         await pageApi.extract(id, pages, target);
       } catch (err) {
-        throw new Error(`Couldn't extract the pages: ${errorMessage(err)}`);
+        throw new Error(t("Couldn't extract the pages: {reason}", { reason: errorMessage(err) }));
       }
     });
   }

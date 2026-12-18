@@ -7,6 +7,7 @@
   import { toView } from "../lib/geometry";
   import { forms, type PlacedWidget } from "../lib/pages.svelte";
   import { viewer } from "../lib/viewer.svelte";
+  import { t } from "../lib/i18n.svelte";
 
   let { index }: { index: number } = $props();
 
@@ -47,7 +48,7 @@
 
   function label(p: PlacedWidget): string {
     const base = p.field.name.split(".").at(-1) ?? p.field.name;
-    return p.field.required ? `${base} (required)` : base;
+    return p.field.required ? t("{name} (required)", { name: base }) : base;
   }
 
   function fontSize(h: number, multiline: boolean): number {
@@ -121,8 +122,8 @@
         style:height="{p.h}px"
         role="radio"
         aria-checked={p.widget.checked}
-        aria-label="{label(p)}: {p.widget.exportValue ?? ''}"
-        title="{label(p)}: {p.widget.exportValue ?? ''}"
+        aria-label={t("{label}: {value}", { label: label(p), value: p.widget.exportValue ?? "" })}
+        title={t("{label}: {value}", { label: label(p), value: p.widget.exportValue ?? "" })}
         disabled={ro || !p.widget.exportValue}
         onclick={() => !p.widget.checked && p.widget.exportValue && set(p, { kind: "choice", value: p.widget.exportValue })}
       ></button>

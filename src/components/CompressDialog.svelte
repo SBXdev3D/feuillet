@@ -2,6 +2,7 @@
   // Compress: downsample images to what their printed size needs.
   import { contentApi } from "../lib/api";
   import { editor } from "../lib/editor.svelte";
+  import { t, tn } from "../lib/i18n.svelte";
 
   let { onClose }: { onClose: () => void } = $props();
 
@@ -13,7 +14,8 @@
   let level = $state("standard");
   let busy = $state(false);
 
-  const mb = (n: number) => (n >= 1e6 ? `${(n / 1e6).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1e3))} KB`);
+  const mb = (n: number) =>
+    n >= 1e6 ? t("{size} MB", { size: (n / 1e6).toFixed(1) }) : t("{size} KB", { size: Math.max(1, Math.round(n / 1e3)) });
 
   async function apply() {
     const l = LEVELS.find((x) => x.id === level)!;
@@ -24,8 +26,13 @@
       const r = res.value;
       editor.notice =
         r.after < r.before
-          ? `Compressed from ${mb(r.before)} to ${mb(r.after)} (${r.images} ${r.images === 1 ? "image" : "images"} made smaller). Save to keep it.`
-          : "Nothing to make smaller at this level.";
+          ? tn(
+              r.images,
+              "Compressed from {before} to {after} ({n} image made smaller). Save to keep it.",
+              "Compressed from {before} to {after} ({n} images made smaller). Save to keep it.",
+              { before: mb(r.before), after: mb(r.after) },
+            )
+          : t("Nothing to make smaller at this level.");
     });
     busy = false;
     onClose();
@@ -36,21 +43,20 @@
 
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 <div class="scrim" onclick={(e) => e.target === e.currentTarget && onClose()}>
-  <div class="sheet" role="dialog" aria-modal="true" aria-label="Compress" tabindex="-1">
-    <h1>Compress</h1>
+  <div class="sheet" role="dialog" aria-modal="true" aria-label={t("Compress")} tabindex="-1">
+    <h1>{t("Compress")}</h1>
     <p class="lede">
-      Images with more detail than their size on the page needs are made smaller. Drawings and text are not
-      changed. Undo brings the originals back until you save.
+      {t("Images with more detail than their size on the page needs are made smaller. Drawings and text are not changed. Undo brings the originals back until you save.")}
     </p>
     {#each LEVELS as l (l.id)}
       <label class="level">
         <input type="radio" name="level" value={l.id} bind:group={level} />
-        <span><strong>{l.label}</strong><small>{l.detail}</small></span>
+        <span><strong>{t(l.label)}</strong><small>{t(l.detail)}</small></span>
       </label>
     {/each}
     <div class="actions">
-      <button onclick={onClose}>Cancel</button>
-      <button class="primary" onclick={apply} disabled={busy}>{busy ? "Compressing…" : "Compress"}</button>
+      <button onclick={onClose}>{t("Cancel")}</button>
+      <button class="primary" onclick={apply} disabled={busy}>{busy ? t("Compressing…") : t("Compress")}</button>
     </div>
   </div>
 </div>

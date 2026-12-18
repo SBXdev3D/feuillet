@@ -7,6 +7,7 @@
   import { editor } from "../lib/editor.svelte";
   import { session } from "../lib/stores.svelte";
   import { viewer } from "../lib/viewer.svelte";
+  import { t } from "../lib/i18n.svelte";
 
   let { onDone }: { onDone: () => void } = $props();
 
@@ -30,7 +31,7 @@
   }
 
   async function add() {
-    const node: Node = { title: `Page ${current + 1}`, page: current, source: null, origPage: null, children: [] };
+    const node: Node = { title: t("Page {n}", { n: current + 1 }), page: current, source: null, origPage: null, children: [] };
     const [next, path] = insertAfter(tree, selected, node);
     await commit(next, path);
     startRename(path, node.title);
@@ -65,10 +66,10 @@
 
 <div class="outline-editor">
   <div class="bar">
-    <button onclick={add} disabled={editor.busy} title="Add a bookmark for page {current + 1} below the selected one">Add Bookmark</button>
-    <button class="done" onclick={onDone}>Done</button>
+    <button onclick={add} disabled={editor.busy} title={t("Add a bookmark for page {n} below the selected one", { n: current + 1 })}>{t("Add Bookmark")}</button>
+    <button class="done" onclick={onDone}>{t("Done")}</button>
   </div>
-  <div class="rows" role="listbox" aria-label="Bookmarks">
+  <div class="rows" role="listbox" aria-label={t("Bookmarks")}>
     {#each rows as r (key(r.path))}
       {@const on = key(r.path) === key(selected)}
       <div
@@ -86,7 +87,7 @@
           <input
             class="rename"
             bind:value={draft}
-            aria-label="Bookmark title"
+            aria-label={t("Bookmark title")}
             onblur={finishRename}
             onkeydown={(e) => {
               e.stopPropagation();
@@ -95,35 +96,35 @@
             }}
           />
         {:else}
-          <span class="title">{r.node.title || "Untitled"}</span>
+          <span class="title">{r.node.title || t("Untitled")}</span>
         {/if}
         <span class="page">{r.node.page === null ? "–" : r.node.page + 1}</span>
       </div>
     {:else}
-      <p class="empty">No bookmarks. Add one for the page you're on.</p>
+      <p class="empty">{t("No bookmarks. Add one for the page you're on.")}</p>
     {/each}
   </div>
   {#if sel}
-    <div class="actions" role="toolbar" aria-label="Selected bookmark">
-      <button title="Move up" aria-label="Move up" disabled={editor.busy} onclick={() => act((t, p) => shift(t, p, -1))}>↑</button>
-      <button title="Move down" aria-label="Move down" disabled={editor.busy} onclick={() => act((t, p) => shift(t, p, 1))}>↓</button>
-      <button title="Move out of its parent" aria-label="Outdent" disabled={editor.busy || sel.depth === 0} onclick={() => act(outdent)}>←</button>
-      <button title="Put under the bookmark above" aria-label="Indent" disabled={editor.busy} onclick={() => act(indent)}>→</button>
-      <button title="Rename" disabled={editor.busy} onclick={() => startRename(sel.path, sel.node.title)}>Rename</button>
+    <div class="actions" role="toolbar" aria-label={t("Selected bookmark")}>
+      <button title={t("Move up")} aria-label={t("Move up")} disabled={editor.busy} onclick={() => act((t, p) => shift(t, p, -1))}>↑</button>
+      <button title={t("Move down")} aria-label={t("Move down")} disabled={editor.busy} onclick={() => act((t, p) => shift(t, p, 1))}>↓</button>
+      <button title={t("Move out of its parent")} aria-label={t("Outdent")} disabled={editor.busy || sel.depth === 0} onclick={() => act(outdent)}>←</button>
+      <button title={t("Put under the bookmark above")} aria-label={t("Indent")} disabled={editor.busy} onclick={() => act(indent)}>→</button>
+      <button title={t("Rename")} disabled={editor.busy} onclick={() => startRename(sel.path, sel.node.title)}>{t("Rename")}</button>
       <button
-        title="Point it at page {current + 1}, the page you're on"
+        title={t("Point it at page {n}, the page you're on", { n: current + 1 })}
         disabled={editor.busy || sel.node.page === current}
-        onclick={() => void commit(setPage(tree, sel.path, current), sel.path)}>Use p. {current + 1}</button
+        onclick={() => void commit(setPage(tree, sel.path, current), sel.path)}>{t("Use p. {n}", { n: current + 1 })}</button
       >
       <button
         class="danger"
-        title="Delete it and the bookmarks under it"
+        title={t("Delete it and the bookmarks under it")}
         disabled={editor.busy}
         onclick={() => {
           const p = sel.path;
           selected = null;
           void commit(remove(tree, p), null);
-        }}>Delete</button
+        }}>{t("Delete")}</button
       >
     </div>
   {/if}

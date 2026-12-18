@@ -8,6 +8,7 @@
   import { parsePageRanges } from "../lib/ranges";
   import { session } from "../lib/stores.svelte";
   import { viewer } from "../lib/viewer.svelte";
+  import { t, tn } from "../lib/i18n.svelte";
 
   let { onClose }: { onClose: () => void } = $props();
 
@@ -22,7 +23,7 @@
   let progress = $state<OcrProgress | null>(null);
   let error = $state<string | null>(null);
 
-  const mb = (n: number) => `${(n / 1e6).toFixed(1)} MB`;
+  const mb = (n: number) => t("{size} MB", { size: (n / 1e6).toFixed(1) });
   const pages = $derived.by((): number[] | string => {
     if (which === "all") return Array.from({ length: count }, (_, i) => i);
     if (which === "current") return [current];
@@ -64,10 +65,15 @@
     try {
       const r = await editApi.ocrRun(doc.id, list, skipText);
       if (r.state) await editor.apply(r.state);
-      const skipped = r.skipped ? ` ${r.skipped} ${r.skipped === 1 ? "page" : "pages"} already had text and ${r.skipped === 1 ? "was" : "were"} left alone.` : "";
+      const skipped = r.skipped
+        ? " " + tn(r.skipped, "{n} page already had text and was left alone.", "{n} pages already had text and were left alone.")
+        : "";
       editor.notice = r.words
-        ? `Recognized ${r.words.toLocaleString()} words on ${r.pages} ${r.pages === 1 ? "page" : "pages"}.${skipped} Save to keep it.`
-        : `No text was found.${skipped}`;
+        ? tn(r.pages, "Recognized {words} words on {n} page.{skipped} Save to keep it.", "Recognized {words} words on {n} pages.{skipped} Save to keep it.", {
+            words: r.words.toLocaleString(),
+            skipped,
+          })
+        : t("No text was found.{skipped}", { skipped });
       onClose();
     } catch (err) {
       const msg = errorMessage(err);
@@ -89,30 +95,29 @@
 
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 <div class="scrim" onclick={(e) => e.target === e.currentTarget && !running && onClose()}>
-  <div class="sheet" role="dialog" aria-modal="true" aria-label="Recognize Text" tabindex="-1">
-    <h1>Recognize Text</h1>
-    <p class="lede">Makes scanned pages searchable and lets you select and copy their text. The pages look the same.</p>
+  <div class="sheet" role="dialog" aria-modal="true" aria-label={t("Recognize Text")} tabindex="-1">
+    <h1>{t("Recognize Text")}</h1>
+    <p class="lede">{t("Makes scanned pages searchable and lets you select and copy their text. The pages look the same.")}</p>
 
     {#if installed === null}
-      <p class="muted">Checking…</p>
+      <p class="muted">{t("Checking…")}</p>
     {:else if !installed}
       <p>
-        Text recognition needs its models ({mb(bytes)}), downloaded once from Feuillet's releases on GitHub. They read the Latin
-        alphabet: English, French, Spanish, German and the like.
+        {t("Text recognition needs its models ({size}), downloaded once from Feuillet's releases on GitHub. They read the Latin alphabet: English, French, Spanish, German and the like.", { size: mb(bytes) })}
       </p>
-      <p class="muted small">The models come from the Ocrs project, trained on Google Research's HierText dataset, and are licensed CC BY-SA 4.0.</p>
+      <p class="muted small">{t("The models come from the Ocrs project, trained on Google Research's HierText dataset, and are licensed CC BY-SA 4.0.")}</p>
     {:else}
-      <label class="row"><input type="radio" bind:group={which} value="all" disabled={!!running} /> All pages ({count})</label>
-      <label class="row"><input type="radio" bind:group={which} value="current" disabled={!!running} /> Current page ({current + 1})</label>
+      <label class="row"><input type="radio" bind:group={which} value="all" disabled={!!running} /> {t("All pages ({count})", { count })}</label>
+      <label class="row"><input type="radio" bind:group={which} value="current" disabled={!!running} /> {t("Current page ({n})", { n: current + 1 })}</label>
       <label class="row">
         <input type="radio" bind:group={which} value="range" disabled={!!running} />
-        Pages
-        <input class="range" bind:value={range} placeholder="1-3, 8, 10-" aria-label="Page ranges" disabled={!!running} onfocus={() => (which = "range")} />
+        {t("Pages")}
+        <input class="range" bind:value={range} placeholder="1-3, 8, 10-" aria-label={t("Page ranges")} disabled={!!running} onfocus={() => (which = "range")} />
       </label>
       {#if which === "range" && range.trim() && typeof pages === "string"}<p class="error">{pages}</p>{/if}
       <label class="row check">
         <input type="checkbox" bind:checked={skipText} disabled={!!running} />
-        <span>Skip pages that already have text<small>Pages that aren't scans keep their own text untouched.</small></span>
+        <span>{t("Skip pages that already have text")}<small>{t("Pages that aren't scans keep their own text untouched.")}</small></span>
       </label>
     {/if}
 
@@ -122,22 +127,22 @@
       </div>
       <p class="muted small" role="status">
         {#if running === "download"}
-          Downloading… {progress ? `${mb(progress.done)} of ${mb(progress.total)}` : ""}
+          {progress ? t("Downloading… {done} of {total}", { done: mb(progress.done), total: mb(progress.total) }) : t("Downloading…")}
         {:else if progress?.page != null}
-          Reading page {progress.page + 1} ({progress.done + 1} of {progress.total})…
+          {t("Reading page {page} ({done} of {total})…", { page: progress.page + 1, done: progress.done + 1, total: progress.total })}
         {:else}
-          Starting…
+          {t("Starting…")}
         {/if}
       </p>
     {/if}
     {#if error}<p class="error" role="alert">{error}</p>{/if}
 
     <div class="actions">
-      <button onclick={close}>Cancel</button>
+      <button onclick={close}>{t("Cancel")}</button>
       {#if installed === false}
-        <button class="primary" disabled={!!running} onclick={download}>Download {mb(bytes)}</button>
+        <button class="primary" disabled={!!running} onclick={download}>{t("Download {size}", { size: mb(bytes) })}</button>
       {:else if installed}
-        <button class="primary" disabled={!!running || typeof pages === "string"} onclick={recognize}>Recognize Text</button>
+        <button class="primary" disabled={!!running || typeof pages === "string"} onclick={recognize}>{t("Recognize Text")}</button>
       {/if}
     </div>
   </div>

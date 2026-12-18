@@ -1,6 +1,7 @@
 <script lang="ts">
   import { PREVIEW_SCALE, pageImageUrl } from "../lib/api";
   import { viewer } from "../lib/viewer.svelte";
+  import { t } from "../lib/i18n.svelte";
   import TileGrid from "./TileGrid.svelte";
   import TextLayer from "./TextLayer.svelte";
   import SearchLayer from "./SearchLayer.svelte";
@@ -70,7 +71,7 @@
   style:height="{layout.heights[index]}px"
   data-page={index + 1}
   role="group"
-  aria-label="Page {index + 1}"
+  aria-label={t("Page {n}", { n: index + 1 })}
 >
   {#if shown}
     <img class="layer" src={previewUrl} alt="" draggable="false" />

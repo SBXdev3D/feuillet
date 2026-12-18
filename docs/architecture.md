@@ -180,6 +180,12 @@ The page is the interface. Everything else stays quiet, thin and out of the way.
 - One polite live region reads out results such as moves; radio groups take arrow keys with one tab stop.
 - High contrast is a class on the root that swaps the colour variables, set from `prefers-contrast: more` unless the palette's override is saved in local storage. `forced-colors` keeps marks and selections as system-coloured outlines, and `prefers-reduced-motion` stops transitions.
 
+**Language** (`src/lib/i18n.svelte.ts`)
+
+- Text is written in English and passed through `t()`, which looks it up in the current language's dictionary (`src/lib/locales/fr/*.ts`, one file per area) and fills `{placeholders}`; text without a translation shows in English. `tn()` picks the singular or plural (French counts 0 and 1 as singular) and formats the number for the locale.
+- Labels kept in English maps (tool names, annotation kinds, stamps, colours) are translated where they are shown, so code keeps comparing the English values. A word with two meanings takes a context before a bar (`"noun|Reply"`, `"file|Location"`), dropped in English.
+- The language follows `navigator.language` until the palette's choice is saved in local storage; switching is reactive, with no reload. Engine errors with fixed wording are translated by their kind in `errorMessage()`; others keep the engine's English.
+
 ## Project structure
 
 One repository holds a Cargo workspace and the UI package.

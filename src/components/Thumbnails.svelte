@@ -5,6 +5,7 @@
   import { modKey } from "../lib/format";
   import { pages } from "../lib/pages.svelte";
   import { viewer } from "../lib/viewer.svelte";
+  import { t } from "../lib/i18n.svelte";
 
   const THUMB_WIDTH = 116;
 
@@ -147,37 +148,36 @@
   }
 
   const count = $derived(pages.selected.size);
-  const what = $derived(count > 1 ? `${count} pages` : "page");
 </script>
 
 <div class="panel">
-  <div class="actions" role="toolbar" aria-label="Page actions">
-    <button class="icon" title="Rotate {what} left" aria-label="Rotate left" disabled={editor.busy} onclick={() => pages.rotate(-90)}>
+  <div class="actions" role="toolbar" aria-label={t("Page actions")}>
+    <button class="icon" title={count > 1 ? t("Rotate {n} pages left", { n: count }) : t("Rotate page left")} aria-label={t("Rotate left")} disabled={editor.busy} onclick={() => pages.rotate(-90)}>
       <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
         <path d="M3.5 6.5A5 5 0 1 1 4 11" /><path d="M3.5 3v3.5H7" />
       </svg>
     </button>
-    <button class="icon" title="Rotate {what} right" aria-label="Rotate right" disabled={editor.busy} onclick={() => pages.rotate(90)}>
+    <button class="icon" title={count > 1 ? t("Rotate {n} pages right", { n: count }) : t("Rotate page right")} aria-label={t("Rotate right")} disabled={editor.busy} onclick={() => pages.rotate(90)}>
       <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
         <path d="M12.5 6.5A5 5 0 1 0 12 11" /><path d="M12.5 3v3.5H9" />
       </svg>
     </button>
-    <button class="icon" title="Insert a blank page after the {what}" aria-label="Insert blank page" disabled={editor.busy} onclick={() => pages.insertBlank()}>
+    <button class="icon" title={count > 1 ? t("Insert a blank page after the {n} pages", { n: count }) : t("Insert a blank page after the page")} aria-label={t("Insert blank page")} disabled={editor.busy} onclick={() => pages.insertBlank()}>
       <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
         <path d="M4 1.5h5.5l3 3v10H4z" /><path d="M8.25 7v5M5.75 9.5h5" />
       </svg>
     </button>
-    <button class="icon" title="Insert pages from a PDF…" aria-label="Insert pages from a PDF" disabled={editor.busy} onclick={() => pages.merge()}>
+    <button class="icon" title={t("Insert pages from a PDF…")} aria-label={t("Insert pages from a PDF")} disabled={editor.busy} onclick={() => pages.merge()}>
       <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
         <path d="M2.5 3.5h4v9h-4zM9.5 3.5h4v9h-4z" /><path d="M6.5 8h3M8.25 6.5 9.75 8l-1.5 1.5" />
       </svg>
     </button>
-    <button class="icon" title="Save the {what} as a new PDF…" aria-label="Extract pages" disabled={editor.busy} onclick={() => pages.extract()}>
+    <button class="icon" title={count > 1 ? t("Save the {n} pages as a new PDF…", { n: count }) : t("Save the page as a new PDF…")} aria-label={t("Extract pages")} disabled={editor.busy} onclick={() => pages.extract()}>
       <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
         <path d="M9.5 14.5H3.5v-13h5l3 3V8" /><path d="M10 12h4.5M12.75 10.25 14.5 12l-1.75 1.75" />
       </svg>
     </button>
-    <button class="icon danger" title="Delete the {what}" aria-label="Delete pages" disabled={editor.busy || doc.pageCount < 2} onclick={() => pages.remove()}>
+    <button class="icon danger" title={count > 1 ? t("Delete the {n} pages", { n: count }) : t("Delete the page")} aria-label={t("Delete pages")} disabled={editor.busy || doc.pageCount < 2} onclick={() => pages.remove()}>
       <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
         <path d="M2.5 4.5h11M6 4.5v-2h4v2M4 4.5l.7 9.5h6.6l.7-9.5" />
       </svg>
@@ -206,7 +206,7 @@
         use:observe
         onpointerdown={(e) => onPointerDown(e, i)}
         onclick={(e) => onClick(e, i)}
-        aria-label="Page {i + 1}"
+        aria-label={t("Page {n}", { n: i + 1 })}
         aria-current={i === viewer.currentPage ? "page" : undefined}
         aria-pressed={pages.selected.has(i)}
       >
@@ -219,7 +219,7 @@
       </button>
     {/each}
     {#if dropAt === doc.pageCount}<div class="drop-line" aria-hidden="true"></div>{/if}
-    <p class="hint">Drag to reorder. {modKey}-click or Shift-click to pick several.</p>
+    <p class="hint">{t("Drag to reorder. {mod}-click or Shift-click to pick several.", { mod: modKey })}</p>
   </div>
 </div>
 

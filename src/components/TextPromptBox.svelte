@@ -2,6 +2,7 @@
   import { onMount } from "svelte";
   import { editor, type TextPrompt } from "../lib/editor.svelte";
   import { modKey } from "../lib/format";
+  import { t } from "../lib/i18n.svelte";
 
   let { prompt, scale }: { prompt: TextPrompt; scale: number } = $props();
 
@@ -42,7 +43,7 @@
 
   const size = $derived(editor.fontSize * scale);
   const placeholder = $derived(
-    prompt.mode === "note" ? "Note" : prompt.mode === "edit" ? "Text or comment" : "Type here",
+    prompt.mode === "note" ? t("Note") : prompt.mode === "edit" ? t("Text or comment") : t("Type here"),
   );
 </script>
 
@@ -67,7 +68,7 @@
     aria-label={placeholder}
   ></textarea>
   {#if !inline}
-    <div class="hint">{modKey}↵ to finish · Esc to cancel</div>
+    <div class="hint">{t("{keys} to finish · Esc to cancel", { keys: `${modKey}↵` })}</div>
   {/if}
 </div>
 

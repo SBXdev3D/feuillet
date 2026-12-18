@@ -4,6 +4,7 @@
   import { onMount } from "svelte";
   import { KINDS, KIND_NAMES, finder } from "../lib/finder.svelte";
   import { editor } from "../lib/editor.svelte";
+  import { t } from "../lib/i18n.svelte";
 
   let input: HTMLInputElement | undefined = $state();
 
@@ -31,26 +32,26 @@
 </script>
 
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-<aside class="finder" aria-label="Find and redact" onkeydown={onKeydown}>
+<aside class="finder" aria-label={t("Find and redact")} onkeydown={onKeydown}>
   <header>
-    <h2>Find and Redact</h2>
-    <button class="close" aria-label="Close" onclick={() => finder.close()}>×</button>
+    <h2>{t("Find and Redact")}</h2>
+    <button class="close" aria-label={t("Close")} onclick={() => finder.close()}>×</button>
   </header>
 
   <form onsubmit={onSubmit}>
-    <input bind:this={input} bind:value={finder.query} placeholder="Words to find" aria-label="Words to find" />
+    <input bind:this={input} bind:value={finder.query} placeholder={t("Words to find")} aria-label={t("Words to find")} />
     <div class="options">
-      <label><input type="checkbox" bind:checked={finder.matchCase} /> Match case</label>
-      <label><input type="checkbox" bind:checked={finder.wholeWord} /> Whole words</label>
+      <label><input type="checkbox" bind:checked={finder.matchCase} /> {t("Match case")}</label>
+      <label><input type="checkbox" bind:checked={finder.wholeWord} /> {t("Whole words")}</label>
     </div>
     <fieldset>
-      <legend>Also find</legend>
+      <legend>{t("Also find")}</legend>
       {#each KINDS as k (k.id)}
-        <label><input type="checkbox" bind:checked={finder.kinds[k.id]} /> {k.label}</label>
+        <label><input type="checkbox" bind:checked={finder.kinds[k.id]} /> {t(k.label)}</label>
       {/each}
     </fieldset>
     <button class="primary" type="submit" disabled={!finder.ready || finder.busy}>
-      {finder.busy ? "Finding…" : "Find"}
+      {finder.busy ? t("Finding…") : t("Find")}
     </button>
   </form>
 
@@ -62,13 +63,16 @@
     <div class="summary">
       <span>
         {findings.length === 0
-          ? "Nothing found."
-          : `${findings.length}${finder.results.truncated ? "+" : ""} found, ${finder.chosen} to redact`}
+          ? t("Nothing found.")
+          : t("{count} found, {chosen} to redact", {
+              count: `${findings.length}${finder.results.truncated ? "+" : ""}`,
+              chosen: finder.chosen,
+            })}
       </span>
       {#if findings.length}
         <span class="all">
-          <button class="link" onclick={() => finder.setAll(true)}>All</button>
-          <button class="link" onclick={() => finder.setAll(false)}>None</button>
+          <button class="link" onclick={() => finder.setAll(true)}>{t("All")}</button>
+          <button class="link" onclick={() => finder.setAll(false)}>{t("None")}</button>
         </span>
       {/if}
     </div>
@@ -79,20 +83,20 @@
             type="checkbox"
             checked={finder.on[i]}
             onchange={() => finder.toggle(i)}
-            aria-label="Redact {f.text}"
+            aria-label={t("Redact {text}", { text: f.text })}
           />
           <button class="item" onclick={() => finder.focus(i)}>
             <span class="text">{f.text}</span>
-            <span class="where">{KIND_NAMES[f.kind]} · page {f.page + 1}</span>
+            <span class="where">{t("{kind} · page {n}", { kind: t(KIND_NAMES[f.kind] ?? f.kind), n: f.page + 1 })}</span>
           </button>
         </li>
       {/each}
     </ul>
     {#if findings.length}
       <footer>
-        <p class="hint">Each is removed from the file, like a redaction box over it.</p>
+        <p class="hint">{t("Each is removed from the file, like a redaction box over it.")}</p>
         <button class="danger-solid" disabled={!finder.chosen || editor.busy} onclick={() => finder.apply()}>
-          Redact {finder.chosen}
+          {t("Redact {n}", { n: finder.chosen })}
         </button>
       </footer>
     {/if}

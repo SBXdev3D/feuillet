@@ -5,6 +5,7 @@
   import { onMount } from "svelte";
   import { editApi, errorMessage } from "../lib/api";
   import { editor } from "../lib/editor.svelte";
+  import { t } from "../lib/i18n.svelte";
 
   let { onClose }: { onClose: () => void } = $props();
 
@@ -106,7 +107,7 @@
     const path = await openDialog({
       multiple: false,
       directory: false,
-      filters: [{ name: "Images", extensions: ["png", "jpg", "jpeg", "gif", "webp"] }],
+      filters: [{ name: t("Images"), extensions: ["png", "jpg", "jpeg", "gif", "webp"] }],
     });
     if (typeof path !== "string") return;
     try {
@@ -157,7 +158,7 @@
     error = null;
     try {
       const bytes = mode === "image" ? image!.bytes : await canvasPng();
-      if (!bytes) throw new Error("Nothing to save yet.");
+      if (!bytes) throw new Error(t("Nothing to save yet."));
       await editApi.saveSignature(bytes);
       editor.setSignature(bytes);
       onClose();
@@ -179,17 +180,17 @@
 
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 <div class="scrim" onclick={(e) => e.target === e.currentTarget && onClose()}>
-  <div class="sheet" role="dialog" aria-modal="true" aria-label="Signature" tabindex="-1">
-    <h1>Your Signature</h1>
-    <p class="lede">Kept on this computer and reused each time you sign. Placed signatures are images, not certified digital signatures.</p>
-    <div class="segmented" use:radiogroup role="radiogroup" aria-label="How">
-      {#each [["draw", "Draw"], ["type", "Type"], ["image", "Image"]] as [id, label] (id)}
-        <button role="radio" aria-checked={mode === id} class:on={mode === id} onclick={() => (mode = id as Mode)}>{label}</button>
+  <div class="sheet" role="dialog" aria-modal="true" aria-label={t("Signature")} tabindex="-1">
+    <h1>{t("Your Signature")}</h1>
+    <p class="lede">{t("Kept on this computer and reused each time you sign. Placed signatures are images, not certified digital signatures.")}</p>
+    <div class="segmented" use:radiogroup role="radiogroup" aria-label={t("How")}>
+      {#each [["draw", "verb|Draw"], ["type", "verb|Type"], ["image", "Image"]] as [id, label] (id)}
+        <button role="radio" aria-checked={mode === id} class:on={mode === id} onclick={() => (mode = id as Mode)}>{t(label!)}</button>
       {/each}
     </div>
 
     {#if mode === "type"}
-      <input class="typed" bind:value={typed} placeholder="Type your name" aria-label="Your name" />
+      <input class="typed" bind:value={typed} placeholder={t("Type your name")} aria-label={t("Your name")} />
     {/if}
     <div class="pad" class:hidden={mode === "image"}>
       <!-- svelte-ignore a11y_no_static_element_interactions -->
@@ -204,13 +205,13 @@
       ></canvas>
       {#if mode === "draw"}
         <span class="baseline"></span>
-        <button class="clear" onclick={clear} disabled={!drawn}>Clear</button>
+        <button class="clear" onclick={clear} disabled={!drawn}>{t("Clear")}</button>
       {/if}
     </div>
     {#if mode === "image"}
       <div class="pad image">
-        {#if image}<img src={image.url} alt="Chosen signature" />{/if}
-        <button onclick={pickImage}>{image ? "Choose Another…" : "Choose Image…"}</button>
+        {#if image}<img src={image.url} alt={t("Chosen signature")} />{/if}
+        <button onclick={pickImage}>{image ? t("Choose Another…") : t("Choose Image…")}</button>
       </div>
     {/if}
 
@@ -219,10 +220,10 @@
     {/if}
     <div class="actions">
       {#if editor.signatureUrl}
-        <button class="left" onclick={forget}>Forget Saved Signature</button>
+        <button class="left" onclick={forget}>{t("Forget Saved Signature")}</button>
       {/if}
-      <button onclick={onClose}>Cancel</button>
-      <button class="primary" onclick={save} disabled={!ready || busy}>Save</button>
+      <button onclick={onClose}>{t("Cancel")}</button>
+      <button class="primary" onclick={save} disabled={!ready || busy}>{t("Save")}</button>
     </div>
   </div>
 </div>

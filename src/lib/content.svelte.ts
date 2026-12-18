@@ -6,6 +6,7 @@ import { ask, open as openDialog } from "@tauri-apps/plugin-dialog";
 import { SvelteMap } from "svelte/reactivity";
 import { type PageAreas, type PageContent, type Paragraph, type Rect, type RedactReport, contentApi, isCoreError } from "./api";
 import { editor } from "./editor.svelte";
+import { t, tn } from "./i18n.svelte";
 import { session } from "./stores.svelte";
 
 export interface ObjectRef {
@@ -72,10 +73,10 @@ class Content {
         await editor.apply((await contentApi.editText(doc, ref.page, ref.index, text, false)).state);
       } catch (err) {
         if (!isCoreError(err) || err.kind !== "missingGlyphs") throw err;
-        const missing = err.message.match(/has no (.*);/)?.[1] ?? "some of these characters";
+        const missing = err.message.match(/has no (.*);/)?.[1] ?? t("some of these characters");
         const replace = await ask(
-          `The font of this text has no ${missing}.\n\nReplace the text in a system font instead? Its look may change.`,
-          { title: "Missing characters", kind: "warning", okLabel: "Replace Font", cancelLabel: "Cancel" },
+          t("The font of this text has no {missing}.\n\nReplace the text in a system font instead? Its look may change.", { missing }),
+          { title: t("Missing characters"), kind: "warning", okLabel: t("Replace Font"), cancelLabel: t("Cancel") },
         );
         if (replace) await editor.apply((await contentApi.editText(doc, ref.page, ref.index, text, true)).state);
       }
@@ -108,17 +109,17 @@ class Content {
         await editor.apply(res.state);
         const { before, after } = res.value;
         if (after > before) {
-          editor.notice = `The paragraph now has ${after} lines, ${after - before} more than before. Check it doesn't overlap what follows.`;
+          editor.notice = tn(after - before, "The paragraph now has {lines} lines, {n} more than before. Check it doesn't overlap what follows.", "The paragraph now has {lines} lines, {n} more than before. Check it doesn't overlap what follows.", { lines: after });
         }
       };
       try {
         await go(false);
       } catch (err) {
         if (!isCoreError(err) || err.kind !== "missingGlyphs") throw err;
-        const missing = err.message.match(/has no (.*);/)?.[1] ?? "some of these characters";
+        const missing = err.message.match(/has no (.*);/)?.[1] ?? t("some of these characters");
         const replace = await ask(
-          `The font of this paragraph has no ${missing}.\n\nRedraw the paragraph in a system font instead? Its look may change.`,
-          { title: "Missing characters", kind: "warning", okLabel: "Replace Font", cancelLabel: "Cancel" },
+          t("The font of this paragraph has no {missing}.\n\nRedraw the paragraph in a system font instead? Its look may change.", { missing }),
+          { title: t("Missing characters"), kind: "warning", okLabel: t("Replace Font"), cancelLabel: t("Cancel") },
         );
         if (replace) await go(true);
       }
@@ -145,7 +146,7 @@ class Content {
 
   /** Asks for an image and places it in `rect`. */
   async addImage(page: number, rect: Rect) {
-    const path = await openDialog({ multiple: false, directory: false, filters: [{ name: "Images", extensions: IMAGE_TYPES }] });
+    const path = await openDialog({ multiple: false, directory: false, filters: [{ name: t("Images"), extensions: IMAGE_TYPES }] });
     if (typeof path !== "string") return;
     return editor.run(async (doc) => {
       await editor.apply((await contentApi.addImage(doc, page, path, rect)).state);
@@ -171,8 +172,8 @@ class Content {
       } catch (err) {
         if (!isCoreError(err) || err.kind !== "unremovable") throw err;
         const go = await ask(
-          `${err.message}.\n\nTurn this page into an image instead? The box is applied to the image, and text elsewhere on the page will no longer be selectable or searchable.`,
-          { title: "Can't remove everything", kind: "warning", okLabel: "Turn into Image", cancelLabel: "Cancel" },
+          t("{reason}.\n\nTurn this page into an image instead? The box is applied to the image, and text elsewhere on the page will no longer be selectable or searchable.", { reason: err.message }),
+          { title: t("Can't remove everything"), kind: "warning", okLabel: t("Turn into Image"), cancelLabel: t("Cancel") },
         );
         if (go) await this.asImage(doc, page, [rect]);
       }
@@ -196,22 +197,28 @@ class Content {
 }
 
 function describe(r: RedactReport, asImage: boolean): string {
-  const n = (count: number, one: string, many = `${one}s`) => `${count} ${count === 1 ? one : many}`;
   const parts = [
-    r.characters && n(r.characters, "character"),
-    !asImage && r.objects && `${n(r.objects, "image")} or drawings`,
-    r.annotations && n(r.annotations, "annotation"),
-    r.fields && `${n(r.fields, "form field")} with ${r.fields === 1 ? "its value" : "their values"}`,
+    r.characters && tn(r.characters, "{n} character", "{n} characters"),
+    !asImage && r.objects && tn(r.objects, "{n} image or drawing", "{n} images or drawings"),
+    r.annotations && tn(r.annotations, "{n} annotation", "{n} annotations"),
+    r.fields && tn(r.fields, "{n} form field with its value", "{n} form fields with their values"),
   ].filter(Boolean);
+  const list = parts.join(", ");
   let msg = asImage
-    ? "Redacted: the page is now an image, with the box burned in. Its text is no longer selectable."
+    ? t("Redacted: the page is now an image, with the box burned in. Its text is no longer selectable.")
     : parts.length
-      ? `Redacted: removed ${parts.join(", ")}.`
-      : "Redacted: nothing to remove under the box.";
-  if (asImage && parts.length) msg += ` Also removed ${parts.join(", ")}.`;
+      ? t("Redacted: removed {list}.", { list })
+      : t("Redacted: nothing to remove under the box.");
+  if (asImage && parts.length) msg += " " + t("Also removed {list}.", { list });
   if (r.imagesCovered)
-    msg += ` ${r.imagesCovered === 1 ? "1 image reaches" : `${r.imagesCovered} images reach`} outside the box and ${r.imagesCovered === 1 ? "is" : "are"} only covered: turn on "As image" to remove ${r.imagesCovered === 1 ? "it" : "them"}.`;
-  return msg + " Save to make it permanent.";
+    msg +=
+      " " +
+      tn(
+        r.imagesCovered,
+        '{n} image reaches outside the box and is only covered: turn on "As image" to remove it.',
+        '{n} images reach outside the box and are only covered: turn on "As image" to remove them.',
+      );
+  return msg + " " + t("Save to make it permanent.");
 }
 
 export const content = new Content();

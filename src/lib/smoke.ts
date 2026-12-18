@@ -62,6 +62,8 @@ import { tick } from "svelte";
 import { contentApi, editApi, formApi, pageApi, viewerApi } from "./api";
 import { compare, describe } from "./compare.svelte";
 import { announcer, contrast } from "./a11y.svelte";
+import { i18n, t } from "./i18n.svelte";
+import { fr } from "./locales/fr";
 import { finder } from "./finder.svelte";
 import { content } from "./content.svelte";
 import { forms, pages } from "./pages.svelte";
@@ -75,6 +77,8 @@ const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 type Log = (level: string, value: unknown) => void;
 
 export async function runSmoke(mode: string, log: Log) {
+  // The steps find controls by their English names.
+  i18n.use("en");
   if (mode.startsWith("edit")) return runEdit(mode.slice("edit:".length), log);
   if (mode.startsWith("forms")) return runForms(mode.slice("forms:".length), log);
   if (mode.startsWith("content")) return runContent(mode.slice("content:".length), log);
@@ -92,6 +96,7 @@ export async function runSmoke(mode: string, log: Log) {
   if (mode.startsWith("pdfa")) return runPdfa(mode.slice("pdfa:".length), log);
   if (mode.startsWith("compare")) return runCompare(mode.slice("compare:".length), log);
   if (mode.startsWith("a11y")) return runA11y(log);
+  if (mode.startsWith("french")) return runFrench(log);
   return runViewer(log);
 }
 
@@ -1429,5 +1434,76 @@ async function runA11y(log: Log) {
     step(`error: ${e}`);
   } finally {
     step("done");
+  }
+}
+
+/** English text still shown while the interface is in French: visible text,
+ * names and tooltips that have a translation but were not passed through t(). */
+function untranslated(root: ParentNode): string[] {
+  const english = new Set(Object.keys(fr).filter((k) => fr[k] !== k && !k.includes("{") && /[a-z]{3}/.test(k)));
+  const found = new Set<string>();
+  const walker = document.createTreeWalker(root as Node, NodeFilter.SHOW_TEXT);
+  for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+    const text = n.textContent?.trim() ?? "";
+    if (english.has(text) && (n.parentElement?.offsetParent ?? null) !== null) found.add(text);
+  }
+  for (const el of root.querySelectorAll<HTMLElement>("[aria-label], [title], [placeholder]")) {
+    for (const name of ["aria-label", "title", "placeholder"]) {
+      const v = el.getAttribute(name)?.replace(/\s*\(.*\)$/, "").trim();
+      if (v && english.has(v)) found.add(`${name}=${v}`);
+    }
+  }
+  return [...found];
+}
+
+async function runFrench(log: Log) {
+  const step = (msg: string) => log("smoke", `${(performance.now() / 1000).toFixed(1)}s ${msg}`);
+  const dialog = (name: string) => document.querySelector<HTMLElement>(`[role="dialog"][aria-label="${name}"]`);
+  const close = () => window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+  try {
+    while (!viewer.doc) await wait(100);
+    await openedFresh();
+    await wait(600);
+    step(`english window left over: ${JSON.stringify(untranslated(document).slice(0, 5))}`);
+    await palette("Interface en français");
+    await tick();
+    step(`locale ${i18n.locale}, lang ${document.documentElement.lang}, saved ${localStorage.getItem("feuillet.locale")}`);
+    step(`toolbar: ${[...document.querySelectorAll(".toolbar [aria-label]")].slice(0, 6).map((e) => e.getAttribute("aria-label")).join(" | ")}`);
+    step(`window untranslated: ${JSON.stringify(untranslated(document))}`);
+
+    // The palette finds commands by their French names.
+    await palette("Archive PDF/A");
+    const pdfa = dialog(t("PDF/A Archive"));
+    step(`PDF/A dialog: ${!!pdfa}`);
+    if (pdfa) {
+      for (let i = 0; i < 100 && !pdfa.querySelector("li, .ok, .error"); i++) await wait(100);
+      step(`PDF/A text: ${pdfa.textContent?.replace(/\s+/g, " ").trim().slice(0, 300)}`);
+      step(`PDF/A untranslated: ${JSON.stringify(untranslated(pdfa))}`);
+      close();
+      await wait(300);
+    }
+    await palette(t("Document Info"));
+    const info = dialog(t("Document info"));
+    step(`info: ${info?.querySelector("dl")?.textContent?.replace(/\s+/g, " ").trim().slice(0, 200)}`);
+    if (info) step(`info untranslated: ${JSON.stringify(untranslated(info))}`);
+    close();
+    await wait(300);
+    await palette(t("Print…"));
+    const print = dialog(t("Print"));
+    if (print) step(`print untranslated: ${JSON.stringify(untranslated(print))}`);
+    close();
+    await wait(300);
+
+    const { tn } = await import("./i18n.svelte");
+    step(`plurals: ${[0, 1, 2, 1450].map((n) => tn(n, "{n} character", "{n} characters")).join(" / ")}`);
+    step(`range error: ${(await import("./ranges")).parsePageRanges("9-2", 3)}`);
+
+    await palette("Interface in English");
+    await tick();
+    step(`back: locale ${i18n.locale}, lang ${document.documentElement.lang}, toolbar ${document.querySelector(".toolbar [aria-label]")?.getAttribute("aria-label")}`);
+    localStorage.removeItem("feuillet.locale");
+    step("done");
+  } catch (err) {
+    step(`FAILED: ${err instanceof Error ? err.stack : String(err)}`);
   }
 }

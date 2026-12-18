@@ -5,6 +5,7 @@
   import { matches, threads, kindLabel, toCsv, toMarkdown, type Filter, type Thread } from "../lib/comments";
   import { editor } from "../lib/editor.svelte";
   import { formatDate } from "../lib/format";
+  import { t, tn } from "../lib/i18n.svelte";
   import { toView } from "../lib/geometry";
   import { viewer } from "../lib/viewer.svelte";
 
@@ -40,13 +41,13 @@
   });
 
   const all = $derived(pages ? threads(pages) : []);
-  const shown = $derived(all.filter((t) => matches(t, filter)));
-  const kinds = $derived([...new Set(all.map((t) => kindLabel(t.root)))].sort());
+  const shown = $derived(all.filter((th) => matches(th, filter)));
+  const kinds = $derived([...new Set(all.map((th) => kindLabel(th.root)))].sort());
   const authors = $derived.by(() => {
     const names = new Set<string>();
     let unnamed = false;
-    for (const t of all) {
-      for (const a of [t.root, ...t.replies.map((r) => r.a)]) {
+    for (const th of all) {
+      for (const a of [th.root, ...th.replies.map((r) => r.a)]) {
         if (a.author) names.add(a.author);
         else unnamed = true;
       }
@@ -63,8 +64,8 @@
     viewer.goToPage(page, r.y, r.x);
   }
 
-  function startReply(t: Thread, to: Annotation) {
-    replying = { page: t.page, index: to.index };
+  function startReply(th: Thread, to: Annotation) {
+    replying = { page: th.page, index: to.index };
     draft = "";
   }
 
@@ -82,14 +83,14 @@
       defaultPath: `${title} comments.md`,
       filters: [
         { name: "Markdown", extensions: ["md"] },
-        { name: "CSV (spreadsheet)", extensions: ["csv"] },
+        { name: t("CSV (spreadsheet)"), extensions: ["csv"] },
       ],
     });
     if (!path) return;
     try {
       const text = /\.csv$/i.test(path) ? toCsv(shown) : toMarkdown(title, shown);
       await editApi.writeTextFile(path, text);
-      notice = `Exported ${shown.length} ${shown.length === 1 ? "thread" : "threads"}.`;
+      notice = tn(shown.length, "Exported {n} thread.", "Exported {n} threads.");
     } catch (err) {
       notice = errorMessage(err);
     }
@@ -106,16 +107,16 @@
 
 <div class="panel">
   <div class="bar">
-    <select aria-label="Type" bind:value={filter.kind}>
-      <option value="">All types</option>
-      {#each kinds as k (k)}<option value={k}>{k}</option>{/each}
+    <select aria-label={t("Type")} bind:value={filter.kind}>
+      <option value="">{t("All types")}</option>
+      {#each kinds as k (k)}<option value={k}>{t(k)}</option>{/each}
     </select>
-    <select aria-label="Author" bind:value={filter.author}>
-      <option value="">All authors</option>
+    <select aria-label={t("Author")} bind:value={filter.author}>
+      <option value="">{t("All authors")}</option>
       {#each authors.names as n (n)}<option value={n}>{n}</option>{/each}
-      {#if authors.unnamed}<option value="-">No author</option>{/if}
+      {#if authors.unnamed}<option value="-">{t("No author")}</option>{/if}
     </select>
-    <button onclick={exportComments} disabled={!shown.length} title="Export the comments shown, as Markdown or CSV">Export…</button>
+    <button onclick={exportComments} disabled={!shown.length} title={t("Export the comments shown, as Markdown or CSV")}>{t("Export…")}</button>
   </div>
   <div class="me">
     {#if naming}
@@ -123,8 +124,8 @@
       <input
         bind:value={nameDraft}
         autofocus
-        aria-label="Your name"
-        placeholder="Your name"
+        aria-label={t("Your name")}
+        placeholder={t("Your name")}
         onkeydown={(e) => {
           if (e.key === "Enter") saveName();
           else if (e.key === "Escape") naming = false;
@@ -132,13 +133,13 @@
         onblur={saveName}
       />
     {:else}
-      <span>Commenting as <strong>{editor.author || "no name"}</strong></span>
+      <span>{t("Commenting as")} <strong>{editor.author || t("no name")}</strong></span>
       <button
         class="link"
         onclick={() => {
           nameDraft = editor.author;
           naming = true;
-        }}>Change</button
+        }}>{t("Change")}</button
       >
     {/if}
   </div>
@@ -146,56 +147,56 @@
 
   <div class="list">
     {#if failed}
-      <p class="empty">Couldn't list the comments.</p>
+      <p class="empty">{t("Couldn't list the comments.")}</p>
     {:else if pages === null}
-      <p class="empty">Loading…</p>
+      <p class="empty">{t("Loading…")}</p>
     {:else if !all.length}
-      <p class="empty">No comments yet. Pick a tool in the top bar to add one.</p>
+      <p class="empty">{t("No comments yet. Pick a tool in the top bar to add one.")}</p>
     {:else if !shown.length}
-      <p class="empty">No comments match these filters.</p>
+      <p class="empty">{t("No comments match these filters.")}</p>
     {:else}
-      {#each shown as t, i (`${t.page}:${t.root.index}`)}
-        {#if i === 0 || shown[i - 1]!.page !== t.page}<h3>Page {t.page + 1}</h3>{/if}
+      {#each shown as th, i (`${th.page}:${th.root.index}`)}
+        {#if i === 0 || shown[i - 1]!.page !== th.page}<h3>{t("Page {n}", { n: th.page + 1 })}</h3>{/if}
         <div class="thread">
-          <button class="item" class:selected={isSelected(t.page, t.root)} onclick={() => reveal(t.page, t.root)}>
-            <span class="dot" style:background={t.root.color ?? "var(--muted)"}></span>
+          <button class="item" class:selected={isSelected(th.page, th.root)} onclick={() => reveal(th.page, th.root)}>
+            <span class="dot" style:background={th.root.color ?? "var(--muted)"}></span>
             <span class="text">
-              <span class="head"><span class="kind">{kindLabel(t.root)}</span>{#if t.root.author}<span class="by">{t.root.author}</span>{/if}</span>
-              {#if t.root.contents}<span class="contents">{t.root.contents}</span>{/if}
-              {#if when(t.root)}<span class="date">{when(t.root)}</span>{/if}
+              <span class="head"><span class="kind">{t(kindLabel(th.root))}</span>{#if th.root.author}<span class="by">{th.root.author}</span>{/if}</span>
+              {#if th.root.contents}<span class="contents">{th.root.contents}</span>{/if}
+              {#if when(th.root)}<span class="date">{when(th.root)}</span>{/if}
             </span>
           </button>
-          {#each t.replies as r (r.a.index)}
+          {#each th.replies as r (r.a.index)}
             <div class="reply" style:margin-left="{Math.min(r.depth, 3) * 14 + 4}px">
-              <span class="head"><span class="by">{r.a.author ?? "Reply"}</span><span class="date">{when(r.a)}</span></span>
+              <span class="head"><span class="by">{r.a.author ?? t("Reply")}</span><span class="date">{when(r.a)}</span></span>
               <span class="body">{r.a.contents}</span>
               <span class="actions">
-                <button class="link" onclick={() => startReply(t, r.a)}>Reply</button>
-                <button class="link" onclick={() => editor.remove(t.page, r.a.index)}>Delete</button>
+                <button class="link" onclick={() => startReply(th, r.a)}>{t("Reply")}</button>
+                <button class="link" onclick={() => editor.remove(th.page, r.a.index)}>{t("Delete")}</button>
               </span>
             </div>
           {/each}
-          {#if replying?.page === t.page && (replying.index === t.root.index || t.replies.some((r) => r.a.index === replying?.index))}
+          {#if replying?.page === th.page && (replying.index === th.root.index || th.replies.some((r) => r.a.index === replying?.index))}
             <div class="compose">
               <!-- svelte-ignore a11y_autofocus -->
               <textarea
                 bind:value={draft}
                 autofocus
                 rows="2"
-                aria-label="Reply"
-                placeholder="Write a reply"
+                aria-label={t("Reply")}
+                placeholder={t("Write a reply")}
                 onkeydown={(e) => {
                   if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) void sendReply();
                   else if (e.key === "Escape") replying = null;
                 }}
               ></textarea>
               <span class="actions">
-                <button onclick={() => (replying = null)}>Cancel</button>
-                <button class="primary" disabled={!draft.trim() || editor.busy} onclick={sendReply}>Reply</button>
+                <button onclick={() => (replying = null)}>{t("Cancel")}</button>
+                <button class="primary" disabled={!draft.trim() || editor.busy} onclick={sendReply}>{t("Reply")}</button>
               </span>
             </div>
           {:else}
-            <button class="link add-reply" onclick={() => startReply(t, t.root)}>Reply</button>
+            <button class="link add-reply" onclick={() => startReply(th, th.root)}>{t("Reply")}</button>
           {/if}
         </div>
       {/each}

@@ -1,5 +1,6 @@
 <script lang="ts">
   import { session, type PasswordPrompt } from "../lib/stores.svelte";
+  import { t } from "../lib/i18n.svelte";
 
   let { prompt }: { prompt: PasswordPrompt } = $props();
 
@@ -27,20 +28,20 @@
 
 <div class="scrim" role="dialog" aria-modal="true" aria-labelledby="pw-title">
   <form class="dialog" aria-labelledby="pw-title" onsubmit={submit}>
-    <h2 id="pw-title">“{prompt.fileName}” is protected</h2>
-    <p>Enter the password to open it.</p>
+    <h2 id="pw-title">{t("“{name}” is protected", { name: prompt.fileName })}</h2>
+    <p>{t("Enter the password to open it.")}</p>
     <input
       bind:this={input}
       bind:value={password}
       type="password"
       autocomplete="off"
-      aria-label="Password"
+      aria-label={t("Password")}
       aria-invalid={prompt.retry}
     />
-    {#if prompt.retry}<p class="wrong" role="alert">That password is not correct.</p>{/if}
+    {#if prompt.retry}<p class="wrong" role="alert">{t("That password is not correct.")}</p>{/if}
     <div class="actions">
-      <button type="button" onclick={cancel}>Cancel</button>
-      <button type="submit" class="primary" disabled={!password || session.busy}>Open</button>
+      <button type="button" onclick={cancel}>{t("Cancel")}</button>
+      <button type="submit" class="primary" disabled={!password || session.busy}>{t("Open")}</button>
     </div>
   </form>
 </div>

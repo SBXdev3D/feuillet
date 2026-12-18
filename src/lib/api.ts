@@ -1,6 +1,7 @@
 // Typed wrappers around the Rust commands. Mirrors feuillet-core's types.
 // All sizes are PDF points (1/72 inch).
 
+import { t } from "./i18n.svelte";
 import { invoke } from "@tauri-apps/api/core";
 
 export type DocId = number;
@@ -114,8 +115,22 @@ export function isCoreError(err: unknown): err is CoreError {
   return typeof err === "object" && err !== null && "kind" in err && "message" in err;
 }
 
+/** Engine errors whose wording is fixed, shown in the interface's language.
+ * Others carry details and keep the engine's English. ("cancelled" is
+ * compared by callers, so it stays as is.) */
+const FIXED_ERRORS: Partial<Record<ErrorKind, string>> = {
+  engineStopped: "the PDF engine has stopped",
+  jobFailed: "an engine job failed unexpectedly",
+  passwordRequired: "this document needs a password",
+  wrongPassword: "the password is not correct",
+  invalidPdf: "this file is not a PDF or is too damaged to open",
+};
+
 export function errorMessage(err: unknown): string {
-  if (isCoreError(err)) return err.message;
+  if (isCoreError(err)) {
+    const fixed = FIXED_ERRORS[err.kind];
+    return fixed ? t(fixed) : err.message;
+  }
   if (err instanceof Error) return err.message;
   return String(err);
 }

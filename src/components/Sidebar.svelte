@@ -5,6 +5,7 @@
   import OutlineEditor from "./OutlineEditor.svelte";
   import OutlineTree from "./OutlineTree.svelte";
   import Thumbnails from "./Thumbnails.svelte";
+  import { t } from "../lib/i18n.svelte";
 
   type Tab = "thumbnails" | "outline" | "annotations";
   let tab = $state<Tab>("thumbnails");
@@ -30,16 +31,16 @@
   });
 </script>
 
-<aside class="sidebar" aria-label="Sidebar">
+<aside class="sidebar" aria-label={t("Sidebar")}>
   <div class="tabs" role="tablist">
     <button role="tab" aria-selected={tab === "thumbnails"} class:active={tab === "thumbnails"} onclick={() => (tab = "thumbnails")}>
-      Thumbnails
+      {t("Thumbnails")}
     </button>
     <button role="tab" aria-selected={tab === "outline"} class:active={tab === "outline"} onclick={() => (tab = "outline")}>
-      Outline
+      {t("Outline")}
     </button>
     <button role="tab" aria-selected={tab === "annotations"} class:active={tab === "annotations"} onclick={() => (tab = "annotations")}>
-      Comments
+      {t("Comments")}
     </button>
   </div>
   <div class="body" role="tabpanel">
@@ -51,12 +52,12 @@
       <OutlineEditor onDone={() => (editingOutline = false)} />
     {:else if session.outline.length}
       <div class="outline">
-        <div class="outline-bar"><button onclick={() => (editingOutline = true)}>Edit Bookmarks</button></div>
+        <div class="outline-bar"><button onclick={() => (editingOutline = true)}>{t("Edit Bookmarks")}</button></div>
         <div class="scroll"><OutlineTree items={session.outline} /></div>
       </div>
     {:else}
-      <p class="empty">This document has no outline.</p>
-      {#if session.doc}<button class="add-first" onclick={() => (editingOutline = true)}>Add Bookmarks…</button>{/if}
+      <p class="empty">{t("This document has no outline.")}</p>
+      {#if session.doc}<button class="add-first" onclick={() => (editingOutline = true)}>{t("Add Bookmarks…")}</button>{/if}
     {/if}
   </div>
 </aside>

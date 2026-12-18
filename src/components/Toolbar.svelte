@@ -2,6 +2,7 @@
   import { session } from "../lib/stores.svelte";
   import { viewer, MIN_ZOOM, MAX_ZOOM } from "../lib/viewer.svelte";
   import { modKey } from "../lib/format";
+  import { t } from "../lib/i18n.svelte";
   import { editor, isDrawTool, isMarkupTool, isRedactTool, isSignTool, type Tool } from "../lib/editor.svelte";
 
   let {
@@ -56,8 +57,8 @@
   <div class="left">
     <button
       class="icon"
-      title="Toggle sidebar"
-      aria-label="Toggle sidebar"
+      title={t("Toggle sidebar")}
+      aria-label={t("Toggle sidebar")}
       aria-pressed={sidebarOpen}
       disabled={!doc}
       onclick={() => (sidebarOpen = !sidebarOpen)}
@@ -68,7 +69,7 @@
       </svg>
     </button>
     {#if doc}
-      <span class="name" title={doc.path ?? ""}>{doc.fileName ?? "Untitled"}</span>
+      <span class="name" title={doc.path ?? ""}>{doc.fileName ?? t("Untitled")}</span>
     {/if}
   </div>
 
@@ -77,7 +78,7 @@
       <div class="pages">
         <input
           class="page-input"
-          aria-label="Page number"
+          aria-label={t("Page number")}
           inputmode="numeric"
           bind:value={pageInput}
           onfocus={(e) => {
@@ -101,18 +102,18 @@
       <div class="zoom">
         <button
           class="icon"
-          title="Zoom out ({modKey}−)"
-          aria-label="Zoom out"
+          title="{t("Zoom out")} ({modKey}−)"
+          aria-label={t("Zoom out")}
           disabled={viewer.zoom <= MIN_ZOOM}
           onclick={() => viewer.zoomStep(-1)}
         >
           <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M3.5 8h9" stroke="currentColor" stroke-width="1.3" /></svg>
         </button>
-        <select aria-label="Zoom" onchange={onZoomSelect} value={viewer.mode === "custom" ? "current" : viewer.mode}>
+        <select aria-label={t("Zoom")} onchange={onZoomSelect} value={viewer.mode === "custom" ? "current" : viewer.mode}>
           <option value="current" hidden>{percent}%</option>
-          <option value="auto">{viewer.mode === "auto" ? `${percent}%` : "Automatic"}</option>
-          <option value="fit-width">{viewer.mode === "fit-width" ? `${percent}%` : "Fit width"}</option>
-          <option value="fit-page">{viewer.mode === "fit-page" ? `${percent}%` : "Fit page"}</option>
+          <option value="auto">{viewer.mode === "auto" ? `${percent}%` : t("Automatic")}</option>
+          <option value="fit-width">{viewer.mode === "fit-width" ? `${percent}%` : t("Fit width")}</option>
+          <option value="fit-page">{viewer.mode === "fit-page" ? `${percent}%` : t("Fit page")}</option>
           <hr />
           {#each presets as p (p)}
             <option value={p}>{p * 100}%</option>
@@ -120,8 +121,8 @@
         </select>
         <button
           class="icon"
-          title="Zoom in ({modKey}+)"
-          aria-label="Zoom in"
+          title="{t("Zoom in")} ({modKey}+)"
+          aria-label={t("Zoom in")}
           disabled={viewer.zoom >= MAX_ZOOM}
           onclick={() => viewer.zoomStep(1)}
         >
@@ -131,12 +132,12 @@
 
       <span class="sep"></span>
 
-      <div class="tools" role="toolbar" aria-label="Tools">
+      <div class="tools" role="toolbar" aria-label={t("Tools")}>
         {#each groups as g (g.id)}
           <button
             class="icon"
-            title="{g.label} ({g.key})"
-            aria-label={g.label}
+            title="{t(g.label)} ({g.key})"
+            aria-label={t(g.label)}
             aria-pressed={g.active(editor.tool)}
             onclick={() => editor.setTool(g.tool())}
           >
@@ -175,8 +176,8 @@
     {#if doc}
       <button
         class="icon"
-        title="Find ({modKey}F)"
-        aria-label="Find"
+        title="{t("Find")} ({modKey}F)"
+        aria-label={t("Find")}
         aria-pressed={viewer.search.open}
         onclick={() => (viewer.search.open ? viewer.closeSearch() : viewer.openSearch())}
       >
@@ -185,7 +186,7 @@
           <line x1="10.5" y1="10.5" x2="14" y2="14" stroke="currentColor" stroke-linecap="round" />
         </svg>
       </button>
-      <button class="icon" title="Document info" aria-label="Document info" onclick={onInfo}>
+      <button class="icon" title={t("Document info")} aria-label={t("Document info")} onclick={onInfo}>
         <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true">
           <circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" />
           <path d="M8 7.2v4" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" />
@@ -193,21 +194,21 @@
         </svg>
       </button>
       <span class="sep"></span>
-      <button class="icon" title="Undo ({modKey}Z)" aria-label="Undo" disabled={!docState?.canUndo || editor.busy} onclick={() => editor.undo()}>
+      <button class="icon" title="{t("Undo")} ({modKey}Z)" aria-label={t("Undo")} disabled={!docState?.canUndo || editor.busy} onclick={() => editor.undo()}>
         <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
           <path d="M5.5 3.5L2.5 6.5l3 3" /><path d="M2.5 6.5h7a4 4 0 0 1 0 8h-2" />
         </svg>
       </button>
-      <button class="icon" title="Redo (⇧{modKey}Z)" aria-label="Redo" disabled={!docState?.canRedo || editor.busy} onclick={() => editor.redo()}>
+      <button class="icon" title="{t("Redo")} (⇧{modKey}Z)" aria-label={t("Redo")} disabled={!docState?.canRedo || editor.busy} onclick={() => editor.redo()}>
         <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
           <path d="M10.5 3.5l3 3-3 3" /><path d="M13.5 6.5h-7a4 4 0 0 0 0 8h2" />
         </svg>
       </button>
-      <button class:primary={session.dirty} disabled={!session.dirty} title="Save ({modKey}S)" onclick={() => session.save()}>Save</button>
+      <button class:primary={session.dirty} disabled={!session.dirty} title="{t("Save")} ({modKey}S)" onclick={() => session.save()}>{t("Save")}</button>
       <span class="sep"></span>
-      <button onclick={() => session.close()}>Close</button>
+      <button onclick={() => session.close()}>{t("Close")}</button>
     {/if}
-    <button onclick={() => session.chooseFile()} disabled={session.busy} title="Open ({modKey}O)">Open…</button>
+    <button onclick={() => session.chooseFile()} disabled={session.busy} title="{t("Open")} ({modKey}O)">{t("Open…")}</button>
   </div>
 </header>
 
