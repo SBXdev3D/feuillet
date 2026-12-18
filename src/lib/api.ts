@@ -5,6 +5,19 @@ import { invoke } from "@tauri-apps/api/core";
 
 export type DocId = number;
 
+/** One PDF/A-2b requirement the document does not meet. */
+export interface PdfaIssue {
+  id: string;
+  message: string;
+  /** Whether converting fixes it. */
+  fixable: boolean;
+}
+export interface PdfaReport {
+  /** The part and conformance the file claims, such as "2B". */
+  claimed: string | null;
+  issues: PdfaIssue[];
+}
+
 export interface PageSize {
   width: number;
   height: number;
@@ -369,6 +382,8 @@ export const editApi = {
   addField: (doc: DocId, page: number, rect: Rect, spec: FieldSpec) => invoke<DocState>("add_field", { doc, page, rect, spec }),
   updateField: (doc: DocId, name: string, spec: FieldSpec) => invoke<DocState>("update_field", { doc, name, spec }),
   deleteField: (doc: DocId, name: string) => invoke<DocState>("delete_field", { doc, name }),
+  pdfaCheck: (doc: DocId) => invoke<PdfaReport>("pdfa_check", { doc }),
+  pdfaConvert: (doc: DocId) => invoke<Edited<PdfaReport>>("pdfa_convert", { doc }),
   addLink: (doc: DocId, page: number, rect: Rect, target: LinkTarget) =>
     invoke<Edited<number>>("add_link", { doc, page, rect, target }),
   updateLink: (doc: DocId, page: number, index: number, rect: Rect | null, target: LinkTarget | null) =>

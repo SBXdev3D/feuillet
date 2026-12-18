@@ -38,6 +38,10 @@
 //                                opens the signed copy, checks the signatures
 //                                bar, then adds a note and saves: the
 //                                signature must stay valid
+//   FEUILLET_SMOKE=pdfa:<folder>  PDF/A Archive from the palette: lists the
+//                                issues, converts, reopens the dialog (now
+//                                clean), undoes, and saves a converted copy
+//                                into <folder>
 //   FEUILLET_SMOKE=fields        the Form tool: drags a text field and clicks
 //                                a checkbox and a dropdown onto page 1, fills
 //                                them, edits and deletes one, undoes
@@ -74,6 +78,7 @@ export async function runSmoke(mode: string, log: Log) {
   if (mode.startsWith("ocr")) return runOcr(mode.slice("ocr:".length), log);
   if (mode.startsWith("digisign")) return runDigitalSign(mode.slice("digisign:".length), log);
   if (mode.startsWith("fields")) return runFields(log);
+  if (mode.startsWith("pdfa")) return runPdfa(mode.slice("pdfa:".length), log);
   return runViewer(log);
 }
 
@@ -1217,5 +1222,50 @@ async function runFields(log: Log) {
     step("done");
   } catch (err) {
     step(`FAILED: ${err instanceof Error ? err.stack : String(err)}`);
+  }
+}
+
+async function runPdfa(folder: string, log: Log) {
+  const step = (msg: string) => log("smoke", `${(performance.now() / 1000).toFixed(1)}s ${msg}`);
+  const until = async (ok: () => boolean, ms: number) => {
+    const end = performance.now() + ms;
+    while (!ok() && performance.now() < end) await wait(100);
+    return ok();
+  };
+  const dialog = () => document.querySelector<HTMLElement>('[role="dialog"][aria-label="PDF/A Archive"]');
+  const button = (label: string) => [...(dialog()?.querySelectorAll<HTMLButtonElement>("button") ?? [])].find((b) => b.textContent?.trim() === label);
+  const items = () => [...(dialog()?.querySelectorAll("li") ?? [])].map((li) => `${li.classList.contains("blocker") ? "✗" : "·"} ${li.textContent}`);
+  try {
+    while (!viewer.doc) await wait(100);
+    await openedFresh();
+    await wait(600);
+    await palette("PDF/A Archive");
+    await until(() => !!dialog()?.querySelector('[role="status"]'), 5000);
+    step(`status: ${dialog()?.querySelector('[role="status"]')?.textContent?.trim().replace(/\s+/g, " ")}`);
+    for (const i of items()) step(`  ${i}`);
+    const convert = button("Convert to PDF/A");
+    step(`convert enabled: ${!!convert && !convert.disabled}`);
+    if (!convert || convert.disabled) return;
+    const t = performance.now();
+    convert.click();
+    await until(() => !dialog() || !!dialog()?.querySelector(".error"), 30000);
+    step(`converted in ${((performance.now() - t) / 1000).toFixed(1)}s: ${dialog()?.querySelector(".error")?.textContent ?? editor.notice}`);
+    await wait(800);
+    await palette("PDF/A Archive");
+    await until(() => !!dialog()?.querySelector('[role="status"]'), 5000);
+    step(`after: ${dialog()?.querySelector('[role="status"]')?.textContent?.trim()}; ${items().length} issues`);
+    button("Done")?.click();
+    await tick();
+    const savePath = `${folder}/pdfa-copy.pdf`;
+    const info = await editApi.saveAs(viewer.doc!.id, savePath);
+    step(`saved as ${savePath}: ${info.pageCount} pages`);
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "z", metaKey: true, ctrlKey: true, bubbles: true }));
+    await wait(800);
+    const back = await editApi.pdfaCheck(viewer.doc!.id);
+    step(`after undo: claimed ${back.claimed}, ${back.issues.length} issues`);
+  } catch (e) {
+    step(`error: ${e}`);
+  } finally {
+    step("done");
   }
 }

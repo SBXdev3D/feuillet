@@ -97,6 +97,8 @@ fn main() {
             commands::add_field,
             commands::update_field,
             commands::delete_field,
+            commands::pdfa_check,
+            commands::pdfa_convert,
             commands::add_link,
             commands::update_link,
             commands::delete_link,
