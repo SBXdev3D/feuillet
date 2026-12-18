@@ -17,6 +17,10 @@
 //   FEUILLET_SMOKE=comments:<dir>  notes by two authors, a reply typed in the
 //                                comments panel, filters, export to <dir>,
 //                                deleting a thread; the author name is put back
+//   FEUILLET_SMOKE=links:<path>  bookmarks added, renamed, nested and undone
+//                                in the outline editor; a page link and a web
+//                                link drawn with the Link tool; the page link
+//                                followed with Select; Save As
 //   FEUILLET_SMOKE=sanitize:<path>  Remove Hidden Data from the palette, then
 //                                Save As to <path>
 // Each step logs a line; screenshots are taken from outside on a timer.
@@ -29,6 +33,7 @@ import { forms, pages } from "./pages.svelte";
 import { editor } from "./editor.svelte";
 import { matches, threads, toCsv, toMarkdown } from "./comments";
 import { session } from "./stores.svelte";
+import { links } from "./links.svelte";
 import { viewer } from "./viewer.svelte";
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -43,6 +48,7 @@ export async function runSmoke(mode: string, log: Log) {
   if (mode.startsWith("tools")) return runTools(mode.slice("tools:".length), log);
   if (mode.startsWith("sign")) return runSign(mode.slice("sign:".length), log);
   if (mode.startsWith("comments")) return runComments(mode.slice("comments:".length), log);
+  if (mode.startsWith("links")) return runLinks(mode.slice("links:".length), log);
   return runViewer(log);
 }
 
@@ -743,5 +749,104 @@ async function runComments(dir: string, log: Log) {
   } finally {
     if (before === null) localStorage.removeItem("feuillet.author");
     else localStorage.setItem("feuillet.author", before);
+  }
+}
+
+async function runLinks(savePath: string, log: Log) {
+  const step = (msg: string) => log("smoke", `${(performance.now() / 1000).toFixed(1)}s ${msg}`);
+  const click = (sel: string, text?: string) => {
+    const el = [...document.querySelectorAll<HTMLElement>(sel)].find((e) => text === undefined || e.textContent?.trim() === text);
+    if (!el) throw new Error(`nothing to click: ${sel} ${text ?? ""}`);
+    el.click();
+  };
+  const type = (sel: string, value: string) => {
+    const el = document.querySelector<HTMLInputElement>(sel);
+    if (!el) throw new Error(`no input ${sel}`);
+    el.value = value;
+    el.dispatchEvent(new Event("input", { bubbles: true }));
+  };
+  const outline = () =>
+    session.outline.map((o) => `${o.title}:${o.page === null ? "-" : o.page + 1}${o.children.length ? `[${o.children.map((c) => `${c.title}:${(c.page ?? -1) + 1}`).join(",")}]` : ""}`).join(", ");
+  try {
+    while (!viewer.doc) await wait(100);
+    await openedFresh();
+    await wait(1000);
+    const doc = viewer.doc.id;
+    const start = session.outline.length;
+    step(`outline at start: ${start} top-level`);
+
+    // Bookmarks, through the editor.
+    click('[role="tab"]', "Outline");
+    await tick();
+    click(".sidebar button", start ? "Edit Bookmarks" : "Add Bookmarks…");
+    await tick();
+    click(".outline-editor .bar button", "Add Bookmark");
+    await editor.settle();
+    await wait(300);
+    type(".outline-editor input.rename", "Smoke chapter");
+    document.querySelector<HTMLInputElement>(".outline-editor input.rename")?.dispatchEvent(new FocusEvent("blur"));
+    await editor.settle();
+    await wait(300);
+    viewer.goToPage(4);
+    await wait(500);
+    click(".outline-editor .bar button", "Add Bookmark");
+    await editor.settle();
+    await wait(300);
+    document.querySelector<HTMLInputElement>(".outline-editor input.rename")?.dispatchEvent(new FocusEvent("blur"));
+    await wait(100);
+    click('.outline-editor .actions button[aria-label="Indent"]');
+    await editor.settle();
+    await wait(300);
+    step(`outline after edits: ${session.outline.length} top-level; last: ${outline().split(", ").slice(-1)[0]}`);
+    editor.undo();
+    await editor.settle();
+    await wait(300);
+    step(`after undo, last: ${outline().split(", ").slice(-2).join(", ")}`);
+    editor.redo();
+    await editor.settle();
+    await wait(300);
+    click(".outline-editor .bar button", "Done");
+
+    // Links, drawn with the Link tool.
+    viewer.goToPage(0);
+    await wait(500);
+    editor.setTool("link");
+    await wait(300);
+    await gesture(0, [[100, 100], [180, 120], [260, 140]]);
+    await wait(200);
+    type('.link-editor input[aria-label="Page number"]', "4");
+    await tick();
+    click(".link-editor button.primary");
+    await editor.settle();
+    await gesture(0, [[100, 200], [260, 240]]);
+    await wait(200);
+    click('.link-editor button[role="radio"]', "Web or e-mail");
+    await tick();
+    type('.link-editor input[aria-label="Web address"]', "https://example.com/feuillet");
+    await tick();
+    click(".link-editor button.primary");
+    await editor.settle();
+    const listed = (await editApi.links(doc, 0)).links;
+    step(`links on page 1: ${listed.map((l) => (l.target.kind === "page" ? `page ${l.target.page + 1}` : l.target.kind === "uri" ? l.target.uri : "other")).join(", ")}`);
+
+    // Follow the page link with Select (not the web one: it would open a browser).
+    editor.setTool("select");
+    await wait(500);
+    const pageLink = listed.find((l) => l.target.kind === "page");
+    const buttons = [...document.querySelectorAll<HTMLButtonElement>('[data-page="1"] .link-layer .link')];
+    step(`link buttons: ${buttons.length}; titles: ${buttons.map((b) => b.title).join(" | ")}`);
+    buttons.find((b) => b.title.startsWith("Go to page"))?.click();
+    await wait(800);
+    step(`followed to page ${viewer.currentPage + 1} (wanted ${pageLink && pageLink.target.kind === "page" ? pageLink.target.page + 1 : "?"})`);
+    step(`link editor closed: ${links.editing === null}`);
+
+    if (savePath) {
+      await wait(500);
+      const info = await editApi.saveAs(doc, savePath);
+      step(`saved as ${info.fileName}`);
+    }
+    step("done");
+  } catch (err) {
+    step(`FAILED: ${err instanceof Error ? err.stack : String(err)}`);
   }
 }

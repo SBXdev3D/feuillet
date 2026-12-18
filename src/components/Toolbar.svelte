@@ -38,6 +38,7 @@
     { id: "edit", label: "Edit content", key: "E", tool: () => "edit", active: (t) => t === "edit" },
     { id: "image", label: "Image", key: "I", tool: () => "image", active: (t) => t === "image" },
     { id: "redact", label: "Redact", key: "R", tool: () => editor.lastRedact, active: isRedactTool },
+    { id: "link", label: "Link", key: "L", tool: () => "link", active: (t) => t === "link" },
     { id: "sign", label: "Sign & stamp", key: "G", tool: () => editor.lastSign, active: isSignTool },
   ];
   const docState = $derived(editor.docState);
@@ -153,6 +154,8 @@
                 <path d="M2.5 13.5h3l7.5-7.5-3-3-7.5 7.5z" /><path d="M8.5 4.5l3 3" />
               {:else if g.id === "image"}
                 <rect x="2" y="3" width="12" height="10" rx="1" /><circle cx="5.75" cy="6.25" r="1.25" /><path d="M2.5 12l3.5-3.5 2.5 2.5 2-2 3.5 3.5" />
+              {:else if g.id === "link"}
+                <path d="M6.8 9.2a2.6 2.6 0 0 0 3.7 0l2.2-2.2a2.6 2.6 0 0 0-3.7-3.7l-.9.9" /><path d="M9.2 6.8a2.6 2.6 0 0 0-3.7 0L3.3 9a2.6 2.6 0 0 0 3.7 3.7l.9-.9" />
               {:else if g.id === "sign"}
                 <path d="M2.5 11.5c1.5-3 3-6 4-6s-1 5 .5 5 2-3 3-3-.5 2.5.5 2.5 1.5-1 2.5-1.5" /><path d="M2.5 14h11" />
               {:else}

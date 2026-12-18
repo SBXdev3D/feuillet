@@ -34,7 +34,7 @@ Goal: lift the known limits of 1.0.
 - A comments panel: every annotation with its replies, filters by author and type, and comment export (done: the Comments tab in the sidebar).
 - A visual signature (drawn, typed or from an image) saved for reuse, and stamps (Approved, Draft, Confidential) (done: the Sign & stamp tool, G).
 - Page numbers, headers and footers, watermarks (done: Pages › Headers, Footers & Watermark; added text is tagged as an artifact, so applying again replaces it and it can be removed), split by page ranges (done: Pages › Split into Files, by ranges or every N pages), and compress or optimise (done: File › Compress downsamples images to 96, 150 or 300 dpi where they are drawn largest, and compresses streams stored as is).
-- Edit bookmarks (the outline) and links.
+- Edit bookmarks (the outline) and links (done: Edit Bookmarks in the Outline tab, the Link tool, L).
 - Print.
 
 ## Phase 9 · 2.0 The large items deferred from v1

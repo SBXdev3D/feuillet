@@ -1,11 +1,22 @@
 <script lang="ts">
+  import { editor } from "../lib/editor.svelte";
   import { session } from "../lib/stores.svelte";
   import CommentsPanel from "./CommentsPanel.svelte";
+  import OutlineEditor from "./OutlineEditor.svelte";
   import OutlineTree from "./OutlineTree.svelte";
   import Thumbnails from "./Thumbnails.svelte";
 
   type Tab = "thumbnails" | "outline" | "annotations";
   let tab = $state<Tab>("thumbnails");
+  let editingOutline = $state(false);
+
+  // Edits, undo and redo may change the outline.
+  let seen = -1;
+  $effect(() => {
+    const v = editor.version;
+    if (v !== seen && seen !== -1) void session.reloadOutline();
+    seen = v;
+  });
 
   // Prefer the outline when a document has one.
   let lastDoc = -1;
@@ -13,6 +24,7 @@
     const doc = session.doc;
     if (doc && doc.id !== lastDoc) {
       lastDoc = doc.id;
+      editingOutline = false;
       tab = session.outline.length ? "outline" : "thumbnails";
     }
   });
@@ -35,10 +47,16 @@
       <Thumbnails />
     {:else if tab === "annotations"}
       <CommentsPanel />
+    {:else if editingOutline}
+      <OutlineEditor onDone={() => (editingOutline = false)} />
     {:else if session.outline.length}
-      <div class="scroll"><OutlineTree items={session.outline} /></div>
+      <div class="outline">
+        <div class="outline-bar"><button onclick={() => (editingOutline = true)}>Edit Bookmarks</button></div>
+        <div class="scroll"><OutlineTree items={session.outline} /></div>
+      </div>
     {:else}
       <p class="empty">This document has no outline.</p>
+      {#if session.doc}<button class="add-first" onclick={() => (editingOutline = true)}>Add Bookmarks…</button>{/if}
     {/if}
   </div>
 </aside>
@@ -72,6 +90,24 @@
   .body {
     flex: 1;
     min-height: 0;
+  }
+  .outline {
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+  }
+  .outline-bar {
+    display: flex;
+    justify-content: flex-end;
+    padding: 6px 6px 0;
+  }
+  .outline .scroll {
+    flex: 1;
+    height: auto;
+  }
+  .add-first {
+    margin: 0 14px;
   }
   .scroll {
     height: 100%;

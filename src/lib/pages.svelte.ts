@@ -15,6 +15,7 @@ import {
   pageApi,
 } from "./api";
 import { content } from "./content.svelte";
+import { links } from "./links.svelte";
 import { editor } from "./editor.svelte";
 import { viewer } from "./viewer.svelte";
 
@@ -118,6 +119,7 @@ class Pages {
       editor.prompt = null;
       const state = await f(doc);
       content.reset(); // page sizes and order changed
+      links.reset();
       await editor.apply(state);
       then?.();
     });

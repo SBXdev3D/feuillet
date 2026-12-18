@@ -7,6 +7,7 @@
   import AnnotLayer from "./AnnotLayer.svelte";
   import FormLayer from "./FormLayer.svelte";
   import ContentLayer from "./ContentLayer.svelte";
+  import LinkLayer from "./LinkLayer.svelte";
 
   let { index }: { index: number } = $props();
 
@@ -81,6 +82,7 @@
     <SearchLayer {index} />
     <TextLayer {index} />
     <FormLayer {index} />
+    <LinkLayer {index} />
     <ContentLayer {index} />
     <AnnotLayer {index} />
   {/if}
