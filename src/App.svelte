@@ -27,6 +27,8 @@
   import SplitDialog from "./components/SplitDialog.svelte";
   import SignatureDialog from "./components/SignatureDialog.svelte";
   import PrintDialog from "./components/PrintDialog.svelte";
+  import TabBar from "./components/TabBar.svelte";
+  import ComparePane from "./components/ComparePane.svelte";
   import { finder } from "./lib/finder.svelte";
 
   let sidebarOpen = $state(true);
@@ -70,13 +72,12 @@
 
   const isPdf = (path: string) => path.toLowerCase().endsWith(".pdf");
 
-  /** Opens the first PDF the system sent: on the command line, through "Open
-   * With", a double-click, or a second launch. One document per window, so
-   * the rest are dropped. */
+  /** Opens the PDFs the system sent, each in a tab: on the command line,
+   * through "Open With", a double-click, or a second launch. */
   async function openLaunchFiles() {
     try {
       const paths = await api.launchFiles();
-      if (paths[0]) await session.openPath(paths[0]);
+      for (const path of paths) await session.openPath(path);
     } catch (err) {
       console.warn("launch files failed", err);
     }
@@ -94,20 +95,21 @@
       else if (payload.type === "leave") dragging = false;
       else if (payload.type === "drop") {
         dragging = false;
-        const pdf = payload.paths.find(isPdf);
-        if (pdf) void session.openPath(pdf);
+        void (async () => {
+          for (const pdf of payload.paths.filter(isPdf)) await session.openPath(pdf);
+        })();
       }
     });
     // Closing the window, or quitting, with unsaved changes asks first. The
     // document is closed before the window goes, so quitting never asks twice.
     const win = getCurrentWindow();
     const stopClose = win.onCloseRequested(async (event) => {
-      if (!(await session.confirmClose())) event.preventDefault();
-      else await session.closeCurrent();
+      if (!(await session.confirmCloseAll())) event.preventDefault();
+      else await session.closeAll();
     });
     const stopQuit = listen("feuillet://quit-requested", async () => {
-      if (await session.confirmClose()) {
-        await session.closeCurrent();
+      if (await session.confirmCloseAll()) {
+        await session.closeAll();
         await win.destroy();
       }
     });
@@ -162,8 +164,25 @@
     }));
     return [
       { id: "open", group: "File", label: "Open…", keys: `${modKey}O`, run: () => session.chooseFile() },
+      ...session.tabs
+        .filter((t) => t.doc.id !== session.doc?.id)
+        .map((t) => ({
+          id: `tab:${t.doc.id}`,
+          group: "Tabs",
+          label: t.doc.fileName ?? "Untitled",
+          run: () => session.activate(t.doc.id),
+        })),
+      { id: "next-tab", group: "Tabs", label: "Next Tab", keys: isMac ? "⇧⌘]" : "Ctrl+Tab", enabled: session.tabs.length > 1, run: () => session.cycle(1) },
+      { id: "prev-tab", group: "Tabs", label: "Previous Tab", keys: isMac ? "⇧⌘[" : "Ctrl+Shift+Tab", enabled: session.tabs.length > 1, run: () => session.cycle(-1) },
+      {
+        id: "side-by-side",
+        group: "Tabs",
+        label: session.beside === null ? "Show Side by Side" : "Hide Side by Side",
+        enabled: session.tabs.length > 1,
+        run: () => session.showBeside(session.beside === null ? (session.tabs.find((t) => t.doc.id !== session.doc?.id)?.doc.id ?? null) : null),
+      },
       ...session.recent
-        .filter((r) => r.path !== session.doc?.path)
+        .filter((r) => !session.tabs.some((t) => t.doc.path === r.path))
         .map((r) => ({
           id: `recent:${r.path}`,
           group: "Open Recent",
@@ -172,7 +191,7 @@
         })),
       { id: "save", group: "File", label: "Save", keys: `${modKey}S`, enabled: doc, run: () => session.save() },
       { id: "save-as", group: "File", label: "Save As…", keys: `${shift}${modKey}S`, enabled: doc, run: () => session.saveAs() },
-      { id: "close", group: "File", label: "Close Document", enabled: doc, run: () => session.close() },
+      { id: "close", group: "File", label: "Close Tab", enabled: doc, run: () => session.close() },
       { id: "info", group: "File", label: "Document Info", enabled: doc, run: () => (infoOpen = true) },
       {
         id: "sanitize",
@@ -242,6 +261,18 @@
   function onKeydown(event: KeyboardEvent) {
     const mod = isMac ? event.metaKey : event.ctrlKey;
     const key = event.key.toLowerCase();
+
+    // Tabs: Ctrl+Tab and Ctrl+Shift+Tab everywhere, ⇧⌘] and ⇧⌘[ on a Mac.
+    if (event.ctrlKey && event.key === "Tab") {
+      event.preventDefault();
+      void session.cycle(event.shiftKey ? -1 : 1);
+      return;
+    }
+    if (isMac && event.metaKey && event.shiftKey && (event.code === "BracketRight" || event.code === "BracketLeft")) {
+      event.preventDefault();
+      void session.cycle(event.code === "BracketRight" ? 1 : -1);
+      return;
+    }
 
     // Single keys: tools, Escape and Delete. Not while typing.
     if (!mod && !event.altKey && session.doc && !typing(event)) {
@@ -352,14 +383,22 @@
     </div>
   {/if}
 
+  {#if session.tabs.length > 1}
+    <TabBar />
+  {/if}
   <div class="main">
     {#if session.doc && viewer.doc}
       {#if sidebarOpen}
         <Sidebar />
       {/if}
-      {#key viewer.doc.id}
-        <Viewer />
-      {/key}
+      <div class="viewer-area">
+        {#key viewer.doc.id}
+          <Viewer />
+        {/key}
+      </div>
+      {#if session.beside !== null}
+        <ComparePane />
+      {/if}
       {#if finder.open}
         <RedactFinder />
       {/if}
@@ -433,6 +472,11 @@
     flex: 1;
     display: flex;
     min-height: 0;
+  }
+  .viewer-area {
+    flex: 1;
+    min-width: 0;
+    display: flex;
   }
   .empty {
     flex: 1;
