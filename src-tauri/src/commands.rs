@@ -449,6 +449,32 @@ pub async fn links(state: State<'_, AppState>, doc: DocId, page: u32) -> Result<
 }
 
 #[tauri::command]
+pub async fn add_field(
+    state: State<'_, AppState>,
+    doc: DocId,
+    page: u32,
+    rect: Rect,
+    spec: feuillet_core::FieldSpec,
+) -> Result<DocState, Error> {
+    on_engine(state, move |e| e.add_field(doc, page, rect, spec).map(|r| r.state)).await
+}
+
+#[tauri::command]
+pub async fn update_field(
+    state: State<'_, AppState>,
+    doc: DocId,
+    name: String,
+    spec: feuillet_core::FieldSpec,
+) -> Result<DocState, Error> {
+    on_engine(state, move |e| e.update_field(doc, name, spec).map(|r| r.state)).await
+}
+
+#[tauri::command]
+pub async fn delete_field(state: State<'_, AppState>, doc: DocId, name: String) -> Result<DocState, Error> {
+    on_engine(state, move |e| e.delete_field(doc, name).map(|r| r.state)).await
+}
+
+#[tauri::command]
 pub async fn add_link(
     state: State<'_, AppState>,
     doc: DocId,

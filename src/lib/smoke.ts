@@ -38,6 +38,9 @@
 //                                opens the signed copy, checks the signatures
 //                                bar, then adds a note and saves: the
 //                                signature must stay valid
+//   FEUILLET_SMOKE=fields        the Form tool: drags a text field and clicks
+//                                a checkbox and a dropdown onto page 1, fills
+//                                them, edits and deletes one, undoes
 //   FEUILLET_SMOKE=sanitize:<path>  Remove Hidden Data from the palette, then
 //                                Save As to <path>
 // Each step logs a line; screenshots are taken from outside on a timer.
@@ -70,6 +73,7 @@ export async function runSmoke(mode: string, log: Log) {
   if (mode.startsWith("tabs")) return runTabs(mode.slice("tabs:".length), log);
   if (mode.startsWith("ocr")) return runOcr(mode.slice("ocr:".length), log);
   if (mode.startsWith("digisign")) return runDigitalSign(mode.slice("digisign:".length), log);
+  if (mode.startsWith("fields")) return runFields(log);
   return runViewer(log);
 }
 
@@ -1115,6 +1119,101 @@ async function runDigitalSign(folder: string, log: Log) {
     await until(() => !!bar()?.includes("changed"), 5000);
     list = await editApi.signatures(signed);
     step(`after save: ${list.map((s) => `${s.status} changedAfter ${s.changedAfter} ${s.problem ?? ""}`).join("; ")}; bar ${JSON.stringify(bar())}`);
+    step("done");
+  } catch (err) {
+    step(`FAILED: ${err instanceof Error ? err.stack : String(err)}`);
+  }
+}
+
+async function runFields(log: Log) {
+  const step = (msg: string) => log("smoke", `${(performance.now() / 1000).toFixed(1)}s ${msg}`);
+  const until = async (ok: () => boolean, ms: number) => {
+    const end = performance.now() + ms;
+    while (!ok() && performance.now() < end) await wait(100);
+    return ok();
+  };
+  const names = () => forms.fields.map((f) => `${f.name}:${f.kind}${f.options.length ? `[${f.options.join("|")}]` : ""}${f.value ? `=${f.value}` : ""}`).join(", ");
+  try {
+    while (!viewer.doc) await wait(100);
+    await openedFresh();
+    await wait(600);
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "f", bubbles: true }));
+    await tick();
+    step(`tool: ${editor.tool}`);
+    const layer = () => document.querySelector<HTMLDivElement>('.field-layer')!;
+    await until(() => !!layer()?.classList.contains("active"), 3000);
+    const at = (dx: number, dy: number) => {
+      const r = layer().getBoundingClientRect();
+      return { clientX: r.left + dx, clientY: r.top + dy, button: 0, pointerId: 1, bubbles: true };
+    };
+    const drag = async (x0: number, y0: number, x1: number, y1: number) => {
+      layer().dispatchEvent(new PointerEvent("pointerdown", at(x0, y0)));
+      layer().dispatchEvent(new PointerEvent("pointermove", at(x1, y1)));
+      layer().dispatchEvent(new PointerEvent("pointerup", at(x1, y1)));
+      await tick();
+      await wait(50);
+    };
+    const popover = () => document.querySelector<HTMLElement>(".field-editor");
+    const button = (label: string) => [...(popover()?.querySelectorAll<HTMLButtonElement>("button") ?? [])].find((b) => b.textContent?.trim() === label);
+    const typeInto = (el: HTMLInputElement | HTMLTextAreaElement, value: string) => {
+      el.value = value;
+      el.dispatchEvent(new Event("input", { bubbles: true }));
+    };
+    const settle = async (count: number) => {
+      await until(() => forms.fields.length === count && !editor.busy, 5000);
+      await wait(300);
+    };
+
+    // A dragged text field, renamed.
+    await drag(80, 80, 320, 104);
+    step(`popover: ${popover()?.getAttribute("aria-label")}; name ${popover()?.querySelector<HTMLInputElement>("input")?.value}`);
+    typeInto(popover()!.querySelector<HTMLInputElement>('input[aria-label="Field name"]')!, "full_name");
+    button("Add Field")!.click();
+    await settle(1);
+    step(`after text: ${names()}`);
+
+    // A clicked checkbox and a dropdown.
+    await drag(80, 140, 80, 140);
+    button("Checkbox")!.click();
+    await tick();
+    button("Add Field")!.click();
+    await settle(2);
+    await drag(80, 190, 80, 190);
+    button("Dropdown")!.click();
+    await tick();
+    typeInto(popover()!.querySelector<HTMLTextAreaElement>("textarea")!, "Small\nMedium\nLarge");
+    await tick();
+    button("Add Field")!.click();
+    await settle(3);
+    step(`after three: ${names()}`);
+
+    // Filled as any form is.
+    const doc = viewer.doc!.id;
+    for (const [name, value] of [["full_name", { kind: "text", text: "Ada" }], ["Check1", { kind: "checked", checked: true }], ["Dropdown1", { kind: "choice", value: "Medium" }]] as const) {
+      editor.apply((await formApi.setField(doc, name, value as never)).state);
+    }
+    await until(() => forms.fields.some((f) => f.value === "Medium"), 5000);
+    step(`filled: ${names()}`);
+
+    // Edited: the dropdown loses an option; then the checkbox is deleted.
+    const box = (name: string) => document.querySelector<HTMLButtonElement>(`.field-layer button[aria-label="Field ${name}"]`);
+    await until(() => !!box("Dropdown1"), 3000);
+    box("Dropdown1")!.click();
+    await tick();
+    typeInto(popover()!.querySelector<HTMLTextAreaElement>("textarea")!, "Small\nLarge");
+    await tick();
+    button("Save")!.click();
+    await until(() => forms.fields.some((f) => f.name === "Dropdown1" && f.options.length === 2), 5000);
+    step(`edited: ${names()}`);
+    await until(() => !!box("Check1"), 3000);
+    box("Check1")!.click();
+    await tick();
+    button("Delete")!.click();
+    await settle(2);
+    step(`deleted: ${names()}`);
+    await editor.undo();
+    await settle(3);
+    step(`undone: ${names()}`);
     step("done");
   } catch (err) {
     step(`FAILED: ${err instanceof Error ? err.stack : String(err)}`);

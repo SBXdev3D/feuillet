@@ -150,10 +150,11 @@
     r: () => editor.setTool(editor.lastRedact),
     g: () => editor.setTool(editor.lastSign),
     l: () => editor.setTool("link"),
+    f: () => editor.setTool("fields"),
   };
 
   const shift = isMac ? "⇧" : "Shift+";
-  const toolKey: Partial<Record<Tool, string>> = { select: "V", text: "T", note: "N", edit: "E", image: "I" };
+  const toolKey: Partial<Record<Tool, string>> = { select: "V", text: "T", note: "N", edit: "E", image: "I", link: "L", fields: "F" };
 
   /** Every action, for the command palette. */
   function commands(): Command[] {

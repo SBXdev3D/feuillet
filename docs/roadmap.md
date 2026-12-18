@@ -41,7 +41,7 @@ Goal: lift the known limits of 1.0.
 
 - **OCR.** Make scanned PDFs searchable and selectable with an invisible text layer (done: Recognize Text, with `ocrs`; models downloaded on first use).
 - **Digital signatures.** Sign with a certificate (PAdES) and check existing signatures (done: Sign with Digital ID, the signatures bar, and saves that keep signatures valid).
-- **Form creation.** Add text fields, checkboxes and lists to any PDF.
+- **Form creation.** Add text fields, checkboxes and lists to any PDF (done: the Form tool).
 - **PDF/A.** Convert to it and check files against it.
 - **Compare.** Show the text and visual differences between two PDFs.
 
