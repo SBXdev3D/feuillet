@@ -129,6 +129,31 @@ fn search(needed: &[char]) -> Option<FontChoice> {
     Some(FontChoice::System { family, data: Arc::new(data) })
 }
 
+/// The first of `families` installed as a TrueType face in the style asked
+/// for, as a font file of its own.
+pub(crate) fn installed_truetype(families: &[String], bold: bool, italic: bool) -> Option<Vec<u8>> {
+    let db = database();
+    for family in families {
+        let query = fontdb::Query {
+            families: &[fontdb::Family::Name(family)],
+            weight: if bold { fontdb::Weight::BOLD } else { fontdb::Weight::NORMAL },
+            stretch: fontdb::Stretch::Normal,
+            style: if italic { fontdb::Style::Italic } else { fontdb::Style::Normal },
+        };
+        let Some(id) = db.query(&query) else { continue };
+        let data = db
+            .with_face_data(id, |data, index| {
+                let face = ttf_parser::Face::parse(data, index).ok()?;
+                face.tables().glyf.is_some().then(|| standalone(data, index)).flatten()
+            })
+            .flatten();
+        if data.is_some() {
+            return data;
+        }
+    }
+    None
+}
+
 /// The font file for face `index`: the data itself for a single font, or the
 /// face's tables copied into a new file for a collection.
 fn standalone(data: &[u8], index: u32) -> Option<Vec<u8>> {

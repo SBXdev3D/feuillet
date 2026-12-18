@@ -234,11 +234,6 @@ fn add(doc: &mut Document, page: u32, rect: Rect, rotation: u16, spec: &FieldSpe
     }
     let page_id = lowlevel::page_id(doc, page)?;
     let form_id = acroform(doc)?;
-    let fonts = {
-        let form = doc.get_dictionary(form_id).map_err(low)?;
-        let dr = form.get(b"DR").and_then(Object::as_dict).map_err(low)?;
-        dr.get(b"Font").and_then(Object::as_dict).map_err(low)?.clone()
-    };
 
     let mut w = Dictionary::new();
     w.set("Type", Object::Name(b"Annot".to_vec()));
@@ -272,16 +267,19 @@ fn add(doc: &mut Document, page: u32, rect: Rect, rotation: u16, spec: &FieldSpe
             w.set("AS", Object::Name(b"Off".to_vec()));
             w.set("DA", Object::String(b"/ZaDb 0 Tf 0 g".to_vec(), StringFormat::Literal));
             mk.set("CA", Object::String(b"4".to_vec(), StringFormat::Literal));
+            // A drawn check, so the appearance needs no font.
             let (bw, bh) = (frame.0, frame.1);
-            let size = bw.min(bh) * 0.8;
+            let s = bw.min(bh);
+            let (ox, oy) = ((bw - s) / 2.0, (bh - s) / 2.0);
+            let pt = |x: f32, y: f32| format!("{:.2} {:.2}", ox + x * s, oy + y * s);
             let check = format!(
-                "q BT /ZaDb {size:.2} Tf 0 g {:.2} {:.2} Td (4) Tj ET Q",
-                (bw - 0.846 * size) / 2.0,
-                (bh - 0.7 * size) / 2.0
+                "q 0 g {:.2} w 1 J 1 j {} m {} l {} l S Q",
+                (s * 0.12).max(0.8),
+                pt(0.2, 0.52),
+                pt(0.42, 0.28),
+                pt(0.8, 0.74)
             );
-            let mut zadb = Dictionary::new();
-            zadb.set("ZaDb", fonts.get(b"ZaDb").map_err(low)?.clone());
-            let on = doc.add_object(appearance(&frame, check.as_bytes(), Some(zadb)));
+            let on = doc.add_object(appearance(&frame, check.as_bytes(), None));
             let off = doc.add_object(appearance(&frame, b"", None));
             let mut n = Dictionary::new();
             n.set("Yes", Object::Reference(on));

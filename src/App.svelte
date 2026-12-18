@@ -29,6 +29,7 @@
   import PrintDialog from "./components/PrintDialog.svelte";
   import OcrDialog from "./components/OcrDialog.svelte";
   import DigitalSignDialog from "./components/DigitalSignDialog.svelte";
+  import PdfaDialog from "./components/PdfaDialog.svelte";
   import SignaturesBar from "./components/SignaturesBar.svelte";
   import TabBar from "./components/TabBar.svelte";
   import ComparePane from "./components/ComparePane.svelte";
@@ -43,6 +44,7 @@
   let printOpen = $state(false);
   let ocrOpen = $state(false);
   let digitalSignOpen = $state(false);
+  let pdfaOpen = $state(false);
   let splitOpen = $state(false);
   let searchBar: SearchBar | undefined = $state();
   let paletteOpen = $state(false);
@@ -62,7 +64,7 @@
 
   $effect(() => {
     viewer.setDoc(session.doc);
-    if (!session.doc) infoOpen = sanitizeOpen = marksOpen = compressOpen = splitOpen = printOpen = ocrOpen = digitalSignOpen = false;
+    if (!session.doc) infoOpen = sanitizeOpen = marksOpen = compressOpen = splitOpen = printOpen = ocrOpen = digitalSignOpen = pdfaOpen = false;
   });
 
   // Find and Redact belongs to the open document.
@@ -244,6 +246,7 @@
       { id: "print", group: "File", label: "Print…", keys: `${modKey}P`, enabled: doc, run: () => (printOpen = true) },
       { id: "digital-sign", group: "File", label: "Sign with Digital ID…", enabled: doc, run: () => (digitalSignOpen = true) },
       { id: "ocr", group: "File", label: "Recognize Text (OCR)…", enabled: doc, run: () => (ocrOpen = true) },
+      { id: "pdfa", group: "File", label: "PDF/A Archive…", enabled: doc, run: () => (pdfaOpen = true) },
       { id: "flatten", group: "File", label: "Flatten Annotations…", enabled: doc, run: () => void flattenAll() },
       { id: "merge", group: "Pages", label: "Insert Pages from PDF…", enabled: doc, run: () => pages.merge() },
       { id: "extract", group: "Pages", label: "Save Pages as PDF…", enabled: doc, run: () => pages.extract() },
@@ -438,6 +441,9 @@
   {/if}
   {#if digitalSignOpen && session.doc}
     <DigitalSignDialog onClose={() => (digitalSignOpen = false)} />
+  {/if}
+  {#if pdfaOpen && session.doc}
+    <PdfaDialog onClose={() => (pdfaOpen = false)} />
   {/if}
   {#if ocrOpen && session.doc}
     <OcrDialog onClose={() => (ocrOpen = false)} />

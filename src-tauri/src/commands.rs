@@ -628,6 +628,21 @@ pub async fn signatures(
     on_engine(state, move |e| e.signatures(doc)).await
 }
 
+/// Checks the document against PDF/A-2b.
+#[tauri::command]
+pub async fn pdfa_check(state: State<'_, AppState>, doc: DocId) -> Result<feuillet_core::PdfaReport, Error> {
+    on_engine(state, move |e| e.pdfa_check(doc)).await
+}
+
+/// Converts the document to PDF/A-2b, as one undoable edit.
+#[tauri::command]
+pub async fn pdfa_convert(
+    state: State<'_, AppState>,
+    doc: DocId,
+) -> Result<Edited<feuillet_core::PdfaReport>, Error> {
+    on_engine(state, move |e| e.pdfa_convert(doc)).await
+}
+
 #[tauri::command]
 pub fn ocr_status(ocr: State<'_, crate::ocr::Ocr>) -> crate::ocr::ModelStatus {
     ocr.status()
