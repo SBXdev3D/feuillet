@@ -102,6 +102,8 @@ class Editor {
   signature = $state<number[] | null>(null);
   signatureUrl = $state<string | null>(null);
   signatureDialog = $state(false);
+  /** Written as the author of new annotations and replies. */
+  author = $state("");
   /** Redact by turning the page into an image with the box burned in. */
   redactAsImage = $state(false);
 
@@ -228,6 +230,27 @@ class Editor {
       for (const p of state.changed) this.annots.delete(p);
     }
     this.version++;
+  }
+
+  /** The name kept from last time, or the account's name. */
+  async initAuthor() {
+    let name = localStorage.getItem("feuillet.author");
+    if (name === null) name = (await editApi.userName().catch(() => null)) ?? "";
+    await this.setAuthor(name);
+  }
+
+  async setAuthor(name: string) {
+    this.author = name.trim();
+    localStorage.setItem("feuillet.author", this.author);
+    await editApi.setAuthor(this.author || null).catch(() => {});
+  }
+
+  reply(page: number, parent: number, text: string) {
+    return this.run(async (doc) => {
+      const res = await editApi.addReply(doc, page, parent, text);
+      await this.apply(res.state);
+      return res.value;
+    });
   }
 
   /** Loads the saved signature, once; asks for one if there is none. */

@@ -237,6 +237,10 @@ export interface Annotation {
   rect: Rect;
   color: Color | null;
   contents: string | null;
+  /** Who wrote it, when the file says. */
+  author: string | null;
+  /** The annotation on the same page it replies to. */
+  replyTo: number | null;
   modified: string | null;
   /** Present on annotations made in Feuillet. */
   spec: AnnotSpec | null;
@@ -268,6 +272,11 @@ export const editApi = {
   addAnnot: (doc: DocId, page: number, spec: AnnotSpec) => invoke<Edited<number>>("add_annot", { doc, page, spec }),
   addSignature: (doc: DocId, page: number, rect: Rect, image: number[]) =>
     invoke<Edited<number>>("add_signature", { doc, page, rect, image }),
+  addReply: (doc: DocId, page: number, parent: number, text: string) =>
+    invoke<Edited<number>>("add_reply", { doc, page, parent, text }),
+  setAuthor: (author: string | null) => invoke<void>("set_author", { author }),
+  userName: () => invoke<string | null>("user_name"),
+  writeTextFile: (path: string, text: string) => invoke<void>("write_text_file", { path, text }),
   savedSignature: () => invoke<number[] | null>("saved_signature"),
   saveSignature: (image: number[]) => invoke<void>("save_signature", { image }),
   forgetSignature: () => invoke<void>("forget_signature"),

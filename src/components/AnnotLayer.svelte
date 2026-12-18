@@ -23,7 +23,8 @@
 
   const boxes = $derived.by(() => {
     if (!listed) return [];
-    return listed.annotations.map((a) => {
+    // Replies live in the comments panel, not on the page.
+    return listed.annotations.filter((a) => a.replyTo === null).map((a) => {
       const r = toView(listed.geometry, a.rect);
       return { a, x: r.x * scale, y: r.y * scale, w: r.width * scale, h: r.height * scale, markup: MARKUP.has(a.kind) };
     });

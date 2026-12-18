@@ -530,3 +530,38 @@ pub(crate) fn encode(ops: &[Operation]) -> Result<Vec<u8>> {
     flush(&mut plain, &mut out)?;
     Ok(out)
 }
+
+/// Makes annotation `reply` on page `index` a reply to annotation `parent`
+/// (/IRT), moving the parent into its own object first if it is written
+/// inline in the page's list.
+pub(crate) fn link_reply(doc: &mut Document, index: u32, reply: u32, parent: u32) -> Result<()> {
+    let page = page_id(doc, index)?;
+    let annots = doc.get_dictionary(page).map_err(low)?.get(b"Annots").map_err(low)?.clone();
+    let (list_id, mut list) = match annots {
+        Object::Reference(id) => {
+            (Some(id), doc.get_object(id).map_err(low)?.as_array().map_err(low)?.clone())
+        }
+        Object::Array(a) => (None, a),
+        _ => return Err(Error::Pdfium("the page's annotation list is unreadable".into())),
+    };
+    let id_of = |doc: &mut Document, list: &mut Vec<Object>, i: u32| -> Result<ObjectId> {
+        let slot = list.get_mut(i as usize).ok_or_else(|| Error::Pdfium(format!("no annotation {i}")))?;
+        match slot {
+            Object::Reference(id) => Ok(*id),
+            Object::Dictionary(d) => {
+                let id = doc.add_object(Object::Dictionary(d.clone()));
+                *slot = Object::Reference(id);
+                Ok(id)
+            }
+            _ => Err(Error::Pdfium(format!("annotation {i} is unreadable"))),
+        }
+    };
+    let parent_id = id_of(doc, &mut list, parent)?;
+    let reply_id = id_of(doc, &mut list, reply)?;
+    doc.get_dictionary_mut(reply_id).map_err(low)?.set("IRT", Object::Reference(parent_id));
+    match list_id {
+        Some(id) => *doc.get_object_mut(id).map_err(low)? = Object::Array(list),
+        None => doc.get_dictionary_mut(page).map_err(low)?.set("Annots", Object::Array(list)),
+    }
+    Ok(())
+}
