@@ -40,6 +40,15 @@
     ],
     "fileAssociations": [
       { "ext": ["pdf"], "mimeType": "application/pdf", "name": "PDF document", "role": "Editor" }
-    ]
+    ],
+    "createUpdaterArtifacts": true
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDQ2NDk4M0NGQjJGNTlEMUIKUldRYm5mV3l6NE5KUnRQNGhGNlV2SDZmSXQvNFZ2Q3hud2Rwci9kcU84cDQ4ZTNMK2d5NE1rMm0K",
+      "endpoints": [
+        "https://github.com/SBXdev3D/feuillet/releases/latest/download/latest.json"
+      ]
+    }
   }
 }

@@ -207,5 +207,18 @@ const fr: Record<string, string> = {
   "Text or comment": "Texte ou commentaire",
   "Type here": "Saisissez ici",
   "{keys} to finish · Esc to cancel": "{keys} pour terminer · Échap pour annuler",
+
+  // Updates (updates.svelte.ts)
+  "Check for Updates…": "Rechercher des mises à jour…",
+  "Feuillet is up to date.": "Feuillet est à jour.",
+  "Couldn't check for updates: {reason}": "Impossible de rechercher des mises à jour\u202f: {reason}",
+  "Feuillet {version} is available.": "Feuillet {version} est disponible.",
+  "Downloading Feuillet {version}…": "Téléchargement de Feuillet {version}…",
+  "Downloading Feuillet {version}… {percent} %": "Téléchargement de Feuillet {version}… {percent}\u202f%",
+  "Install and Restart": "Installer et redémarrer",
+  Later: "Plus tard",
+  "The update is installed. Restart Feuillet to use it.": "La mise à jour est installée. Redémarrez Feuillet pour l’utiliser.",
+  Restart: "Redémarrer",
+  "The update couldn't be installed: {reason}": "La mise à jour n’a pas pu être installée\u202f: {reason}",
 };
 export default fr;

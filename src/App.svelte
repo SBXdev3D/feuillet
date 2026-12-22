@@ -32,6 +32,7 @@
   import PdfaDialog from "./components/PdfaDialog.svelte";
   import SignaturesBar from "./components/SignaturesBar.svelte";
   import CompareBar from "./components/CompareBar.svelte";
+  import { updates } from "./lib/updates.svelte";
   import { compare } from "./lib/compare.svelte";
   import { announcer, contrast } from "./lib/a11y.svelte";
   import { LOCALES, i18n, t, tn } from "./lib/i18n.svelte";
@@ -96,6 +97,7 @@
 
   onMount(() => {
     contrast.start();
+    updates.start();
     void session.loadRecent();
     void editor.initAuthor();
     const stopOpen = listen("feuillet://open-files", () => void openLaunchFiles());
@@ -266,6 +268,7 @@
       { id: "ocr", group: "File", label: t("Recognize Text (OCR)…"), enabled: doc, run: () => (ocrOpen = true) },
       { id: "compare", group: "File", label: t("Compare Documents…"), enabled: doc && !compare.running, run: () => void compare.start() },
       { id: "pdfa", group: "File", label: t("PDF/A Archive…"), enabled: doc, run: () => (pdfaOpen = true) },
+      { id: "updates", group: "File", label: t("Check for Updates…"), enabled: updates.state === "idle", run: () => void updates.check() },
       { id: "flatten", group: "File", label: t("Flatten Annotations…"), enabled: doc, run: () => void flattenAll() },
       { id: "merge", group: "Pages", label: t("Insert Pages from PDF…"), enabled: doc, run: () => pages.merge() },
       { id: "extract", group: "Pages", label: t("Save Pages as PDF…"), enabled: doc, run: () => pages.extract() },
@@ -400,6 +403,37 @@
     <div class="banner" role="alert">
       <span>{session.error}</span>
       <button onclick={() => (session.error = null)} aria-label={t("Dismiss")}>{t("Dismiss")}</button>
+    </div>
+  {/if}
+  {#if updates.available}
+    <div class="banner notice" role="status">
+      <span>
+        {#if updates.state === "downloading"}
+          {updates.progress === null
+            ? t("Downloading Feuillet {version}…", { version: updates.available.version })
+            : t("Downloading Feuillet {version}… {percent} %", {
+                version: updates.available.version,
+                percent: Math.round(updates.progress * 100),
+              })}
+        {:else}
+          {t("Feuillet {version} is available.", { version: updates.available.version })}
+        {/if}
+      </span>
+      <span class="actions">
+        <button class="primary" disabled={updates.state !== "idle"} onclick={() => void updates.install()}>{t("Install and Restart")}</button>
+        <button disabled={updates.state !== "idle"} onclick={() => updates.later()}>{t("Later")}</button>
+      </span>
+    </div>
+  {:else if updates.state === "installed"}
+    <div class="banner notice" role="status">
+      <span>{t("The update is installed. Restart Feuillet to use it.")}</span>
+      <button class="primary" onclick={() => void updates.restart()}>{t("Restart")}</button>
+    </div>
+  {/if}
+  {#if updates.message}
+    <div class="banner notice" role="status">
+      <span>{updates.message}</span>
+      <button onclick={() => (updates.message = null)} aria-label={t("Dismiss")}>{t("Dismiss")}</button>
     </div>
   {/if}
   {#if editor.notice}
@@ -553,6 +587,13 @@
   }
   .banner button {
     color: var(--muted);
+  }
+  .banner button.primary {
+    color: #fff;
+  }
+  .banner .actions {
+    display: flex;
+    gap: 6px;
   }
   .drop {
     position: fixed;

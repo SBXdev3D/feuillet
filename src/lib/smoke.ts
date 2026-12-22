@@ -98,6 +98,7 @@ export async function runSmoke(mode: string, log: Log) {
   if (mode.startsWith("a11y")) return runA11y(log);
   if (mode.startsWith("french")) return runFrench(log);
   if (mode.startsWith("opened")) return runOpened(log);
+  if (mode.startsWith("updates")) return runUpdates(log);
   return runViewer(log);
 }
 
@@ -1524,5 +1525,36 @@ async function runOpened(log: Log) {
     step("done");
   } catch (err) {
     step(`FAILED: ${err instanceof Error ? err.stack : String(err)}`);
+  }
+}
+
+/** The updater against the endpoint the run was configured with: finds the
+ * newer version, downloads its archive (which checks the signature against
+ * the public key) and stops before installing anything. */
+async function runUpdates(log: Log) {
+  const step = (msg: string) => log("smoke", `${(performance.now() / 1000).toFixed(1)}s ${msg}`);
+  try {
+    const { check } = await import("@tauri-apps/plugin-updater");
+    const update = await check();
+    step(`check: ${update ? `version ${update.version} (running ${update.currentVersion})` : "none"}`);
+    if (update) {
+      let bytes = 0;
+      await update.download((e) => {
+        if (e.event === "Progress") bytes += e.data.chunkLength;
+      });
+      step(`downloaded ${bytes} bytes; signature accepted`);
+    }
+    // The palette entry is there, in both languages.
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "k", metaKey: true, ctrlKey: true, bubbles: true }));
+    await tick();
+    const pal = document.querySelector<HTMLInputElement>(".palette input")!;
+    pal.value = "updates";
+    pal.dispatchEvent(new Event("input", { bubbles: true }));
+    await tick();
+    step(`palette: ${[...document.querySelectorAll(".palette [role=option]")].map((o) => o.textContent?.trim()).join(" | ")}`);
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    step("done");
+  } catch (err) {
+    step(`FAILED: ${err instanceof Error ? err.message : String(err)}`);
   }
 }

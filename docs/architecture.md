@@ -186,6 +186,11 @@ The page is the interface. Everything else stays quiet, thin and out of the way.
 - Labels kept in English maps (tool names, annotation kinds, stamps, colours) are translated where they are shown, so code keeps comparing the English values. A word with two meanings takes a context before a bar (`"noun|Reply"`, `"file|Location"`), dropped in English.
 - The language follows `navigator.language` until the palette's choice is saved in local storage; switching is reactive, with no reload. Engine errors are serialized as `{ kind, message, params }`: `errorMessage()` words fixed ones by kind and detailed ones (page out of range, missing glyphs, unremovable content) from their params; signature problems are looked up by their text. Numbers in `t()` params are formatted for the locale; `num()` gives fixed decimals.
 
+**Updates** (`src/lib/updates.svelte.ts`)
+
+- The Tauri updater reads `latest.json` from the newest GitHub release (`plugins.updater` in `tauri.conf.json`, with the public key). Installed builds check once a day, 8 s after launch; dev builds only when asked. The archive's minisign signature, and the version it was signed for, are checked before anything is installed; restarting goes through the same unsaved-changes prompt as quitting.
+- `scripts/release-mac.sh` builds and signs the update files; the `updates` smoke mode checks and downloads from a local endpoint given through `FEUILLET_SMOKE_CONFIG`, without installing.
+
 ## Project structure
 
 One repository holds a Cargo workspace and the UI package.
