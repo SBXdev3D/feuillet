@@ -50,6 +50,9 @@ pub struct DocInfo {
     pub dirty: bool,
     pub can_undo: bool,
     pub can_redo: bool,
+    /// Set when the file was damaged and Feuillet rebuilt it to open it:
+    /// how many pages could be read. Saving writes the repaired file.
+    pub repaired: Option<u32>,
 }
 
 /// One bookmark. `page` is a 0-based index, `None` when the bookmark does not
@@ -90,12 +93,33 @@ impl Engine {
             let password = password.filter(|p| !p.is_empty());
             let signed_base =
                 crate::incremental::has_signature(&bytes).then(|| std::sync::Arc::new(bytes.clone()));
-            let pdf = ws
-                .pdfium
-                .load_pdf_from_byte_vec(bytes, password.as_deref())
-                .map_err(|err| Error::from_open(err, password.is_some()))?;
+            // PDFium takes the bytes; keep a copy for a repair only when they
+            // cannot be read again from the file.
+            let spare = path.is_none().then(|| bytes.clone());
+            let mut repaired = None;
+            let pdf = match ws.pdfium.load_pdf_from_byte_vec(bytes, password.as_deref()) {
+                Ok(pdf) => pdf,
+                Err(err) => match Error::from_open(err, password.is_some()) {
+                    Error::InvalidPdf => {
+                        let original = match (spare, &path) {
+                            (Some(bytes), _) => bytes,
+                            (None, Some(path)) => std::fs::read(path)?,
+                            (None, None) => return Err(Error::InvalidPdf),
+                        };
+                        let (fixed, report) = crate::repair::rebuild(&original).ok_or(Error::InvalidPdf)?;
+                        let pdf = ws
+                            .pdfium
+                            .load_pdf_from_byte_vec(fixed, password.as_deref())
+                            .map_err(|err| Error::from_open(err, password.is_some()))?;
+                        repaired = Some(report.pages as u32);
+                        pdf
+                    }
+                    other => return Err(other),
+                },
+            };
             let history = crate::history::History::new();
-            let id = ws.insert(OpenDocument { pdf, path, password, rev: 0, history, signed_base });
+            let signed_base = signed_base.filter(|_| repaired.is_none());
+            let id = ws.insert(OpenDocument { pdf, path, password, rev: 0, history, signed_base, repaired });
             doc_info(id, ws.doc(id)?)
         })
     }
@@ -138,6 +162,7 @@ pub(crate) fn doc_info(id: DocId, doc: &OpenDocument<'_>) -> Result<DocInfo> {
         dirty: doc.history.dirty(),
         can_undo: doc.history.can_undo(),
         can_redo: doc.history.can_redo(),
+        repaired: doc.repaired,
     })
 }
 

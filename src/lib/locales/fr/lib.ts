@@ -17,6 +17,11 @@ const fr: Record<string, string> = {
   "Couldn't save {name}: {reason}": "Impossible d’enregistrer {name} : {reason}",
   "Couldn't save to {name}: {reason}": "Impossible d’enregistrer dans {name} : {reason}",
 
+  "This file was damaged. Feuillet repaired it and could read {n} page: save it to keep the repaired copy.":
+    "Ce fichier était endommagé. Feuillet l’a réparé et a pu lire {n} page\u202f: enregistrez-le pour garder la copie réparée.",
+  "This file was damaged. Feuillet repaired it and could read {n} pages: save it to keep the repaired copy.":
+    "Ce fichier était endommagé. Feuillet l’a réparé et a pu lire {n} pages\u202f: enregistrez-le pour garder la copie réparée.",
+
   // Engine errors with fixed wording
   "the PDF engine has stopped": "le moteur PDF s’est arrêté",
   "an engine job failed unexpectedly": "une tâche du moteur a échoué de façon inattendue",

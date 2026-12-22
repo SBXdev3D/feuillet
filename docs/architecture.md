@@ -221,7 +221,7 @@ CI builds signed installers for each platform on every tag: `.msi`/`.exe`, `.dmg
 | PDFium is single-threaded | Long renders block edits | Render jobs are cancellable and small; edits jump the queue |
 | Snapshot undo on very large files | Memory use and lag | Snapshots share unchanged chunks, so a step costs about what it changed (see Undo/redo) |
 | Linux webview (WebKitGTK) is slower than Chromium | Choppier scrolling on Linux | Tiles stay small; test on Ubuntu and Fedora in CI |
-| Malformed PDFs | Open failures | Fall back to `lopdf`/qpdf repair, then retry |
+| Malformed PDFs | Open failures | PDFium repairs a wrong cross-reference itself. When it still refuses a file, `repair.rs` scans the bytes for objects (packed ones too), rebuilds the page list from the pages that survive, appends a fresh cross-reference stream and opens that; the UI says the file was repaired |
 
 ## Roadmap
 

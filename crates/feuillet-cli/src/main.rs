@@ -156,11 +156,15 @@ fn run(cli: Cli) -> Outcome {
     let engine = start(cli.pdfium.as_deref())?;
     let password = cli.password;
     let open_info = |path: &Path| -> std::result::Result<feuillet_core::DocInfo, String> {
-        engine.open(path, password.clone()).map_err(|e| match e {
+        let info = engine.open(path, password.clone()).map_err(|e| match e {
             Error::PasswordRequired => format!("{} is protected: give its --password", path.display()),
             Error::WrongPassword => format!("wrong password for {}", path.display()),
             e => format!("{}: {}", path.display(), message(e)),
-        })
+        })?;
+        if let Some(pages) = info.repaired {
+            eprintln!("feuillet-cli: {} was damaged; repaired, {pages} pages could be read", path.display());
+        }
+        Ok(info)
     };
     let open = |path: &Path| open_info(path).map(|d| d.id);
     let fail = |e: Error| message(e);
