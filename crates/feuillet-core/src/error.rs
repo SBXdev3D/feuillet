@@ -43,7 +43,7 @@ pub enum Error {
     /// Something in a redaction area cannot be removed object by object;
     /// turning the page into an image can (see `redact_as_image`).
     #[error("{0}")]
-    Unremovable(String),
+    Unremovable(Unremovable),
 
     #[error("cancelled because the page is no longer shown")]
     Cancelled,
@@ -55,7 +55,63 @@ pub enum Error {
     Pdfium(String),
 }
 
+/// Why a redaction could not remove what is under its box.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Unremovable {
+    /// This many characters are drawn in a way that cannot be removed.
+    Characters(usize),
+    /// A form field could not be removed.
+    FormField,
+    /// Text drawn inside a form XObject PDFium will not rewrite.
+    NestedText,
+}
+
+impl std::fmt::Display for Unremovable {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Unremovable::Characters(n) => write!(
+                f,
+                "{n} characters under the box are drawn in a way Feuillet cannot remove; nothing was redacted"
+            ),
+            Unremovable::FormField => {
+                f.write_str("a form field under the box could not be removed; nothing was redacted")
+            }
+            Unremovable::NestedText => {
+                f.write_str("some text under the box is drawn in a way Feuillet cannot remove")
+            }
+        }
+    }
+}
+
 impl Error {
+    /// The values in the message, for a UI that words it in its own
+    /// language: `{ name: value }`. Empty when the message has none.
+    pub fn params(&self) -> serde_json::Map<String, serde_json::Value> {
+        let mut m = serde_json::Map::new();
+        match self {
+            Error::PageOutOfRange { page, count } => {
+                m.insert("page".into(), (*page).into());
+                m.insert("count".into(), (*count).into());
+            }
+            Error::MissingGlyphs { chars } => {
+                m.insert("chars".into(), chars.clone().into());
+            }
+            Error::Unremovable(why) => {
+                let reason = match why {
+                    Unremovable::Characters(n) => {
+                        m.insert("count".into(), (*n).into());
+                        "characters"
+                    }
+                    Unremovable::FormField => "formField",
+                    Unremovable::NestedText => "nestedText",
+                };
+                m.insert("reason".into(), reason.into());
+            }
+            _ => {}
+        }
+        m
+    }
+
     /// A stable, machine-readable name for the UI.
     pub fn kind(&self) -> &'static str {
         match self {
@@ -103,9 +159,10 @@ impl From<PdfiumError> for Error {
 
 impl Serialize for Error {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        let mut s = serializer.serialize_struct("Error", 2)?;
+        let mut s = serializer.serialize_struct("Error", 3)?;
         s.serialize_field("kind", self.kind())?;
         s.serialize_field("message", &self.to_string())?;
+        s.serialize_field("params", &self.params())?;
         s.end()
     }
 }

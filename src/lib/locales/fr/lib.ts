@@ -22,6 +22,44 @@ const fr: Record<string, string> = {
   "This file was damaged. Feuillet repaired it and could read {n} pages: save it to keep the repaired copy.":
     "Ce fichier était endommagé. Feuillet l’a réparé et a pu lire {n} pages\u202f: enregistrez-le pour garder la copie réparée.",
 
+  // Engine errors with values (api.ts detailedMessage)
+  "page {page} does not exist (the document has {count} pages)": "la page {page} n’existe pas (le document a {count} pages)",
+  "the text's font has no {chars}; replace the text in a system font instead":
+    "la police du texte n’a pas {chars}\u202f; remplacez le texte par une police du système",
+  "{n} character under the box is drawn in a way Feuillet cannot remove; nothing was redacted":
+    "{n} caractère sous la zone est dessiné d’une façon que Feuillet ne peut pas supprimer\u202f; rien n’a été caviardé",
+  "{n} characters under the box are drawn in a way Feuillet cannot remove; nothing was redacted":
+    "{n} caractères sous la zone sont dessinés d’une façon que Feuillet ne peut pas supprimer\u202f; rien n’a été caviardé",
+  "a form field under the box could not be removed; nothing was redacted":
+    "un champ de formulaire sous la zone n’a pas pu être supprimé\u202f; rien n’a été caviardé",
+  "some text under the box is drawn in a way Feuillet cannot remove":
+    "du texte sous la zone est dessiné d’une façon que Feuillet ne peut pas supprimer",
+
+  // Comments export file name
+  Document: "Document",
+  "{title} comments": "{title} commentaires",
+
+  // Why a digital signature can't be checked (signing.rs)
+  "signatures of type {format} cannot be checked": "les signatures de type {format} ne peuvent pas être vérifiées",
+  "the signature has no byte range": "la signature n’a pas de plage d’octets",
+  "the byte range is malformed": "la plage d’octets est mal formée",
+  "the signed byte range does not match the file": "la plage d’octets signée ne correspond pas au fichier",
+  "the signature value is malformed": "la valeur de la signature est mal formée",
+  "the signature value is unreadable": "la valeur de la signature est illisible",
+  "the signature value is not a CMS signature": "la valeur de la signature n’est pas une signature CMS",
+  "the signature has no signer": "la signature n’a pas de signataire",
+  "the signer's certificate is not in the signature": "le certificat du signataire n’est pas dans la signature",
+  "the signature uses an unsupported digest algorithm": "la signature utilise un algorithme d’empreinte non pris en charge",
+  "the signature has no message digest": "la signature n’a pas d’empreinte du message",
+  "the document was changed after it was signed": "le document a été modifié après sa signature",
+  "the signed attributes are unreadable": "les attributs signés sont illisibles",
+  "unsupported digest algorithm": "algorithme d’empreinte non pris en charge",
+  "the certificate's key is unreadable": "la clé du certificat est illisible",
+  "the signature uses an unsupported algorithm": "la signature utilise un algorithme non pris en charge",
+  "the certificate uses an unsupported curve": "le certificat utilise une courbe non prise en charge",
+  "the certificate uses an unsupported key type": "le certificat utilise un type de clé non pris en charge",
+  "the signature does not match the signer's certificate": "la signature ne correspond pas au certificat du signataire",
+
   // Engine errors with fixed wording
   "the PDF engine has stopped": "le moteur PDF s’est arrêté",
   "an engine job failed unexpectedly": "une tâche du moteur a échoué de façon inattendue",

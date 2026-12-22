@@ -45,7 +45,7 @@ pub use compress::{Compress, CompressReport};
 pub use content::{ContentObject, ObjectKind, PageContent, RedactReport};
 pub use document::{DocInfo, Metadata, OutlineItem, PageSize, parse_pdf_date};
 pub use engine::{DocId, Engine};
-pub use error::{Error, Result};
+pub use error::{Error, Result, Unremovable};
 pub use ffi::Color;
 pub use fields::{FieldSpec, NewField};
 pub use forms::{FieldKind, FieldValue, FormField, FormFields, Widget};

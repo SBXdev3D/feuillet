@@ -7,6 +7,14 @@
   import { viewer } from "../lib/viewer.svelte";
   import { t, tn } from "../lib/i18n.svelte";
 
+  /** The engine's reason a signature can't be checked, in the interface's
+   * language, as a sentence. */
+  function problemText(problem: string): string {
+    const format = problem.match(/^signatures of type (.+) cannot be checked$/)?.[1];
+    const text = format ? t("signatures of type {format} cannot be checked", { format }) : t(problem);
+    return `${text[0]!.toUpperCase()}${text.slice(1)}.`;
+  }
+
   let list = $state<SignatureInfo[]>([]);
   let open = $state(false);
   const docId = $derived(session.doc?.id);
@@ -82,7 +90,7 @@
                 {#if s.reason}{t("Reason: {reason}", { reason: s.reason })}{/if}{#if s.reason && s.location}<br />{/if}{#if s.location}{t("Location: {location}", { location: s.location })}{/if}
               </p>
             {/if}
-            {#if s.problem}<p class="note">{s.problem[0]!.toUpperCase() + s.problem.slice(1)}.</p>{/if}
+            {#if s.problem}<p class="note">{problemText(s.problem)}</p>{/if}
             {#if s.status === "valid" && s.changedAfter}
               <p class="note">{t("The document was changed after this signature. The signed version is intact; later changes aren't covered by it.")}</p>
             {/if}

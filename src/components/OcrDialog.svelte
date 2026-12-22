@@ -8,7 +8,7 @@
   import { parsePageRanges } from "../lib/ranges";
   import { session } from "../lib/stores.svelte";
   import { viewer } from "../lib/viewer.svelte";
-  import { t, tn } from "../lib/i18n.svelte";
+  import { num, t, tn } from "../lib/i18n.svelte";
 
   let { onClose }: { onClose: () => void } = $props();
 
@@ -23,7 +23,7 @@
   let progress = $state<OcrProgress | null>(null);
   let error = $state<string | null>(null);
 
-  const mb = (n: number) => t("{size} MB", { size: (n / 1e6).toFixed(1) });
+  const mb = (n: number) => t("{size} MB", { size: num(n / 1e6, 1, true) });
   const pages = $derived.by((): number[] | string => {
     if (which === "all") return Array.from({ length: count }, (_, i) => i);
     if (which === "current") return [current];
@@ -69,8 +69,8 @@
         ? " " + tn(r.skipped, "{n} page already had text and was left alone.", "{n} pages already had text and were left alone.")
         : "";
       editor.notice = r.words
-        ? tn(r.pages, "Recognized {words} words on {n} page.{skipped} Save to keep it.", "Recognized {words} words on {n} pages.{skipped} Save to keep it.", {
-            words: r.words.toLocaleString(),
+        ? tn(r.words, "Recognized {n} word on {pages}.{skipped} Save to keep it.", "Recognized {n} words on {pages}.{skipped} Save to keep it.", {
+            pages: tn(r.pages, "{n} page", "{n} pages"),
             skipped,
           })
         : t("No text was found.{skipped}", { skipped });

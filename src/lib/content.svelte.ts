@@ -4,7 +4,7 @@
 
 import { ask, open as openDialog } from "@tauri-apps/plugin-dialog";
 import { SvelteMap } from "svelte/reactivity";
-import { type PageAreas, type PageContent, type Paragraph, type Rect, type RedactReport, contentApi, isCoreError } from "./api";
+import { type PageAreas, type PageContent, type Paragraph, type Rect, type RedactReport, contentApi, errorMessage, isCoreError } from "./api";
 import { editor } from "./editor.svelte";
 import { t, tn } from "./i18n.svelte";
 import { session } from "./stores.svelte";
@@ -73,7 +73,7 @@ class Content {
         await editor.apply((await contentApi.editText(doc, ref.page, ref.index, text, false)).state);
       } catch (err) {
         if (!isCoreError(err) || err.kind !== "missingGlyphs") throw err;
-        const missing = err.message.match(/has no (.*);/)?.[1] ?? t("some of these characters");
+        const missing = String(err.params?.chars ?? "") || t("some of these characters");
         const replace = await ask(
           t("The font of this text has no {missing}.\n\nReplace the text in a system font instead? Its look may change.", { missing }),
           { title: t("Missing characters"), kind: "warning", okLabel: t("Replace Font"), cancelLabel: t("Cancel") },
@@ -116,7 +116,7 @@ class Content {
         await go(false);
       } catch (err) {
         if (!isCoreError(err) || err.kind !== "missingGlyphs") throw err;
-        const missing = err.message.match(/has no (.*);/)?.[1] ?? t("some of these characters");
+        const missing = String(err.params?.chars ?? "") || t("some of these characters");
         const replace = await ask(
           t("The font of this paragraph has no {missing}.\n\nRedraw the paragraph in a system font instead? Its look may change.", { missing }),
           { title: t("Missing characters"), kind: "warning", okLabel: t("Replace Font"), cancelLabel: t("Cancel") },
@@ -172,7 +172,7 @@ class Content {
       } catch (err) {
         if (!isCoreError(err) || err.kind !== "unremovable") throw err;
         const go = await ask(
-          t("{reason}.\n\nTurn this page into an image instead? The box is applied to the image, and text elsewhere on the page will no longer be selectable or searchable.", { reason: err.message }),
+          t("{reason}.\n\nTurn this page into an image instead? The box is applied to the image, and text elsewhere on the page will no longer be selectable or searchable.", { reason: errorMessage(err) }),
           { title: t("Can't remove everything"), kind: "warning", okLabel: t("Turn into Image"), cancelLabel: t("Cancel") },
         );
         if (go) await this.asImage(doc, page, [rect]);

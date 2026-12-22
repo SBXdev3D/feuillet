@@ -78,9 +78,9 @@
   }
 
   async function exportComments() {
-    const title = (viewer.doc?.fileName ?? "Document").replace(/\.pdf$/i, "");
+    const title = (viewer.doc?.fileName ?? t("Document")).replace(/\.pdf$/i, "");
     const path = await saveDialog({
-      defaultPath: `${title} comments.md`,
+      defaultPath: `${t("{title} comments", { title })}.md`,
       filters: [
         { name: "Markdown", extensions: ["md"] },
         { name: t("CSV (spreadsheet)"), extensions: ["csv"] },

@@ -795,9 +795,7 @@ pub(crate) fn redact(raw: &RawPage<'_>, rect: Rect) -> Result<RedactReport> {
             None => {
                 // Still inside a form XObject (see `nested_hits`): PDFium
                 // would not write the change to the form's stream.
-                return Err(Error::Unremovable(
-                    "some text under the box is drawn in a way Feuillet cannot remove".into(),
-                ));
+                return Err(Error::Unremovable(crate::error::Unremovable::NestedText));
             }
         }
     }

@@ -1498,6 +1498,9 @@ async function runFrench(log: Log) {
     const { tn } = await import("./i18n.svelte");
     step(`plurals: ${[0, 1, 2, 1450].map((n) => tn(n, "{n} character", "{n} characters")).join(" / ")}`);
     step(`range error: ${(await import("./ranges")).parsePageRanges("9-2", 3)}`);
+    const { errorMessage } = await import("./api");
+    step(`numbers: ${t("{size} point", { size: 11.7 })} / ${t("{size} MB", { size: (await import("./i18n.svelte")).num(2.5, 1, true) })}`);
+    step(`engine error: ${errorMessage({ kind: "unremovable", message: "x", params: { reason: "characters", count: 3 } })} | ${errorMessage({ kind: "pageOutOfRange", message: "x", params: { page: 9, count: 3 } })}`);
 
     await palette("Interface in English");
     await tick();
