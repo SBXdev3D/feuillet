@@ -25,13 +25,14 @@ fn main() {
         .setup(|app| {
             let state = state::AppState::start(app.handle());
             app.manage(state);
-            let store = app.path().app_config_dir().ok().map(|dir| dir.join("recent.json"));
+            let config = config_dir(app);
+            let store = config.as_ref().map(|dir| dir.join("recent.json"));
             app.manage(recent::Recent::load(store));
-            let sig = app.path().app_config_dir().ok().map(|dir| dir.join("signature.img"));
+            let sig = config.as_ref().map(|dir| dir.join("signature.img"));
             app.manage(signature::Signature::new(sig));
             let models = app.path().app_data_dir().ok().map(|dir| dir.join("ocr-models-1"));
             app.manage(ocr::Ocr::new(models));
-            let ids = app.path().app_config_dir().ok().map(|dir| dir.join("digital-id.txt"));
+            let ids = config.as_ref().map(|dir| dir.join("digital-id.txt"));
             app.manage(digital_id::DigitalIds::new(ids));
             Ok(())
         })
@@ -137,4 +138,16 @@ fn main() {
                 let _ = app.emit_to("main", "feuillet://quit-requested", ());
             }
         });
+}
+
+/// Where settings are kept: the app's config folder, or in debug builds the
+/// folder `FEUILLET_CONFIG_DIR` names, so scripted runs (scripts/smoke.sh)
+/// leave the real recent files, signature and digital IDs alone.
+fn config_dir(app: &tauri::App) -> Option<std::path::PathBuf> {
+    if cfg!(debug_assertions)
+        && let Some(dir) = std::env::var_os("FEUILLET_CONFIG_DIR")
+    {
+        return Some(dir.into());
+    }
+    app.path().app_config_dir().ok()
 }
