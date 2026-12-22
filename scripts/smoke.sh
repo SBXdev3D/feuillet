@@ -23,7 +23,11 @@ fi
 
 config=$(mktemp -d -t feuillet-smoke-config)
 set -m # the app runs in its own process group, so it can be stopped whole
-FEUILLET_SMOKE="$mode" FEUILLET_CONFIG_DIR="$config" npm run tauri dev -- -- "$pdf" >"$log" 2>&1 &
+# FEUILLET_SMOKE_CONFIG: extra Tauri configuration (JSON) for this run, such
+# as a local update endpoint for the "updates" mode.
+extra=()
+[[ -n ${FEUILLET_SMOKE_CONFIG:-} ]] && extra=(--config "$FEUILLET_SMOKE_CONFIG")
+FEUILLET_SMOKE="$mode" FEUILLET_CONFIG_DIR="$config" npm run tauri dev -- ${extra[@]+"${extra[@]}"} -- "$pdf" >"$log" 2>&1 &
 group=$!
 set +m
 

@@ -18,6 +18,8 @@ fn main() {
         // First, so a second launch hands over its files before anything starts.
         .plugin(tauri_plugin_single_instance::init(launch::second_instance))
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .plugin(tauri_plugin_process::init())
         // Managed before setup: macOS can send "open this file" that early.
         .manage(commands::CompareCancel::default())
         .manage(launch::Pending::from_args(std::env::args().skip(1), std::env::current_dir().ok()))
