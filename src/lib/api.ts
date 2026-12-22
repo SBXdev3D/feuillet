@@ -80,6 +80,9 @@ export interface DocInfo {
   dirty: boolean;
   canUndo: boolean;
   canRedo: boolean;
+  /** Set when the file was damaged and had to be repaired to open: how many
+   * pages could be read. */
+  repaired: number | null;
 }
 
 export interface OutlineItem {

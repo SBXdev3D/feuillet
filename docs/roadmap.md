@@ -55,7 +55,7 @@ Goal: lift the known limits of 1.0.
 
 Goal: close the gaps 2.0 and 2.1 left, before adding more.
 
-- **Damaged files.** When PDFium cannot open a file, rebuild its cross-reference table and objects with `lopdf` and try again, and say the file was repaired. The architecture lists this fallback, but it was never built.
+- **Damaged files.** When PDFium cannot open a file, rebuild its cross-reference table and objects with `lopdf` and try again, and say the file was repaired. The architecture lists this fallback, but it was never built. (done: the objects are found by scanning the file, object streams included, and the pages that survive open; the app and the command-line tool say the file was repaired.)
 - **French throughout.** Format numbers with decimals for the locale ("2,5 Mo", "11,7 points"). Give the engine's detailed errors (missing characters, content that can't be removed, a page out of range) a kind and values the interface can translate, instead of English text. Translate the last English pieces: the exported comments' default file name, the signature problems in the signatures bar, and "1 words" in OCR.
 - **Updates on macOS.** Create the updater key pair and turn on the Tauri updater, reading releases from GitHub, so an installed copy offers each new version. This works for the unsigned app too; signing can come later (see Open decisions).
 - **Smoke runs that can't stall or leak.** Give smoke runs their own app-data folder, so they never write to the real recent-files list. Stop the whole process tree even when the app hangs, fail at once when the dev port is taken, and give every mode a time limit that reports the last step reached (done: `scripts/smoke.sh`).

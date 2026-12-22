@@ -17,7 +17,7 @@ import {
   type RecentFile,
 } from "./api";
 import { editor } from "./editor.svelte";
-import { t } from "./i18n.svelte";
+import { t, tn } from "./i18n.svelte";
 import { forms, pages } from "./pages.svelte";
 import { content } from "./content.svelte";
 import { links } from "./links.svelte";
@@ -206,6 +206,12 @@ class Session {
       this.tabs = [...this.tabs.slice(0, at || this.tabs.length), tab, ...this.tabs.slice(at || this.tabs.length)];
       this.password = null;
       this.show(tab);
+      if (doc.repaired !== null)
+        editor.notice = tn(
+          doc.repaired,
+          "This file was damaged. Feuillet repaired it and could read {n} page: save it to keep the repaired copy.",
+          "This file was damaged. Feuillet repaired it and could read {n} pages: save it to keep the repaired copy.",
+        );
     } catch (err) {
       if (isCoreError(err) && (err.kind === "passwordRequired" || err.kind === "wrongPassword")) {
         this.password = { path, fileName: baseName(path), retry: err.kind === "wrongPassword" };

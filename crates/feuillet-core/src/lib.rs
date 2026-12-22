@@ -30,6 +30,7 @@ mod pdfa;
 mod print;
 mod redaction;
 mod render;
+mod repair;
 mod sanitize;
 mod search;
 mod signing;

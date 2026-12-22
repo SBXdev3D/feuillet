@@ -97,6 +97,7 @@ export async function runSmoke(mode: string, log: Log) {
   if (mode.startsWith("compare")) return runCompare(mode.slice("compare:".length), log);
   if (mode.startsWith("a11y")) return runA11y(log);
   if (mode.startsWith("french")) return runFrench(log);
+  if (mode.startsWith("opened")) return runOpened(log);
   return runViewer(log);
 }
 
@@ -1502,6 +1503,21 @@ async function runFrench(log: Log) {
     await tick();
     step(`back: locale ${i18n.locale}, lang ${document.documentElement.lang}, toolbar ${document.querySelector(".toolbar [aria-label]")?.getAttribute("aria-label")}`);
     localStorage.removeItem("feuillet.locale");
+    step("done");
+  } catch (err) {
+    step(`FAILED: ${err instanceof Error ? err.stack : String(err)}`);
+  }
+}
+
+/** Reports how the file opened: pages, the notice shown (such as a repair),
+ * and whether the first page drew. */
+async function runOpened(log: Log) {
+  const step = (msg: string) => log("smoke", `${(performance.now() / 1000).toFixed(1)}s ${msg}`);
+  try {
+    while (!viewer.doc) await wait(100);
+    await wait(1500);
+    const img = document.querySelector<HTMLImageElement>('[data-page="1"] img');
+    step(`pages ${viewer.doc.pageCount}, repaired ${viewer.doc.repaired}, notice: ${editor.notice ?? "none"}; page 1 image ${!!img?.complete && (img?.naturalWidth ?? 0) > 0}`);
     step("done");
   } catch (err) {
     step(`FAILED: ${err instanceof Error ? err.stack : String(err)}`);

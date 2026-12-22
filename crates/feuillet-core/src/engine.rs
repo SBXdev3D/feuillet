@@ -63,6 +63,8 @@ pub(crate) struct OpenDocument<'p> {
     /// For a digitally signed file: the file as last opened or saved. Saves
     /// are appended to it, so the signatures stay valid.
     pub(crate) signed_base: Option<std::sync::Arc<Vec<u8>>>,
+    /// The file was damaged and opened after a repair, with this many pages.
+    pub(crate) repaired: Option<u32>,
 }
 
 impl<'p> Workspace<'p> {
