@@ -199,7 +199,11 @@ class Pages {
     const doc = viewer.doc;
     if (!doc) return;
     const stem = (doc.fileName ?? t("Untitled")).replace(/\.pdf$/i, "");
-    const label = pages.length === 1 ? t("page {n}", { n: pages[0]! + 1 }) : t("pages {from}-{to}", { from: pages[0]! + 1, to: pages.at(-1)! + 1 });
+    // A file name: page numbers without digit grouping.
+    const label =
+      pages.length === 1
+        ? t("page {n}", { n: String(pages[0]! + 1) })
+        : t("pages {from}-{to}", { from: String(pages[0]! + 1), to: String(pages.at(-1)! + 1) });
     let path = await saveDialog({ defaultPath: `${stem} (${label}).pdf`, filters: [{ name: "PDF", extensions: ["pdf"] }] });
     if (!path) return;
     if (!/\.pdf$/i.test(path)) path += ".pdf";

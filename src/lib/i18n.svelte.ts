@@ -49,6 +49,17 @@ export function tn(n: number, one: string, other: string, params?: Params): stri
   return t(singular ? one : other, { n: n.toLocaleString(i18n.locale), ...params });
 }
 
+/** `value` written for the interface's language ("11.7", "11,7"), with
+ * `digits` decimals at most (and exactly, when `fixed`). */
+export function num(value: number, digits = 2, fixed = false): string {
+  return value.toLocaleString(i18n.locale, { maximumFractionDigits: digits, minimumFractionDigits: fixed ? digits : 0 });
+}
+
+/** Numbers in `params` are written for the language, strings as they are. */
 function fill(text: string, params: Params): string {
-  return text.replace(/\{(\w+)\}/g, (all, name: string) => (name in params ? String(params[name]) : all));
+  return text.replace(/\{(\w+)\}/g, (all, name: string) => {
+    if (!(name in params)) return all;
+    const value = params[name]!;
+    return typeof value === "number" ? num(value) : value;
+  });
 }

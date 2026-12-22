@@ -184,7 +184,7 @@ The page is the interface. Everything else stays quiet, thin and out of the way.
 
 - Text is written in English and passed through `t()`, which looks it up in the current language's dictionary (`src/lib/locales/fr/*.ts`, one file per area) and fills `{placeholders}`; text without a translation shows in English. `tn()` picks the singular or plural (French counts 0 and 1 as singular) and formats the number for the locale.
 - Labels kept in English maps (tool names, annotation kinds, stamps, colours) are translated where they are shown, so code keeps comparing the English values. A word with two meanings takes a context before a bar (`"noun|Reply"`, `"file|Location"`), dropped in English.
-- The language follows `navigator.language` until the palette's choice is saved in local storage; switching is reactive, with no reload. Engine errors with fixed wording are translated by their kind in `errorMessage()`; others keep the engine's English.
+- The language follows `navigator.language` until the palette's choice is saved in local storage; switching is reactive, with no reload. Engine errors are serialized as `{ kind, message, params }`: `errorMessage()` words fixed ones by kind and detailed ones (page out of range, missing glyphs, unremovable content) from their params; signature problems are looked up by their text. Numbers in `t()` params are formatted for the locale; `num()` gives fixed decimals.
 
 ## Project structure
 

@@ -236,10 +236,10 @@ const fr: Record<string, string> = {
   // OcrDialog
   "{n} page already had text and was left alone.": "{n} page avait déjà du texte et n’a pas été modifiée.",
   "{n} pages already had text and were left alone.": "{n} pages avaient déjà du texte et n’ont pas été modifiées.",
-  "Recognized {words} words on {n} page.{skipped} Save to keep it.":
-    "{words} mots reconnus sur {n} page.{skipped} Enregistrez pour le conserver.",
-  "Recognized {words} words on {n} pages.{skipped} Save to keep it.":
-    "{words} mots reconnus sur {n} pages.{skipped} Enregistrez pour le conserver.",
+  "Recognized {n} word on {pages}.{skipped} Save to keep it.":
+    "{n} mot reconnu sur {pages}.{skipped} Enregistrez pour le conserver.",
+  "Recognized {n} words on {pages}.{skipped} Save to keep it.":
+    "{n} mots reconnus sur {pages}.{skipped} Enregistrez pour le conserver.",
   "No text was found.{skipped}": "Aucun texte n’a été trouvé.{skipped}",
   "Recognize Text": "Reconnaître le texte",
   "Makes scanned pages searchable and lets you select and copy their text. The pages look the same.":

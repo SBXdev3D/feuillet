@@ -1,7 +1,7 @@
 // Typed wrappers around the Rust commands. Mirrors feuillet-core's types.
 // All sizes are PDF points (1/72 inch).
 
-import { t } from "./i18n.svelte";
+import { t, tn } from "./i18n.svelte";
 import { invoke } from "@tauri-apps/api/core";
 
 export type DocId = number;
@@ -112,6 +112,9 @@ export type ErrorKind =
 export interface CoreError {
   kind: ErrorKind;
   message: string;
+  /** The values in the message, so it can be worded in the interface's
+   * language (for pageOutOfRange, missingGlyphs and unremovable). */
+  params?: Record<string, string | number>;
 }
 
 export function isCoreError(err: unknown): err is CoreError {
@@ -129,10 +132,33 @@ const FIXED_ERRORS: Partial<Record<ErrorKind, string>> = {
   invalidPdf: "this file is not a PDF or is too damaged to open",
 };
 
+/** Engine errors with values, worded from their `params`. */
+function detailedMessage(err: CoreError): string | null {
+  const p = err.params ?? {};
+  switch (err.kind) {
+    case "pageOutOfRange":
+      return t("page {page} does not exist (the document has {count} pages)", p);
+    case "missingGlyphs":
+      return t("the text's font has no {chars}; replace the text in a system font instead", p);
+    case "unremovable":
+      if (p.reason === "characters")
+        return tn(
+          Number(p.count),
+          "{n} character under the box is drawn in a way Feuillet cannot remove; nothing was redacted",
+          "{n} characters under the box are drawn in a way Feuillet cannot remove; nothing was redacted",
+        );
+      if (p.reason === "formField") return t("a form field under the box could not be removed; nothing was redacted");
+      if (p.reason === "nestedText") return t("some text under the box is drawn in a way Feuillet cannot remove");
+      return null;
+    default:
+      return null;
+  }
+}
+
 export function errorMessage(err: unknown): string {
   if (isCoreError(err)) {
     const fixed = FIXED_ERRORS[err.kind];
-    return fixed ? t(fixed) : err.message;
+    return fixed ? t(fixed) : (detailedMessage(err) ?? err.message);
   }
   if (err instanceof Error) return err.message;
   return String(err);

@@ -60,11 +60,9 @@ A Rust core (`feuillet-core`) owns every PDF operation through [PDFium](https://
 ### Language
 
 - The interface is in English or French. It follows the system's language the first time; "Interface en français" or "Interface in English" in the command palette switches at once and is remembered.
-- Messages that come from the PDF engine with details, such as a damaged file's error, stay in English. Comments exported to Markdown or CSV use the interface's language for their headings.
+- Numbers are written the French way (2,5 Mo; 1 450 pages). Engine messages are translated, including those with details such as a page out of range or why a redaction or a signature check failed; only rare technical errors (file system and PDFium failures) stay in English. Comments exported to Markdown or CSV use the interface's language for their headings and file name.
 
 ### Known limits
-
-- Numbers with decimals, such as file sizes, use a decimal point in French too.
 
 - Redaction covers, but cannot remove, vector drawings and images that reach outside the area, and it cannot remove text inside pictures. The notice after redacting says when that happened; use Redact as image for those pages.
 - Editing page content rewrites the page's content stream. Objects keep their colours (CMYK, spot, Lab, ICC-based) and tagged-PDF marked content. New or redrawn objects, such as the rest of a partly redacted line, are written in RGB.

@@ -204,14 +204,10 @@ fn verify(d: &crate::engine::OpenDocument<'_>, page: u32, rects: &[Rect]) -> Res
             .fold((0, 0), |(c, w), &r| (c + content::chars_in(&raw, r), w + content::widgets_over(&raw, r))))
     })?;
     if left > 0 {
-        return Err(Error::Unremovable(format!(
-            "{left} characters under the box are drawn in a way Feuillet cannot remove; nothing was redacted"
-        )));
+        return Err(Error::Unremovable(crate::error::Unremovable::Characters(left as usize)));
     }
     if widgets > 0 {
-        return Err(Error::Unremovable(
-            "a form field under the box could not be removed; nothing was redacted".into(),
-        ));
+        return Err(Error::Unremovable(crate::error::Unremovable::FormField));
     }
     Ok(())
 }
