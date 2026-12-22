@@ -5,7 +5,7 @@ members = ["crates/feuillet-core", "crates/feuillet-cli", "src-tauri"]
 exclude = ["third_party/pdfium-render"]
 
 [workspace.package]
-version = "2.1.0"
+version = "2.2.0"
 edition = "2024"
 license = "Apache-2.0"
 repository = "https://github.com/SBXdev3D/feuillet"
