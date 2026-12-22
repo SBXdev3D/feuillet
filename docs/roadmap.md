@@ -51,8 +51,40 @@ Goal: lift the known limits of 1.0.
 - **Accessibility.** Screen-reader labels, keyboard access to annotations and page objects, and high-contrast mode (done: named controls and page items, announcements, Tab, Enter, arrows and Delete on annotations and objects, high contrast with the system or from the palette).
 - **A translated interface**, French first (done: English and French, following the system or chosen in the palette).
 
+## Phase 11 · 2.2 Fixes and polish
+
+Goal: close the gaps 2.0 and 2.1 left, before adding more.
+
+- **Damaged files.** When PDFium cannot open a file, rebuild its cross-reference table and objects with `lopdf` and try again, and say the file was repaired. The architecture lists this fallback, but it was never built.
+- **French throughout.** Format numbers with decimals for the locale ("2,5 Mo", "11,7 points"). Give the engine's detailed errors (missing characters, content that can't be removed, a page out of range) a kind and values the interface can translate, instead of English text. Translate the last English pieces: the exported comments' default file name, the signature problems in the signatures bar, and "1 words" in OCR.
+- **Updates on macOS.** Create the updater key pair and turn on the Tauri updater, reading releases from GitHub, so an installed copy offers each new version. This works for the unsigned app too; signing can come later (see Open decisions).
+- **Smoke runs that can't stall or leak.** Give smoke runs their own app-data folder, so they never write to the real recent-files list. Stop the whole process tree even when the app hangs, fail at once when the dev port is taken, and give every mode a time limit that reports the last step reached.
+
+## Phase 12 · 2.3 Reading comfort
+
+Goal: make long reading sessions easier.
+
+- **Dark and sepia pages.** Show pages in dark or sepia tones, with photos left as they are, separately from the app's own light and dark theme.
+- **Full screen and presentation.** Full screen keeps the toolbar out of the way. Presentation mode shows one page per screen and moves with the arrow keys, the space bar and slide clickers.
+- **Two-page view.** Facing pages, with the cover alone on the right as in a printed book, for both scrolling and single-page viewing.
+- **Attachments.** A sidebar tab lists files embedded in the PDF. They can be opened, saved and added, and the list shows each file's size and date.
+- **Read aloud.** Read the page or the selection with the system's voices, highlighting the words as they are read, starting from where you click.
+
+## Phase 13 · 2.4 Document tools
+
+Goal: the everyday jobs people still open another app for.
+
+- **Password protection.** Add a password to open the file, or limits on printing and copying (AES-256), and remove a password from a file you can open. Today Feuillet opens protected files and keeps their protection, but can't add or remove it.
+- **Crop pages.** Drag a crop box on a page and apply it to one page, a range or all pages, with a margin trim that finds the white border automatically.
+- **Images to PDF.** Build a PDF from images (JPEG, PNG, HEIC) or add them as new pages, with page size and fit options. Insert Blank Page and Insert Pages from PDF already exist; this adds images.
+- **Bates numbering.** Number pages across several files with a prefix and running counter (ABC000123), for legal work, using the existing headers and footers.
+- **Measure.** Distance, perimeter and area on drawings and plans, with a scale taken from the document or set by measuring a known length. Measurements are saved as annotations.
+- **More in the command line.** Add `ocr`, `pdfa`, `compare` (a text report), `marks` (headers, footers and watermarks), `protect` and `images` to `feuillet-cli`, so the app's main jobs can run on many files at once.
+
 ## Open decisions
 
 - **Builds for Windows and Linux.** There is no CI, so these need a Windows and a Linux machine, or CI later with a token that has the `workflow` scope.
 - **Signing.** macOS notarization needs an Apple Developer account. Windows needs a code-signing certificate, or SmartScreen warns on install. Updates also need an updater key pair.
+- **More OCR languages.** The current models read the Latin alphabet only. Other scripts depend on models being available for `ocrs`, or a second engine.
+- **Full paragraph reflow.** Still a research item, beyond the block editing in Phase 7.
 - **A commercial edition.** The license allows one. If it is planned, decide which features it holds.
