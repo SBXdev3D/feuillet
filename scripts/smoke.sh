@@ -16,8 +16,11 @@ log=${3:-$(mktemp -t feuillet-smoke).log}
 limit=${4:-180}
 cd "$(dirname "$0")/.."
 
-if lsof -nP -iTCP:1420 -sTCP:LISTEN >/dev/null 2>&1; then
-  echo "smoke: port 1420 is in use (another dev server is running); stop it first" >&2
+# FEUILLET_SMOKE_PORT: the dev server's port, so a run can go beside a
+# Feuillet already running from `npm run tauri dev` (default 1420).
+port=${FEUILLET_SMOKE_PORT:-1420}
+if lsof -nP -iTCP:"$port" -sTCP:LISTEN >/dev/null 2>&1; then
+  echo "smoke: port $port is in use (another dev server is running); stop it or set FEUILLET_SMOKE_PORT" >&2
   exit 3
 fi
 
@@ -27,6 +30,9 @@ set -m # the app runs in its own process group, so it can be stopped whole
 # as a local update endpoint for the "updates" mode.
 extra=()
 [[ -n ${FEUILLET_SMOKE_CONFIG:-} ]] && extra=(--config "$FEUILLET_SMOKE_CONFIG")
+if [[ $port != 1420 ]]; then
+  extra+=(--config "{\"build\":{\"devUrl\":\"http://localhost:$port\",\"beforeDevCommand\":\"npm run dev -- --port $port --bypass-lock\"}}")
+fi
 FEUILLET_SMOKE="$mode" FEUILLET_CONFIG_DIR="$config" npm run tauri dev -- ${extra[@]+"${extra[@]}"} -- "$pdf" >"$log" 2>&1 &
 group=$!
 set +m

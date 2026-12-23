@@ -6,6 +6,7 @@
   import TileGrid from "./TileGrid.svelte";
   import TextLayer from "./TextLayer.svelte";
   import SearchLayer from "./SearchLayer.svelte";
+  import ReadAloudLayer from "./ReadAloudLayer.svelte";
   import CompareMarks from "./CompareMarks.svelte";
   import { compare } from "../lib/compare.svelte";
   import AnnotLayer from "./AnnotLayer.svelte";
@@ -87,6 +88,7 @@
       {/if}
     {/if}
     <SearchLayer {index} />
+    <ReadAloudLayer {index} />
     {#if compare.shown}<CompareMarks side="old" page={index} scale={viewer.layout.scale} />{/if}
     <TextLayer {index} />
     <FormLayer {index} />

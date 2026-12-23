@@ -16,6 +16,8 @@
   import Sidebar from "./components/Sidebar.svelte";
   import Viewer from "./components/Viewer.svelte";
   import SearchBar from "./components/SearchBar.svelte";
+  import ReadAloudBar from "./components/ReadAloudBar.svelte";
+  import { speech } from "./lib/speech.svelte";
   import DocumentInfo from "./components/DocumentInfo.svelte";
   import PasswordDialog from "./components/PasswordDialog.svelte";
   import CommandPalette, { type Command } from "./components/CommandPalette.svelte";
@@ -75,10 +77,17 @@
     if (!session.doc) infoOpen = sanitizeOpen = marksOpen = compressOpen = splitOpen = printOpen = ocrOpen = digitalSignOpen = pdfaOpen = false;
   });
 
-  // Find and Redact belongs to the open document.
+  // Find and Redact and reading aloud belong to the open document.
   $effect(() => {
     void session.doc?.id;
     finder.close();
+    speech.stop();
+  });
+
+  // Edits change the words Read Aloud reads.
+  $effect(() => {
+    void editor.version;
+    speech.invalidate();
   });
 
   $effect(() => {
@@ -103,6 +112,7 @@
     reading.start();
     viewer.startSpreads();
     void presentation.start();
+    speech.start();
     updates.start();
     void session.loadRecent();
     void editor.initAuthor();
@@ -270,6 +280,14 @@
       )
         .filter(([s]) => s !== viewer.spreads)
         .map(([s, label]) => ({ id: `spreads:${s}`, group: "View", label, enabled: doc, run: () => void viewer.setSpreads(s) })),
+      {
+        id: "read-aloud",
+        group: "View",
+        label: speech.active ? t("Stop Reading") : t("Read Aloud"),
+        keys: isMac ? "⇧⌘U" : "Ctrl+Shift+U",
+        enabled: doc && speech.available,
+        run: toggleReading,
+      },
       { id: "present", group: "View", label: t("Present"), keys: isMac ? "⇧⌘↩" : "F5", enabled: doc, run: () => void presentation.present() },
       {
         id: "fullscreen",
@@ -328,6 +346,11 @@
   let chromeRevealed = $state(false);
   let chromeHeight = $state(0);
 
+  function toggleReading() {
+    if (speech.active) speech.stop();
+    else void speech.readSelectionOrPage();
+  }
+
   function onKeydown(event: KeyboardEvent) {
     const mod = isMac ? event.metaKey : event.ctrlKey;
     const key = event.key.toLowerCase();
@@ -340,6 +363,11 @@
     if (session.doc && (isMac ? event.metaKey && event.shiftKey && event.key === "Enter" : event.key === "F5")) {
       event.preventDefault();
       void presentation.present();
+      return;
+    }
+    if (session.doc && speech.available && mod && event.shiftKey && !event.altKey && key === "u") {
+      event.preventDefault();
+      toggleReading();
       return;
     }
     if (isMac ? event.metaKey && event.ctrlKey && key === "f" : event.key === "F11") {
@@ -371,6 +399,7 @@
           content.editing = null;
         } else if (editor.selected) editor.selected = null;
         else if (editor.tool !== "select") editor.setTool("select");
+        else if (speech.active) speech.stop();
       } else if ((event.key === "Delete" || event.key === "Backspace") && editor.selected) {
         event.preventDefault();
         editor.deleteSelected();
@@ -462,6 +491,10 @@
 
   {#if viewer.doc && viewer.search.open}
     <SearchBar bind:this={searchBar} />
+  {/if}
+
+  {#if viewer.doc && speech.active}
+    <ReadAloudBar />
   {/if}
 
   {#if session.error}

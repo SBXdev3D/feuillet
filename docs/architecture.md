@@ -81,6 +81,8 @@ Two-page views only change the computed layout: `spreadRows` groups the pages in
 
 Presenting (`src/lib/presentation.svelte.ts`, `Presentation.svelte`) lays one page over the whole window and asks for a page image fitted to the screen at the screen's pixel ratio, loading the next and previous pages ahead. The window covers the screen through Tauri's simple full screen: on macOS that is instant and stays on the current display, with no separate Space. Keys go to the presentation first while it is open. In ordinary full screen the toolbar is taken out of the layout and slides in from the top edge.
 
+Read aloud (`src/lib/speech.svelte.ts`) uses the web view's speech synthesis, which speaks with the system's voices (AVSpeechSynthesizer on macOS, the Windows voices in WebView2). The engine's `page_words` gives each page's words in reading order with their boxes in view space (the same words Compare uses, grouped in unrotated space so turned pages hold together). The reader sends a few sentences at a time as one utterance, keeping where each word starts in its text; the voice's word boundaries map back to a word and its box, which `ReadAloudLayer.svelte` highlights and which a click on the page looks up. A counter on every start and stop drops events from cancelled utterances.
+
 Above 400% zoom, pages split into 512 px tiles so the app never renders a huge bitmap. A transparent text layer from `text` sits over each page image, so selection, copy and search highlights work like a web page.
 
 On Windows the URL form is `http://feuillet.localhost/...`, while macOS and Linux use `feuillet://localhost/...`. One helper in the UI hides the difference.

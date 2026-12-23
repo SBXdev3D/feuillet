@@ -4,7 +4,7 @@ use serde::Serialize;
 
 use crate::engine::{DocId, Engine, Workspace};
 use crate::error::{Error, Result};
-use crate::geometry::{PageGeometry, Rect};
+use crate::geometry::{PageGeometry, Rect, ViewRect};
 
 /// A stretch of text on one line, with its bounding box in PDF space.
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -21,7 +21,28 @@ pub struct PageText {
     pub runs: Vec<TextRun>,
 }
 
+/// One word, in reading order, with its box in view space (points, top-left
+/// origin, after rotation): what Read Aloud highlights as it speaks.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct WordBox {
+    pub text: String,
+    pub rect: ViewRect,
+}
+
 impl Engine {
+    /// The words of one page, in the order they are read.
+    pub fn page_words(&self, doc: DocId, page: u32) -> Result<Vec<WordBox>> {
+        self.call(move |ws| {
+            crate::annotate::with_raw_page(ws.doc(doc)?, page, |p, raw| {
+                let g = PageGeometry::of(p);
+                Ok(crate::compare::page_words(&raw, page, &g)
+                    .into_iter()
+                    .map(|w| WordBox { text: w.text, rect: w.rect })
+                    .collect())
+            })
+        })
+    }
+
     pub fn page_text(&self, doc: DocId, page: u32) -> Result<PageText> {
         self.call(move |ws| page_text(ws, doc, page))
     }
