@@ -103,6 +103,7 @@ export async function runSmoke(mode: string, log: Log) {
   if (mode.startsWith("updates")) return runUpdates(log);
   if (mode === "colors") return runColors(log);
   if (mode === "present") return runPresent(log);
+  if (mode === "spreads") return runSpreads(log);
   return runViewer(log);
 }
 
@@ -1574,6 +1575,67 @@ async function runColors(log: Log) {
     step(`sepia: ${await corner()}; thumbnail ${document.querySelector<HTMLImageElement>(".thumbs img")?.src.includes("colors=sepia") ?? "not shown"}`);
     await choose("Normal Pages");
     step(`normal again: ${await corner()}; saved ${localStorage.getItem("feuillet.pageColors")}`);
+    step("done");
+  } catch (err) {
+    step(`FAILED: ${err instanceof Error ? err.stack : String(err)}`);
+  }
+}
+
+/** Two-page views from the palette: where pages sit, which stay on screen,
+ * fitting a spread, and keeping the page. */
+async function runSpreads(log: Log) {
+  const step = (msg: string) => log("smoke", `${(performance.now() / 1000).toFixed(1)}s ${msg}`);
+  const choose = async (label: string) => {
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "k", metaKey: true, ctrlKey: true, bubbles: true }));
+    await tick();
+    const pal = document.querySelector<HTMLInputElement>(".palette input")!;
+    pal.value = label;
+    pal.dispatchEvent(new Event("input", { bubbles: true }));
+    await tick();
+    const option = [...document.querySelectorAll<HTMLElement>(".palette [role=option]")].find((o) => o.textContent?.trim().endsWith(label));
+    if (!option) throw new Error(`no palette entry "${label}"`);
+    option.click();
+    await tick();
+    await wait(800);
+  };
+  /** Page n (1-based) as left..right @ top, from the DOM. */
+  const box = (n: number) => {
+    const el = document.querySelector<HTMLElement>(`[data-page="${n}"]`);
+    if (!el) return "not in DOM";
+    const r = el.getBoundingClientRect();
+    return `${Math.round(r.left)}..${Math.round(r.right)}@${Math.round(r.top)}`;
+  };
+  const loaded = (n: number) => {
+    const img = [...document.querySelectorAll<HTMLImageElement>(`[data-page="${n}"] img`)].pop();
+    return !!img && img.complete && img.naturalWidth > 0;
+  };
+  const scroller = () => viewer.scroller!;
+  try {
+    while (!viewer.doc) await wait(100);
+    await wait(1000);
+    viewer.goToPage(9);
+    await wait(500);
+    step(`single: current page ${viewer.currentPage + 1}; page 10 ${box(10)}, page 11 ${box(11)}`);
+    await choose("Two Pages, Cover Alone");
+    await wait(1000);
+    const spine = scroller().getBoundingClientRect().left + scroller().clientWidth / 2;
+    step(`two pages, cover alone: spreads ${viewer.spreads}, current page ${viewer.currentPage + 1}, spine at ${Math.round(spine)}; page 10 ${box(10)}, page 11 ${box(11)}; both drawn ${loaded(10) && loaded(11)}; scroll width ${scroller().scrollWidth} in ${scroller().clientWidth}`);
+    viewer.goToPage(0);
+    await wait(800);
+    step(`cover: page 1 ${box(1)} (right of the spine ${document.querySelector<HTMLElement>('[data-page="1"]')!.getBoundingClientRect().left >= spine}); pages 2 and 3 ${box(2)} ${box(3)}`);
+    await choose("Two Pages");
+    viewer.goToPage(0);
+    await wait(800);
+    step(`two pages: pages 1 and 2 ${box(1)} ${box(2)}, page 3 ${box(3)}`);
+    // Scrolled so a row's top is above the window: both its pages stay drawn.
+    const l = viewer.layout;
+    scroller().scrollTop = l.tops[20]! + l.heights[20]! / 2;
+    await wait(1500);
+    step(`halfway down pages 21-22: current page ${viewer.currentPage + 1}, both drawn ${loaded(21) && loaded(22)}`);
+    await choose("Fit Page");
+    step(`fit page: zoom ${Math.round(viewer.zoom * 100)}%, spread ${box(21)} ${box(22)} in ${scroller().clientWidth}×${scroller().clientHeight}`);
+    await choose("Single Page");
+    step(`single again: current page ${viewer.currentPage + 1}, saved ${localStorage.getItem("feuillet.spreads")}; page 21 ${box(21)}, page 22 ${box(22)}`);
     step("done");
   } catch (err) {
     step(`FAILED: ${err instanceof Error ? err.stack : String(err)}`);

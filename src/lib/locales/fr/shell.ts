@@ -232,5 +232,8 @@ const fr: Record<string, string> = {
   Presentation: "Présentation",
   "Presenting. Arrow keys or space to move, Escape to stop.": "Présentation. Flèches ou espace pour avancer, Échap pour arrêter.",
   "Page {n} of {count}": "Page {n} sur {count}",
+  "Single Page": "Page unique",
+  "Two Pages": "Deux pages",
+  "Two Pages, Cover Alone": "Deux pages, couverture seule",
 };
 export default fr;

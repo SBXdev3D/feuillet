@@ -33,6 +33,29 @@ export const ZOOM_STEPS = [0.1, 0.25, 0.5, 0.67, 0.75, 0.9, 1, 1.1, 1.25, 1.5, 1
 
 export type ZoomMode = "auto" | "fit-width" | "fit-page" | "custom";
 
+/** One page per row, two facing pages, or two with the first page (the
+ * cover) alone on the right, as in a printed book. */
+export type Spreads = "single" | "two" | "two-cover";
+
+const SPREADS_KEY = "feuillet.spreads";
+
+/** The rows of pages: each row lists its pages (one or two), and whether a
+ * lone page sits on the right of the spine. */
+export function spreadRows(count: number, spreads: Spreads): { pages: number[]; right: boolean }[] {
+  const rows: { pages: number[]; right: boolean }[] = [];
+  if (spreads === "single") {
+    for (let i = 0; i < count; i++) rows.push({ pages: [i], right: false });
+    return rows;
+  }
+  let i = 0;
+  if (spreads === "two-cover" && count > 0) {
+    rows.push({ pages: [0], right: true });
+    i = 1;
+  }
+  for (; i < count; i += 2) rows.push({ pages: i + 1 < count ? [i, i + 1] : [i], right: false });
+  return rows;
+}
+
 export interface RedactMarks {
   items: { page: number; rects: Rect[]; on: boolean }[];
   pages: Record<string, PageGeometry>;
@@ -76,30 +99,64 @@ interface SearchState {
   error: string | null;
 }
 
-function computeLayout(doc: DocInfo | null, scale: number, viewportWidth: number): Layout {
+function computeLayout(doc: DocInfo | null, scale: number, viewportWidth: number, spreads: Spreads = "single"): Layout {
   const pages = doc?.pages ?? [];
   const n = pages.length;
   const tops = new Array<number>(n);
   const lefts = new Array<number>(n);
   const widths = new Array<number>(n);
   const heights = new Array<number>(n);
-  let maxWidth = 0;
   for (let i = 0; i < n; i++) {
     widths[i] = Math.round(pages[i]!.width * scale);
     heights[i] = Math.round(pages[i]!.height * scale);
-    maxWidth = Math.max(maxWidth, widths[i]!);
   }
-  const contentWidth = Math.max(viewportWidth, maxWidth + 2 * PAD);
+  const rows = spreadRows(n, spreads);
+  if (spreads === "single") {
+    const maxWidth = n ? Math.max(...widths) : 0;
+    const contentWidth = Math.max(viewportWidth, maxWidth + 2 * PAD);
+    let y = PAD;
+    for (let i = 0; i < n; i++) {
+      tops[i] = y;
+      lefts[i] = Math.round((contentWidth - widths[i]!) / 2);
+      y += heights[i]! + GAP;
+    }
+    return { scale, tops, lefts, widths, heights, contentWidth, contentHeight: n ? y - GAP + PAD : 0 };
+  }
+
+  // Facing pages meet at a spine in the middle; each side is as wide as the
+  // widest page on that side, so the spine stays straight.
+  let leftSide = 0;
+  let rightSide = 0;
+  for (const row of rows) {
+    const [a, b] = row.pages;
+    if (b !== undefined) {
+      leftSide = Math.max(leftSide, widths[a!]!);
+      rightSide = Math.max(rightSide, widths[b]!);
+    } else if (row.right) rightSide = Math.max(rightSide, widths[a!]!);
+    else leftSide = Math.max(leftSide, widths[a!]!);
+  }
+  const half = Math.max(leftSide, rightSide) + GAP / 2;
+  const contentWidth = Math.max(viewportWidth, 2 * half + 2 * PAD);
+  const spine = contentWidth / 2;
   let y = PAD;
-  for (let i = 0; i < n; i++) {
-    tops[i] = y;
-    lefts[i] = Math.round((contentWidth - widths[i]!) / 2);
-    y += heights[i]! + GAP;
+  for (const row of rows) {
+    const [a, b] = row.pages;
+    // Rows are top-aligned, so pages in a row share a top (see pageAt).
+    if (b !== undefined) {
+      lefts[a!] = Math.round(spine - GAP / 2 - widths[a!]!);
+      lefts[b] = Math.round(spine + GAP / 2);
+      tops[a!] = tops[b] = y;
+      y += Math.max(heights[a!]!, heights[b]!) + GAP;
+    } else {
+      lefts[a!] = Math.round(row.right ? spine + GAP / 2 : spine - GAP / 2 - widths[a!]!);
+      tops[a!] = y;
+      y += heights[a!]! + GAP;
+    }
   }
   return { scale, tops, lefts, widths, heights, contentWidth, contentHeight: n ? y - GAP + PAD : 0 };
 }
 
-/** Index of the last page whose top is at or above `y`. */
+/** Index of the last row whose top is at or above `y`: its first page. */
 export function pageAt(layout: Layout, y: number): number {
   let lo = 0;
   let hi = layout.tops.length - 1;
@@ -109,6 +166,7 @@ export function pageAt(layout: Layout, y: number): number {
     if (layout.tops[mid]! <= y) lo = mid;
     else hi = mid - 1;
   }
+  while (lo > 0 && layout.tops[lo - 1] === layout.tops[lo]) lo--;
   return lo;
 }
 
@@ -138,7 +196,8 @@ class Viewer {
     error: null,
   });
 
-  layout: Layout = $derived(computeLayout(this.doc, this.zoom * PX_PER_PT, this.viewport.width));
+  spreads = $state<Spreads>("single");
+  layout: Layout = $derived(computeLayout(this.doc, this.zoom * PX_PER_PT, this.viewport.width, this.spreads));
 
   currentPage = $derived(pageAt(this.layout, this.viewport.top + this.viewport.height * 0.3));
 
@@ -211,13 +270,43 @@ class Viewer {
     const doc = this.doc;
     const el = this.scroller;
     if (!doc || !el || !doc.pages.length) return 1;
-    const maxW = Math.max(...doc.pages.map((p) => p.width));
-    const maxH = Math.max(...doc.pages.map((p) => p.height));
-    const width = (el.clientWidth - 2 * PAD) / (maxW * PX_PER_PT);
+    // The widest row and the tallest, in points (one page, or a spread).
+    let maxW = 0;
+    let maxH = 0;
+    let gaps = 0;
+    for (const row of spreadRows(doc.pages.length, this.spreads)) {
+      const sizes = row.pages.map((i) => doc.pages[i]!);
+      maxH = Math.max(maxH, ...sizes.map((p) => p.height));
+      if (this.spreads === "single") maxW = Math.max(maxW, sizes[0]!.width);
+      else {
+        // Both sides as wide as the widest page, around the spine.
+        maxW = Math.max(maxW, ...sizes.map((p) => 2 * p.width));
+        gaps = GAP;
+      }
+    }
+    const width = (el.clientWidth - 2 * PAD - gaps) / (maxW * PX_PER_PT);
     const page = (el.clientHeight - 2 * PAD) / (maxH * PX_PER_PT);
     if (mode === "fit-page") return Math.min(width, page);
     if (mode === "fit-width") return width;
     return Math.min(width, 1.25); // auto: fit width, but no larger than 125 %
+  }
+
+  /** Reads the saved page arrangement. */
+  startSpreads() {
+    const saved = localStorage.getItem(SPREADS_KEY);
+    if (saved === "two" || saved === "two-cover") this.spreads = saved;
+  }
+
+  /** One page per row, or facing pages; stays on the current page. */
+  async setSpreads(spreads: Spreads) {
+    if (spreads === this.spreads) return;
+    const page = this.currentPage;
+    this.spreads = spreads;
+    if (spreads === "single") localStorage.removeItem(SPREADS_KEY);
+    else localStorage.setItem(SPREADS_KEY, spreads);
+    this.fit();
+    await tick();
+    this.goToPage(page);
   }
 
   /** Re-applies a fit mode (after opening, or when the window resizes). */
