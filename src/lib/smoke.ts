@@ -59,7 +59,7 @@
 // Each step logs a line; screenshots are taken from outside on a timer.
 
 import { tick } from "svelte";
-import { contentApi, editApi, formApi, pageApi, viewerApi } from "./api";
+import { attachmentApi, contentApi, editApi, formApi, pageApi, recentApi, viewerApi } from "./api";
 import { compare, describe } from "./compare.svelte";
 import { announcer, contrast } from "./a11y.svelte";
 import { i18n, t } from "./i18n.svelte";
@@ -104,6 +104,7 @@ export async function runSmoke(mode: string, log: Log) {
   if (mode === "colors") return runColors(log);
   if (mode === "present") return runPresent(log);
   if (mode === "spreads") return runSpreads(log);
+  if (mode.startsWith("attachments:")) return runAttachments(log, mode.slice("attachments:".length));
   return runViewer(log);
 }
 
@@ -1575,6 +1576,73 @@ async function runColors(log: Log) {
     step(`sepia: ${await corner()}; thumbnail ${document.querySelector<HTMLImageElement>(".thumbs img")?.src.includes("colors=sepia") ?? "not shown"}`);
     await choose("Normal Pages");
     step(`normal again: ${await corner()}; saved ${localStorage.getItem("feuillet.pageColors")}`);
+    step("done");
+  } catch (err) {
+    step(`FAILED: ${err instanceof Error ? err.stack : String(err)}`);
+  }
+}
+
+/** The Files tab. `folder` holds table.csv, run.sh and inner.pdf to attach;
+ * saved copies go into folder/out. Nothing opens outside Feuillet: the PDF
+ * opens in a tab and the script is refused. */
+async function runAttachments(log: Log, folder: string) {
+  const step = (msg: string) => log("smoke", `${(performance.now() / 1000).toFixed(1)}s ${msg}`);
+  const rows = () =>
+    [...document.querySelectorAll<HTMLElement>(".attachments li")].map(
+      (li) => `${li.querySelector(".name")?.textContent?.trim()} [${li.querySelector(".meta")?.textContent?.replace(/\s+/g, " ").trim()}]`,
+    );
+  const settle = async () => {
+    await tick();
+    await wait(400);
+  };
+  try {
+    while (!viewer.doc) await wait(100);
+    await wait(800);
+    const doc = viewer.doc.id;
+    const tab = [...document.querySelectorAll<HTMLElement>(".sidebar [role=tab]")].find((b) => b.textContent?.trim() === "Files");
+    if (!tab) throw new Error("no Files tab");
+    tab.click();
+    await settle();
+    step(`Files tab: "${document.querySelector(".attachments .empty")?.textContent?.trim() ?? rows().join(" | ")}"`);
+
+    for (const name of ["table.csv", "run.sh", "inner.pdf", "table.csv"]) {
+      const added = await attachmentApi.add(doc, `${folder}/${name}`);
+      await editor.apply(added.state);
+    }
+    await settle();
+    step(`attached 4: ${rows().join(" | ")}; dirty ${editor.docState?.dirty}`);
+
+    const list = await attachmentApi.list(doc);
+    const script = list.find((a) => a.name === "run.sh")!;
+    const refused = await attachmentApi.open(doc, script.index);
+    step(`open run.sh: ${refused.kind}`);
+
+    const tabsBefore = session.tabs.length;
+    const li = [...document.querySelectorAll<HTMLElement>(".attachments li")].find((l) => l.querySelector(".name")?.textContent?.trim() === "inner.pdf")!;
+    li.querySelector<HTMLButtonElement>(".actions button")!.click();
+    for (let i = 0; i < 50 && session.tabs.length === tabsBefore; i++) await wait(100);
+    const opened = session.doc;
+    await wait(500);
+    const recent = await recentApi.list();
+    step(`open inner.pdf: tabs ${tabsBefore} → ${session.tabs.length}, now showing ${opened?.fileName} (${opened?.pageCount} pages), in recent files ${recent.some((r) => r.path === opened?.path)}`);
+    await session.activate(doc);
+    await settle();
+    // Switching documents puts the sidebar back on its first tab.
+    [...document.querySelectorAll<HTMLElement>(".sidebar [role=tab]")].find((b) => b.textContent?.trim() === "Files")!.click();
+    await settle();
+
+    for (const a of await attachmentApi.list(doc)) await attachmentApi.save(doc, a.index, `${folder}/out/${a.name}`);
+    step(`saved ${list.length} into out/`);
+
+    const before = rows().length;
+    const last = [...document.querySelectorAll<HTMLElement>(".attachments li")].pop()!;
+    const removedName = last.querySelector(".name")?.textContent?.trim();
+    [...last.querySelectorAll<HTMLButtonElement>(".actions button")].pop()!.click();
+    for (let i = 0; i < 30 && rows().length === before; i++) await wait(100);
+    step(`Remove ${removedName}: ${before} → ${rows().length} rows`);
+    await editor.undo();
+    await settle();
+    step(`undo: ${rows().length} rows, ${removedName} back ${rows().some((r) => r.startsWith(`${removedName} `))}`);
     step("done");
   } catch (err) {
     step(`FAILED: ${err instanceof Error ? err.stack : String(err)}`);

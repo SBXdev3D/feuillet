@@ -5,6 +5,7 @@
 //! call its methods from any thread.
 
 mod annotate;
+mod attachments;
 mod bookmarks;
 mod colours;
 mod compare;
@@ -39,6 +40,7 @@ mod subset;
 mod text;
 
 pub use annotate::{AnnotEdit, AnnotSpec, Annotation, MarkupStyle, PageAnnotations, ShapeKind};
+pub use attachments::{Attachment, MAX_ATTACHMENT_BYTES};
 pub use bookmarks::Bookmark;
 pub use compare::{Change, ChangeKind, ChangeSide, CompareProgress, Comparison, PageArea};
 pub use compress::{Compress, CompressReport};

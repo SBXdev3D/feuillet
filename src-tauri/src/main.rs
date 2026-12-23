@@ -1,6 +1,7 @@
 // Hide the console window on Windows release builds.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod attachments;
 mod commands;
 mod digital_id;
 mod launch;
@@ -36,6 +37,14 @@ fn main() {
             app.manage(ocr::Ocr::new(models));
             let ids = config.as_ref().map(|dir| dir.join("digital-id.txt"));
             app.manage(digital_id::DigitalIds::new(ids));
+            // Opened attachments: beside the settings in debug runs that
+            // move them, so scripted runs stay in their own folder.
+            let opened = if cfg!(debug_assertions) && std::env::var_os("FEUILLET_CONFIG_DIR").is_some() {
+                config.clone()
+            } else {
+                app.path().app_cache_dir().ok()
+            };
+            app.manage(attachments::AttachmentDir::new(opened));
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -109,6 +118,11 @@ fn main() {
             commands::update_link,
             commands::delete_link,
             commands::open_url,
+            attachments::attachments,
+            attachments::save_attachment,
+            attachments::add_attachment,
+            attachments::delete_attachment,
+            attachments::open_attachment,
             commands::set_author,
             commands::user_name,
             commands::write_text_file,
