@@ -6,7 +6,7 @@
   import { ask } from "@tauri-apps/plugin-dialog";
   import { api, editApi } from "./lib/api";
   import { session, setTitle } from "./lib/stores.svelte";
-  import { viewer } from "./lib/viewer.svelte";
+  import { viewer, type Spreads } from "./lib/viewer.svelte";
   import { TOOL_LABELS, editor, type Tool } from "./lib/editor.svelte";
   import { forms, pages } from "./lib/pages.svelte";
   import { content } from "./lib/content.svelte";
@@ -101,6 +101,7 @@
   onMount(() => {
     contrast.start();
     reading.start();
+    viewer.startSpreads();
     void presentation.start();
     updates.start();
     void session.loadRecent();
@@ -260,6 +261,15 @@
       { id: "zoom-in", group: "View", label: t("Zoom In"), keys: `${modKey}+`, enabled: doc, run: () => viewer.zoomStep(1) },
       { id: "zoom-out", group: "View", label: t("Zoom Out"), keys: `${modKey}−`, enabled: doc, run: () => viewer.zoomStep(-1) },
       { id: "actual", group: "View", label: t("Actual Size"), keys: `${modKey}0`, enabled: doc, run: () => viewer.setZoom(1) },
+      ...(
+        [
+          ["single", t("Single Page")],
+          ["two", t("Two Pages")],
+          ["two-cover", t("Two Pages, Cover Alone")],
+        ] as [Spreads, string][]
+      )
+        .filter(([s]) => s !== viewer.spreads)
+        .map(([s, label]) => ({ id: `spreads:${s}`, group: "View", label, enabled: doc, run: () => void viewer.setSpreads(s) })),
       { id: "present", group: "View", label: t("Present"), keys: isMac ? "⇧⌘↩" : "F5", enabled: doc, run: () => void presentation.present() },
       {
         id: "fullscreen",
