@@ -229,6 +229,12 @@ export interface PageText {
   runs: TextRun[];
 }
 
+/** One word with its box in view space, in reading order. */
+export interface WordBox {
+  text: string;
+  rect: ViewRect;
+}
+
 export interface SearchOptions {
   matchCase: boolean;
   wholeWord: boolean;
@@ -248,6 +254,7 @@ export interface SearchResults {
 
 export const viewerApi = {
   pageText: (doc: DocId, page: number) => invoke<PageText>("page_text", { doc, page }),
+  pageWords: (doc: DocId, page: number) => invoke<WordBox[]>("page_words", { doc, page }),
   search: (doc: DocId, query: string, options: SearchOptions) =>
     invoke<SearchResults>("search", { doc, query, options }),
   setWantedPages: (doc: DocId, pages: number[] | null) => invoke<void>("set_wanted_pages", { doc, pages }),

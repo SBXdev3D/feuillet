@@ -176,6 +176,32 @@ fn page_text_has_runs_with_positions() {
 }
 
 #[test]
+fn page_words_come_in_reading_order_with_boxes() {
+    let doc = text_doc();
+    let words = engine().page_words(doc, 0).unwrap();
+    let text: Vec<&str> = words.iter().map(|w| w.text.as_str()).collect();
+    assert_eq!(
+        text,
+        ["Hello", "Feuillet", "The", "quick", "brown", "fox", "jumps", "over", "the", "lazy", "dog."]
+    );
+    // View space: top-left origin, so the title is near the top and words
+    // on one line run left to right.
+    let (hello, feuillet, the) = (words[0].rect, words[1].rect, words[2].rect);
+    assert!(hello.y > 45.0 && hello.y < 85.0, "{hello:?}");
+    assert!(feuillet.x > hello.x + hello.width - 1.0, "{hello:?} {feuillet:?}");
+    assert!(the.y > hello.y + 50.0, "{the:?}");
+    assert!(words.iter().all(|w| w.rect.width > 0.0 && w.rect.height > 0.0));
+
+    // On a turned page the boxes are in the turned page's space.
+    let sideways = engine().page_words(doc, 2).unwrap();
+    assert_eq!(sideways.iter().map(|w| w.text.as_str()).collect::<Vec<_>>(), ["Sideways", "hello"]);
+    let r = sideways[0].rect;
+    assert!(r.height > r.width, "a turned word stands upright: {r:?}");
+    assert!(r.x + r.width <= A4.1 && r.y + r.height <= A4.0, "{r:?}");
+    engine().close(doc).unwrap();
+}
+
+#[test]
 fn search_finds_matches_across_pages() {
     let doc = text_doc();
     let results = engine().search(doc, "hello", SearchOptions::default()).unwrap();

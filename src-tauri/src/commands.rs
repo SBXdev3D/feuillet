@@ -5,7 +5,7 @@ use feuillet_core::{
     AnnotEdit, AnnotSpec, BlankPage, Bookmark, Color, Compress, CompressReport, DocId, DocInfo, DocState,
     Edited, Engine, Error, FieldValue, Findings, FormFields, LineCount, LinkTarget, OutlineItem,
     PageAnnotations, PageAreas, PageContent, PageLinks, PageMarks, PageText, Paragraph, Point, Rect,
-    RedactReport, Sanitize, SanitizeReport, SearchOptions, SearchResults, Sought,
+    RedactReport, Sanitize, SanitizeReport, SearchOptions, SearchResults, Sought, WordBox,
 };
 use std::sync::Arc;
 use tauri::{Manager, State};
@@ -88,6 +88,11 @@ pub fn forget_recent(recent: State<'_, Recent>, path: Option<String>) {
 #[tauri::command]
 pub async fn page_text(state: State<'_, AppState>, doc: DocId, page: u32) -> Result<PageText, Error> {
     on_engine(state, move |e| e.page_text(doc, page)).await
+}
+
+#[tauri::command]
+pub async fn page_words(state: State<'_, AppState>, doc: DocId, page: u32) -> Result<Vec<WordBox>, Error> {
+    on_engine(state, move |e| e.page_words(doc, page)).await
 }
 
 #[tauri::command]

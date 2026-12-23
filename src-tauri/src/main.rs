@@ -15,9 +15,13 @@ mod state;
 use tauri::{Emitter, Manager, RunEvent};
 
 fn main() {
-    tauri::Builder::default()
-        // First, so a second launch hands over its files before anything starts.
-        .plugin(tauri_plugin_single_instance::init(launch::second_instance))
+    let mut builder = tauri::Builder::default();
+    // First, so a second launch hands over its files before anything starts.
+    // Scripted debug runs skip it, so they can run beside an open Feuillet.
+    if !(cfg!(debug_assertions) && std::env::var_os("FEUILLET_SMOKE").is_some()) {
+        builder = builder.plugin(tauri_plugin_single_instance::init(launch::second_instance));
+    }
+    builder
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_process::init())
@@ -58,6 +62,7 @@ fn main() {
             commands::remember_file,
             commands::forget_recent,
             commands::page_text,
+            commands::page_words,
             commands::search,
             commands::set_wanted_pages,
             commands::list_annots,

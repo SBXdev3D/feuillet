@@ -56,6 +56,10 @@
 //                                them, edits and deletes one, undoes
 //   FEUILLET_SMOKE=sanitize:<path>  Remove Hidden Data from the palette, then
 //                                Save As to <path>
+//   FEUILLET_SMOKE=speech        Read Aloud, silent: from the shortcut, word
+//                                highlighting, pause and resume, a click on a
+//                                word, a selection read to its end, speed,
+//                                Escape
 // Each step logs a line; screenshots are taken from outside on a timer.
 
 import { tick } from "svelte";
@@ -70,6 +74,7 @@ import { forms, pages } from "./pages.svelte";
 import { editor } from "./editor.svelte";
 import { reading } from "./reading.svelte";
 import { presentation } from "./presentation.svelte";
+import { speech } from "./speech.svelte";
 import { matches, threads, toCsv, toMarkdown } from "./comments";
 import { session } from "./stores.svelte";
 import { links } from "./links.svelte";
@@ -104,6 +109,7 @@ export async function runSmoke(mode: string, log: Log) {
   if (mode === "colors") return runColors(log);
   if (mode === "present") return runPresent(log);
   if (mode === "spreads") return runSpreads(log);
+  if (mode === "speech") return runSpeech(log);
   if (mode.startsWith("attachments:")) return runAttachments(log, mode.slice("attachments:".length));
   return runViewer(log);
 }
@@ -1854,5 +1860,104 @@ async function runUpdates(log: Log) {
     step("done");
   } catch (err) {
     step(`FAILED: ${err instanceof Error ? err.message : String(err)}`);
+  }
+}
+
+async function runSpeech(log: Log) {
+  const step = (msg: string) => log("smoke", `${(performance.now() / 1000).toFixed(1)}s ${msg}`);
+  const at = () => (speech.spot ? `p${speech.spot.page + 1}w${speech.spot.word}` : "none");
+  const key = (init: KeyboardEventInit) => window.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, ...init }));
+  /** Spots seen over `ms`. */
+  const watch = async (ms: number) => {
+    const seen: string[] = [];
+    const end = performance.now() + ms;
+    while (performance.now() < end) {
+      const s = at();
+      if (seen[seen.length - 1] !== s) seen.push(s);
+      await wait(50);
+    }
+    return seen;
+  };
+  try {
+    while (!viewer.doc) await wait(100);
+    await wait(1000);
+    if (!speech.available) throw new Error("no speech synthesis in this web view");
+    for (let i = 0; i < 30 && speech.voices.length === 0; i++) await wait(100);
+    const langs = new Set(speech.voices.map((v) => v.lang));
+    step(`voices: ${speech.voices.length} in ${langs.size} languages; default ${speech.voices.find((v) => v.default)?.name ?? "none"}`);
+    if (speech.voices.length === 0) throw new Error("no voices");
+    speech.volume = 0;
+
+    viewer.goToPage(1);
+    await wait(600);
+    key({ key: "U", metaKey: true, ctrlKey: true, shiftKey: true });
+    await wait(300);
+    step(`shortcut: bar ${!!document.querySelector('[role=toolbar][aria-label="Read Aloud"]')}`);
+    const first = await watch(3000);
+    const mark = document.querySelector<HTMLElement>(`[data-page="${(speech.spot?.page ?? 0) + 1}"] .word`);
+    step(`reading: ${first.join(" ")}; highlight ${mark ? `${Math.round(mark.offsetWidth)}×${Math.round(mark.offsetHeight)}` : "missing"}`);
+    if (first.length < 4) throw new Error("the highlight did not move word by word");
+
+    speech.pause();
+    const held = await watch(1200);
+    step(`paused: ${held.join(" ")} (${speech.paused ? "paused" : "not paused"})`);
+    speech.resume();
+    const again = await watch(1500);
+    step(`resumed: ${again.join(" ")}`);
+
+    // Scrolled away, the view stays put; a click on a word of page 3 moves
+    // reading there.
+    viewer.goToPage(2);
+    await wait(1200);
+    step(`scrolled to page 3 while reading page ${(speech.spot?.page ?? 0) + 1}: view stays on page ${viewer.currentPage + 1}`);
+    if (viewer.currentPage !== 2) throw new Error("the view jumped back to the reading");
+    await wait(800);
+    const words = await speech.pageWords(2);
+    const target = Math.min(12, words.length - 1);
+    const pageEl = document.querySelector<HTMLElement>('[data-page="3"]')!;
+    const box = pageEl.getBoundingClientRect();
+    const w = words[target]!.rect;
+    const scale = viewer.layout.scale;
+    const x = box.left + (w.x + w.width / 2) * scale;
+    const y = box.top + (w.y + w.height / 2) * scale;
+    window.getSelection()?.removeAllRanges();
+    (document.elementFromPoint(x, y) ?? pageEl).dispatchEvent(
+      new MouseEvent("click", { bubbles: true, clientX: x, clientY: y, button: 0 }),
+    );
+    const clicked = await watch(1500);
+    step(`clicked "${words[target]!.text}" (p3w${target}): ${clicked.join(" ")}`);
+    if (!clicked.some((s) => s.startsWith(`p3w${target}`) || s.startsWith("p3w1"))) throw new Error("the click did not move reading");
+
+    // Speed: reading goes on from the same word.
+    const before = at();
+    speech.setRate(1.5);
+    await wait(800);
+    step(`speed 1.5: from ${before} to ${at()}; saved ${localStorage.getItem("feuillet.speechRate")}`);
+    speech.setRate(1);
+
+    // A selection of a few words is read to its end, then reading stops.
+    speech.stop();
+    viewer.goToPage(0);
+    await wait(800);
+    const spans = [...document.querySelectorAll<HTMLElement>('[data-page="1"] .text-layer span:not(.sep)')];
+    const range = document.createRange();
+    range.setStart(spans[0]!.firstChild!, 0);
+    range.setEnd(spans[0]!.firstChild!, spans[0]!.textContent!.length);
+    window.getSelection()!.removeAllRanges();
+    window.getSelection()!.addRange(range);
+    await speech.readSelectionOrPage();
+    const sel = await watch(8000);
+    step(`selection "${spans[0]!.textContent}": ${sel.join(" ")}; speaking ${speech.speaking}`);
+    if (speech.speaking) throw new Error("reading the selection did not stop at its end");
+    window.getSelection()!.removeAllRanges();
+
+    await speech.read({ page: 0, word: 0 });
+    await wait(500);
+    key({ key: "Escape" });
+    await wait(300);
+    step(`escape: active ${speech.active}, bar ${!!document.querySelector('[role=toolbar][aria-label="Read Aloud"]')}, speaking ${speechSynthesis.speaking}`);
+    step("done");
+  } catch (err) {
+    step(`FAILED: ${err instanceof Error ? err.stack : String(err)}`);
   }
 }

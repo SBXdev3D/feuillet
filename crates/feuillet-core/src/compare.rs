@@ -95,10 +95,10 @@ pub struct CompareProgress {
 }
 
 #[derive(Debug, Clone)]
-struct Word {
-    text: String,
-    page: u32,
-    rect: ViewRect,
+pub(crate) struct Word {
+    pub(crate) text: String,
+    pub(crate) page: u32,
+    pub(crate) rect: ViewRect,
 }
 
 impl Engine {
@@ -320,7 +320,7 @@ impl Engine {
 }
 
 /// The words on one page, with their places in view space.
-fn page_words(raw: &crate::ffi::RawPage<'_>, page: u32, g: &PageGeometry) -> Vec<Word> {
+pub(crate) fn page_words(raw: &crate::ffi::RawPage<'_>, page: u32, g: &PageGeometry) -> Vec<Word> {
     let b = raw.b;
     let tp = TextPage::load(raw);
     if tp.h.is_null() {
@@ -329,12 +329,16 @@ fn page_words(raw: &crate::ffi::RawPage<'_>, page: u32, g: &PageGeometry) -> Vec
     let n = unsafe { b.FPDFText_CountChars(tp.h) }.max(0);
     let mut out: Vec<Word> = Vec::new();
     let mut text = String::new();
+    // Letters are grouped in unrotated page space, where lines run left to
+    // right (x right, y down), and the word is turned into view space at the
+    // end, so words on turned pages hold together.
     let mut rect: Option<ViewRect> = None;
     let flush = |text: &mut String, rect: &mut Option<ViewRect>, out: &mut Vec<Word>| {
         if !text.is_empty()
             && let Some(r) = rect.take()
         {
-            out.push(Word { text: std::mem::take(text), page, rect: r });
+            let rect = to_view(g, r.x, -(r.y + r.height), r.x + r.width, -r.y);
+            out.push(Word { text: std::mem::take(text), page, rect });
         }
         text.clear();
         *rect = None;
@@ -349,7 +353,7 @@ fn page_words(raw: &crate::ffi::RawPage<'_>, page: u32, g: &PageGeometry) -> Vec
         if unsafe { b.FPDFText_GetCharBox(tp.h, i, &mut l, &mut r, &mut bo, &mut t) } == 0 {
             continue;
         }
-        let v = to_view(g, l as f32, bo as f32, r as f32, t as f32);
+        let v = ViewRect { x: l as f32, y: -(t as f32), width: (r - l) as f32, height: (t - bo) as f32 };
         // A word continues only next to its last character, on the same
         // line (punctuation sits higher or lower than letters).
         if let Some(w) = &rect

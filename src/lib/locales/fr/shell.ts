@@ -235,5 +235,18 @@ const fr: Record<string, string> = {
   "Single Page": "Page unique",
   "Two Pages": "Deux pages",
   "Two Pages, Cover Alone": "Deux pages, couverture seule",
+  "Read Aloud": "Lire à voix haute",
+  "Stop Reading": "Arrêter la lecture",
+  Read: "Lire",
+  Pause: "Pause",
+  Paused: "En pause",
+  Voice: "Voix",
+  "System voice": "Voix du système",
+  Speed: "Vitesse",
+  "Reading page {n}": "Lecture de la page {n}",
+  "Click a word to read from there": "Cliquez sur un mot pour lire à partir de là",
+  "No voices are installed": "Aucune voix n’est installée",
+  "Reading aloud stopped: {error}": "La lecture à voix haute s’est arrêtée : {error}",
+  "Finished reading": "Lecture terminée",
 };
 export default fr;
