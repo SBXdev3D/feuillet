@@ -226,5 +226,11 @@ const fr: Record<string, string> = {
   "Normal pages": "Pages normales",
   "Dark pages": "Pages sombres",
   "Sepia pages": "Pages sépia",
+  Present: "Présenter",
+  "Enter Full Screen": "Passer en plein écran",
+  "Exit Full Screen": "Quitter le plein écran",
+  Presentation: "Présentation",
+  "Presenting. Arrow keys or space to move, Escape to stop.": "Présentation. Flèches ou espace pour avancer, Échap pour arrêter.",
+  "Page {n} of {count}": "Page {n} sur {count}",
 };
 export default fr;

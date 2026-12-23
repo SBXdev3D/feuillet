@@ -19,6 +19,8 @@
   import DocumentInfo from "./components/DocumentInfo.svelte";
   import PasswordDialog from "./components/PasswordDialog.svelte";
   import CommandPalette, { type Command } from "./components/CommandPalette.svelte";
+  import Presentation from "./components/Presentation.svelte";
+  import { presentation } from "./lib/presentation.svelte";
   import RecentFiles from "./components/RecentFiles.svelte";
   import RedactFinder from "./components/RedactFinder.svelte";
   import SanitizeDialog from "./components/SanitizeDialog.svelte";
@@ -99,6 +101,7 @@
   onMount(() => {
     contrast.start();
     reading.start();
+    void presentation.start();
     updates.start();
     void session.loadRecent();
     void editor.initAuthor();
@@ -257,6 +260,14 @@
       { id: "zoom-in", group: "View", label: t("Zoom In"), keys: `${modKey}+`, enabled: doc, run: () => viewer.zoomStep(1) },
       { id: "zoom-out", group: "View", label: t("Zoom Out"), keys: `${modKey}−`, enabled: doc, run: () => viewer.zoomStep(-1) },
       { id: "actual", group: "View", label: t("Actual Size"), keys: `${modKey}0`, enabled: doc, run: () => viewer.setZoom(1) },
+      { id: "present", group: "View", label: t("Present"), keys: isMac ? "⇧⌘↩" : "F5", enabled: doc, run: () => void presentation.present() },
+      {
+        id: "fullscreen",
+        group: "View",
+        label: presentation.fullscreen ? t("Exit Full Screen") : t("Enter Full Screen"),
+        keys: isMac ? "⌃⌘F" : "F11",
+        run: () => void presentation.toggleFullscreen(),
+      },
       { id: "fit-width", group: "View", label: t("Fit Width"), keys: `${modKey}9`, enabled: doc, run: () => viewer.setMode("fit-width") },
       { id: "fit-page", group: "View", label: t("Fit Page"), enabled: doc, run: () => viewer.setMode("fit-page") },
       { id: "sidebar", group: "View", label: sidebarOpen ? t("Hide Sidebar") : t("Show Sidebar"), enabled: doc, run: () => (sidebarOpen = !sidebarOpen) },
@@ -304,9 +315,28 @@
     });
   }
 
+  let chromeRevealed = $state(false);
+  let chromeHeight = $state(0);
+
   function onKeydown(event: KeyboardEvent) {
     const mod = isMac ? event.metaKey : event.ctrlKey;
     const key = event.key.toLowerCase();
+
+    // Presenting takes every key it knows; the rest are ignored.
+    if (presentation.active) {
+      if (presentation.key(event) || !mod) event.preventDefault();
+      if (!(mod && key === "q")) return;
+    }
+    if (session.doc && (isMac ? event.metaKey && event.shiftKey && event.key === "Enter" : event.key === "F5")) {
+      event.preventDefault();
+      void presentation.present();
+      return;
+    }
+    if (isMac ? event.metaKey && event.ctrlKey && key === "f" : event.key === "F11") {
+      event.preventDefault();
+      void presentation.toggleFullscreen();
+      return;
+    }
 
     // Tabs: Ctrl+Tab and Ctrl+Shift+Tab everywhere, ⇧⌘] and ⇧⌘[ on a Mac.
     if (event.ctrlKey && event.key === "Tab") {
@@ -397,10 +427,24 @@
   }
 </script>
 
-<svelte:window onkeydown={onKeydown} />
+<svelte:window
+  onkeydown={onKeydown}
+  onmousemove={(e) => {
+    if (presentation.fullscreen) chromeRevealed = e.clientY < (chromeRevealed ? chromeHeight + 8 : 6);
+  }}
+/>
 
 <div class="app">
-  <Toolbar bind:sidebarOpen onInfo={() => (infoOpen = true)} />
+  <!-- In full screen the toolbar floats over the page, hidden until the
+       pointer reaches the top edge or keyboard focus moves into it. -->
+  <div
+    class="chrome"
+    class:floating={presentation.fullscreen}
+    class:revealed={chromeRevealed}
+    bind:clientHeight={chromeHeight}
+  >
+    <Toolbar bind:sidebarOpen onInfo={() => (infoOpen = true)} />
+  </div>
 
   {#if viewer.doc}
     <ContextBar />
@@ -548,6 +592,10 @@
   {#if session.password}
     <PasswordDialog prompt={session.password} />
   {/if}
+
+  {#if presentation.active && session.doc}
+    <Presentation />
+  {/if}
 </div>
 
 <!-- For screen readers: what just happened, and how to work page items with the keyboard. -->
@@ -560,6 +608,23 @@
     height: 100%;
     display: flex;
     flex-direction: column;
+  }
+  .chrome.floating {
+    position: fixed;
+    inset: 0 0 auto;
+    z-index: 50;
+    transform: translateY(-100%);
+    transition: transform 0.15s ease-out;
+    box-shadow: 0 2px 8px rgb(0 0 0 / 20%);
+  }
+  .chrome.floating.revealed,
+  .chrome.floating:focus-within {
+    transform: none;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .chrome.floating {
+      transition: none;
+    }
   }
   .main {
     flex: 1;

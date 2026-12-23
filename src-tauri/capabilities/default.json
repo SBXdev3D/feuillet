@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Main window: Feuillet commands, file dialogs, window title, closing with unsaved changes, checking for updates and restarting after one.",
+  "description": "Main window: Feuillet commands, file dialogs, window title, full screen, closing with unsaved changes, checking for updates and restarting after one.",
   "windows": [
     "main"
   ],
@@ -9,6 +9,8 @@
     "core:default",
     "core:window:allow-set-title",
     "core:window:allow-destroy",
+    "core:window:allow-set-fullscreen",
+    "core:window:allow-set-simple-fullscreen",
     "dialog:allow-open",
     "dialog:allow-save",
     "dialog:allow-message",
