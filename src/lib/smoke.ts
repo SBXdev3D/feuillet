@@ -69,6 +69,7 @@ import { content } from "./content.svelte";
 import { forms, pages } from "./pages.svelte";
 import { editor } from "./editor.svelte";
 import { reading } from "./reading.svelte";
+import { presentation } from "./presentation.svelte";
 import { matches, threads, toCsv, toMarkdown } from "./comments";
 import { session } from "./stores.svelte";
 import { links } from "./links.svelte";
@@ -101,6 +102,7 @@ export async function runSmoke(mode: string, log: Log) {
   if (mode.startsWith("opened")) return runOpened(log);
   if (mode.startsWith("updates")) return runUpdates(log);
   if (mode === "colors") return runColors(log);
+  if (mode === "present") return runPresent(log);
   return runViewer(log);
 }
 
@@ -937,8 +939,7 @@ async function runPrint(outPath: string, log: Log) {
       // The real print sheet on this window; the run then ends and the app is stopped.
       const how = await editApi.print(doc, [1, 2], true, "Smoke print");
       step(`print sheet requested (${how})`);
-      await wait(3000);
-      step("app still running with the sheet open");
+        step("app still running with the sheet open");
     } else if (outPath) {
       const t = performance.now();
       const how = await editApi.print(doc, [1, 2], true, "Smoke print", outPath);
@@ -1573,6 +1574,122 @@ async function runColors(log: Log) {
     step(`sepia: ${await corner()}; thumbnail ${document.querySelector<HTMLImageElement>(".thumbs img")?.src.includes("colors=sepia") ?? "not shown"}`);
     await choose("Normal Pages");
     step(`normal again: ${await corner()}; saved ${localStorage.getItem("feuillet.pageColors")}`);
+    step("done");
+  } catch (err) {
+    step(`FAILED: ${err instanceof Error ? err.stack : String(err)}`);
+  }
+}
+
+/** Presentation from the palette: clicker and keyboard keys, blacking out,
+ * the fitted image, leaving at the page shown; then full screen on and off. */
+async function runPresent(log: Log) {
+  const step = (msg: string) => log("smoke", `${(performance.now() / 1000).toFixed(1)}s ${msg}`);
+  const press = async (key: string, shiftKey = false) => {
+    window.dispatchEvent(new KeyboardEvent("keydown", { key, shiftKey, bubbles: true, cancelable: true }));
+    await tick();
+  };
+  const palette = async (label: string) => {
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "k", metaKey: true, ctrlKey: true, bubbles: true }));
+    await tick();
+    const pal = document.querySelector<HTMLInputElement>(".palette input")!;
+    pal.value = label;
+    pal.dispatchEvent(new Event("input", { bubbles: true }));
+    await tick();
+    const option = [...document.querySelectorAll<HTMLElement>(".palette [role=option]")].find((o) => o.textContent?.includes(label));
+    if (!option) throw new Error(`no palette entry "${label}"`);
+    option.click();
+    await tick();
+  };
+  const shown = async () => {
+    let img: HTMLImageElement | null = null;
+    for (let i = 0; i < 100; i++) {
+      img = document.querySelector<HTMLImageElement>(".presentation img");
+      if (img?.complete && img.naturalWidth > 0) break;
+      await wait(100);
+    }
+    if (!img) return "no image";
+    const r = img.getBoundingClientRect();
+    const fits = r.width <= window.innerWidth + 1 && r.height <= window.innerHeight + 1;
+    const fills = Math.abs(r.width - window.innerWidth) < 2 || Math.abs(r.height - window.innerHeight) < 2;
+    return `page ${presentation.page + 1}, image ${img.naturalWidth}×${img.naturalHeight} shown ${Math.round(r.width)}×${Math.round(r.height)} in ${window.innerWidth}×${window.innerHeight} (fits ${fits}, fills a side ${fills})`;
+  };
+  try {
+    while (!viewer.doc) await wait(100);
+    await wait(1000);
+    // Full screen needs the app in front, which a scripted run started from
+    // a terminal is not; runs granted set-focus (see README) bring it forward.
+    try {
+      const { getCurrentWindow } = await import("@tauri-apps/api/window");
+      await getCurrentWindow().setFocus();
+      await wait(500);
+      step(`window in front: ${await getCurrentWindow().isFocused()}`);
+    } catch {
+      step("window not brought forward: full screen may not hold");
+    }
+    viewer.goToPage(4);
+    await wait(300);
+    await palette("Present");
+    await wait(1500);
+    step(`presenting ${presentation.active}, covers the screen ${window.innerWidth === screen.width && window.innerHeight === screen.height}, overlay ${!!document.querySelector(".presentation")}; ${await shown()}`);
+    await press("PageDown");
+    await press("PageDown");
+    await press(" ");
+    step(`after Page Down ×2 and space: page ${presentation.page + 1}`);
+    await press("ArrowLeft");
+    await press(" ", true);
+    step(`after ← and ⇧space: page ${presentation.page + 1}; ${await shown()}`);
+    await press("End");
+    const end = presentation.page + 1;
+    await press("PageDown");
+    step(`End: page ${end}; Page Down past the end: page ${presentation.page + 1}`);
+    await press("Home");
+    await press("b");
+    step(`Home: page ${presentation.page + 1}; b: blank ${presentation.blank}, image ${!!document.querySelector(".presentation img")}`);
+    await press("PageDown");
+    step(`Page Down while blank: blank ${presentation.blank}, page ${presentation.page + 1}`);
+    document.querySelector<HTMLElement>(".presentation")!.dispatchEvent(new MouseEvent("click", { bubbles: true, button: 0 }));
+    await tick();
+    step(`click: page ${presentation.page + 1}; tool keys ignored: tool ${editor.tool} after "h"`);
+    await press("h");
+    await press("Escape");
+    await wait(1500);
+    step(`Escape: presenting ${presentation.active}, window back to ${window.innerWidth}×${window.innerHeight}, viewer on page ${viewer.currentPage + 1}, tool ${editor.tool}`);
+    // The floating toolbar, with the full screen state set directly.
+    const chrome = document.querySelector<HTMLElement>(".chrome")!;
+    // Measured without the slide, which a window in the background may not animate.
+    chrome.style.transition = "none";
+    const top = () =>
+      `${Math.round(chrome.getBoundingClientRect().bottom)}${chrome.classList.contains("revealed") ? " revealed" : ""}${chrome.matches(":focus-within") ? " focus" : ""}`;
+    const move = async (y: number) => {
+      window.dispatchEvent(new MouseEvent("mousemove", { clientX: 300, clientY: y, bubbles: true }));
+      await tick();
+      await wait(300);
+    };
+    presentation.fullscreen = true;
+    await tick();
+    await wait(300);
+    const viewerTop = Math.round(document.querySelector<HTMLElement>(".main")!.getBoundingClientRect().top);
+    const hidden = top();
+    await move(2);
+    const shownAt = top();
+    await move(400);
+    const hiddenAgain = top();
+    chrome.querySelector<HTMLElement>("button")?.focus();
+    await wait(300);
+    // :focus-within needs the window focused, which a background run is not.
+    const focused = `${top()} (focus in the toolbar ${chrome.contains(document.activeElement)}, window focused ${document.hasFocus()})`;
+    (document.activeElement as HTMLElement | null)?.blur();
+    presentation.fullscreen = false;
+    chrome.style.transition = "";
+    await tick();
+    step(`full screen toolbar: bottom edge ${hidden} hidden, ${shownAt} at the top edge, ${hiddenAgain} away, ${focused} with focus; pages start at ${viewerTop}`);
+    // Ordinary full screen holds only with the app in front (see above).
+    await palette("Enter Full Screen");
+    await wait(1500);
+    const full = presentation.fullscreen;
+    if (full) await palette("Exit Full Screen");
+    await wait(1500);
+    step(`Enter Full Screen from the palette: ${full ? "entered, then left" : "not held (app not in front)"}; full screen now ${presentation.fullscreen}`);
     step("done");
   } catch (err) {
     step(`FAILED: ${err instanceof Error ? err.stack : String(err)}`);

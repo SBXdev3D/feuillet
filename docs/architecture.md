@@ -75,6 +75,8 @@ Pages reach the UI as image tiles at a URL rather than as data over IPC. The web
 
 Dark and sepia pages add `&colors=dark` or `&colors=sepia` to the URL, so each scheme has its own cache entries. The engine then renders through PDFium's colour scheme (`FPDF_RenderPageBitmapWithColorScheme_Start`): the background is filled with the scheme's colour and text and paths are drawn in its colours, while images keep theirs. Form fields are drawn afterwards with `FPDF_FFLDraw` as usual; on a dark page each visible field first gets a white backing so its value stays readable. Thumbnails and both sides of Compare follow the same setting.
 
+Presenting (`src/lib/presentation.svelte.ts`, `Presentation.svelte`) lays one page over the whole window and asks for a page image fitted to the screen at the screen's pixel ratio, loading the next and previous pages ahead. The window covers the screen through Tauri's simple full screen: on macOS that is instant and stays on the current display, with no separate Space. Keys go to the presentation first while it is open. In ordinary full screen the toolbar is taken out of the layout and slides in from the top edge.
+
 Above 400% zoom, pages split into 512 px tiles so the app never renders a huge bitmap. A transparent text layer from `text` sits over each page image, so selection, copy and search highlights work like a web page.
 
 On Windows the URL form is `http://feuillet.localhost/...`, while macOS and Linux use `feuillet://localhost/...`. One helper in the UI hides the difference.
