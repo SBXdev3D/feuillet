@@ -5,6 +5,7 @@
   import { modKey } from "../lib/format";
   import { pages } from "../lib/pages.svelte";
   import { viewer } from "../lib/viewer.svelte";
+  import { reading } from "../lib/reading.svelte";
   import { t } from "../lib/i18n.svelte";
 
   const THUMB_WIDTH = 116;
@@ -18,7 +19,7 @@
   // Thumbnails reuse the low-resolution preview images, so they cost nothing
   // extra for pages the viewer has already shown.
   function url(page: number) {
-    return pageImageUrl({ doc: doc.id, page, rev: viewer.pageRev(page), scale: PREVIEW_SCALE, preview: true });
+    return pageImageUrl({ doc: doc.id, page, rev: viewer.pageRev(page), scale: PREVIEW_SCALE, preview: true, colors: reading.colors });
   }
 
   function size(page: number) {
@@ -281,7 +282,7 @@
   }
   .frame {
     display: block;
-    background: #fff;
+    background: var(--page-bg, #fff);
     box-shadow: 0 0 0 1px var(--page-edge);
     border-radius: 1px;
     overflow: hidden;

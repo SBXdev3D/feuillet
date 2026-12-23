@@ -73,6 +73,8 @@ Pages reach the UI as image tiles at a URL rather than as data over IPC. The web
 6. The engine renders with PDFium and encodes the tile as PNG with fast compression, then the cache stores it.
 7. Each edit increases the document's `rev`, which changes the URL, so edited pages reload and untouched pages stay cached.
 
+Dark and sepia pages add `&colors=dark` or `&colors=sepia` to the URL, so each scheme has its own cache entries. The engine then renders through PDFium's colour scheme (`FPDF_RenderPageBitmapWithColorScheme_Start`): the background is filled with the scheme's colour and text and paths are drawn in its colours, while images keep theirs. Form fields are drawn afterwards with `FPDF_FFLDraw` as usual; on a dark page each visible field first gets a white backing so its value stays readable. Thumbnails and both sides of Compare follow the same setting.
+
 Above 400% zoom, pages split into 512 px tiles so the app never renders a huge bitmap. A transparent text layer from `text` sits over each page image, so selection, copy and search highlights work like a web page.
 
 On Windows the URL form is `http://feuillet.localhost/...`, while macOS and Linux use `feuillet://localhost/...`. One helper in the UI hides the difference.

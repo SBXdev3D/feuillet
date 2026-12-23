@@ -220,5 +220,11 @@ const fr: Record<string, string> = {
   "The update is installed. Restart Feuillet to use it.": "La mise à jour est installée. Redémarrez Feuillet pour l’utiliser.",
   Restart: "Redémarrer",
   "The update couldn't be installed: {reason}": "La mise à jour n’a pas pu être installée\u202f: {reason}",
+  "Normal Pages": "Pages normales",
+  "Dark Pages": "Pages sombres",
+  "Sepia Pages": "Pages sépia",
+  "Normal pages": "Pages normales",
+  "Dark pages": "Pages sombres",
+  "Sepia pages": "Pages sépia",
 };
 export default fr;

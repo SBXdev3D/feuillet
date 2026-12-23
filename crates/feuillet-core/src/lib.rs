@@ -58,7 +58,7 @@ pub use pages::BlankPage;
 pub use paragraph::{LineCount, Paragraph};
 pub use pdfa::{PdfaIssue, PdfaReport};
 pub use redaction::{Finding, Findings, MAX_FINDINGS, PageAreas, Sought};
-pub use render::{DEFAULT_CACHE_BYTES, PREVIEW_SCALE, RenderRequest, TILE_SIZE, Tile};
+pub use render::{DEFAULT_CACHE_BYTES, PREVIEW_SCALE, PageColors, RenderRequest, TILE_SIZE, Tile};
 pub use sanitize::{Sanitize, SanitizeReport};
 pub use search::{MAX_HITS, SearchHit, SearchOptions, SearchResults};
 pub use signing::{DigitalId, IdSummary, SignOptions, SignatureInfo, SignatureStatus, verify_pdf};

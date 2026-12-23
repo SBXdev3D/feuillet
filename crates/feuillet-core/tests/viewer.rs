@@ -11,7 +11,7 @@ use feuillet_core::{DocId, Error, RenderRequest, SearchOptions, TILE_SIZE, Tile}
 const A4: (f32, f32) = (595.0, 842.0);
 
 fn req(doc: DocId, page: u32, scale: f32) -> RenderRequest {
-    RenderRequest { doc, page, rev: 0, scale, tile: None, preview: false }
+    RenderRequest { doc, page, rev: 0, scale, tile: None, preview: false, colors: Default::default() }
 }
 
 /// Decodes a tile to (width, height, RGB bytes).
@@ -211,5 +211,45 @@ fn search_stops_at_the_hit_limit() {
     let results = engine().search(doc, "na", SearchOptions::default()).unwrap();
     assert_eq!(results.hits.len(), feuillet_core::MAX_HITS);
     assert!(results.truncated);
+    engine().close(doc).unwrap();
+}
+
+#[test]
+fn dark_and_sepia_pages_recolour_text_and_keep_images() {
+    use feuillet_core::PageColors;
+    // Black text on the left, a red inline image on the right.
+    let pdf = common::PdfBuilder::new()
+        .page(300.0, 200.0)
+        .raw_content("q 100 0 0 100 180 50 cm BI /W 2 /H 2 /CS /RGB /BPC 8 /F /AHx ID FF0000FF0000FF0000FF0000> EI Q\n")
+        .text(20.0, 100.0, 28.0, "Dark")
+        .build();
+    let doc = engine().open_bytes(pdf, None).unwrap().id;
+    let draw = |colors| {
+        let tile = engine().render(&RenderRequest { colors, ..req(doc, 0, 1.0) }).unwrap();
+        let img = image::load_from_memory(&tile.png).unwrap().to_rgb8();
+        let at = |x: u32, y: u32| img.get_pixel(x, y).0;
+        // Brightest pixel where the text is (view y = 200 - pdf y).
+        let text =
+            (20..110).flat_map(|x| (75..105).map(move |y| (x, y))).map(|(x, y)| at(x, y)[1]).max().unwrap();
+        let darkest =
+            (20..110).flat_map(|x| (75..105).map(move |y| (x, y))).map(|(x, y)| at(x, y)[1]).min().unwrap();
+        (at(5, 5), at(230, 100), text, darkest)
+    };
+
+    let (blank, image, _, darkest) = draw(PageColors::Normal);
+    assert_eq!(blank, [255, 255, 255]);
+    assert!(image[0] > 200 && image[1] < 60, "red image: {image:?}");
+    assert!(darkest < 80, "black text");
+
+    let (blank, image, text, _) = draw(PageColors::Dark);
+    assert_eq!(blank, [0x1E, 0x1E, 0x1E], "dark background");
+    assert!(text > 180, "text drawn light: {text}");
+    assert!(image[0] > 200 && image[1] < 60, "image keeps its colours: {image:?}");
+
+    let (blank, image, _, darkest) = draw(PageColors::Sepia);
+    assert_eq!(blank, [0xF4, 0xEC, 0xD8], "sepia background");
+    assert!(darkest < 0x80, "text in sepia brown");
+    assert!(image[0] > 200 && image[1] < 60, "image keeps its colours: {image:?}");
+
     engine().close(doc).unwrap();
 }

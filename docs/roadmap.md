@@ -64,7 +64,7 @@ Goal: close the gaps 2.0 and 2.1 left, before adding more.
 
 Goal: make long reading sessions easier.
 
-- **Dark and sepia pages.** Show pages in dark or sepia tones, with photos left as they are, separately from the app's own light and dark theme.
+- **Dark and sepia pages.** Show pages in dark or sepia tones, with photos left as they are, separately from the app's own light and dark theme. (done: Dark Pages and Sepia Pages in the palette.)
 - **Full screen and presentation.** Full screen keeps the toolbar out of the way. Presentation mode shows one page per screen and moves with the arrow keys, the space bar and slide clickers.
 - **Two-page view.** Facing pages, with the cover alone on the right as in a printed book, for both scrolling and single-page viewing.
 - **Attachments.** A sidebar tab lists files embedded in the PDF. They can be opened, saved and added, and the list shows each file's size and date.

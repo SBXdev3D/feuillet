@@ -343,3 +343,26 @@ fn links_are_added_changed_and_deleted() {
     assert!(e.annotations(doc, 0).unwrap().annotations.is_empty());
     e.close(doc).unwrap();
 }
+
+#[test]
+fn field_values_show_on_dark_pages() {
+    use feuillet_core::{PageColors, RenderRequest};
+    let e = engine();
+    let doc = e.open_bytes(form_pdf(), None).unwrap().id;
+    // The "name" field, with the value "Ada", in view pixels at scale 1.
+    let (x0, x1, y0, y1) = (72u32, 300u32, (A4.1 - 724.0) as u32, (A4.1 - 700.0) as u32);
+    for colors in [PageColors::Normal, PageColors::Dark, PageColors::Sepia] {
+        let req = RenderRequest { doc, page: 0, rev: 0, scale: 1.0, tile: None, preview: false, colors };
+        let png = e.render(&req).unwrap();
+        let img = image::load_from_memory(&png.png).unwrap().to_rgb8();
+        let lum: Vec<u8> = (x0..x1)
+            .flat_map(|x| (y0..y1).map(move |y| (x, y)))
+            .map(|(x, y)| img.get_pixel(x, y).0[1])
+            .collect();
+        let (min, max) = (*lum.iter().min().unwrap(), *lum.iter().max().unwrap());
+        // Dark text on a light ground: the value reads in every mode (on a
+        // dark page the field gets a white backing).
+        assert!(min < 80 && max > 200, "{colors:?}: field shades {min}..{max}");
+    }
+    e.close(doc).unwrap();
+}

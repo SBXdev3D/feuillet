@@ -271,12 +271,15 @@ export interface ImageRequest {
   tile?: { x: number; y: number };
   preview?: boolean;
   retry?: number;
+  /** Reading colours; normal when left out. */
+  colors?: "normal" | "dark" | "sepia";
 }
 
 export function pageImageUrl(r: ImageRequest): string {
   let url = `${IMAGE_BASE}/doc/${r.doc}/page/${r.page}?scale=${r.scale.toFixed(3)}&rev=${r.rev}`;
   if (r.tile) url += `&tx=${r.tile.x}&ty=${r.tile.y}`;
   if (r.preview) url += "&preview=1";
+  if (r.colors && r.colors !== "normal") url += `&colors=${r.colors}`;
   if (r.retry) url += `&retry=${r.retry}`;
   return url;
 }

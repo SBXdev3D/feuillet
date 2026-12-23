@@ -1,6 +1,7 @@
 <script lang="ts">
   import { TILE_SIZE, pageImageUrl } from "../lib/api";
   import { viewer } from "../lib/viewer.svelte";
+  import { reading } from "../lib/reading.svelte";
 
   let { index }: { index: number } = $props();
 
@@ -36,7 +37,7 @@
         const h = Math.min(TILE_SIZE, pageH - y * TILE_SIZE);
         out.push({
           key: `${scale}:${x}:${y}`,
-          url: pageImageUrl({ doc: doc.id, page: index, rev: viewer.pageRev(index), scale, tile: { x, y } }),
+          url: pageImageUrl({ doc: doc.id, page: index, rev: viewer.pageRev(index), scale, tile: { x, y }, colors: reading.colors }),
           left: x * TILE_SIZE * cssPerPx,
           top: y * TILE_SIZE * cssPerPx,
           width: w * cssPerPx,
