@@ -448,6 +448,30 @@ export interface Edited<T> {
   value: T;
 }
 
+/** A file embedded in the document. */
+export interface Attachment {
+  /** Position in the document's list; changes when files are added or removed. */
+  index: number;
+  name: string;
+  description: string | null;
+  size: number;
+  /** ISO 8601. */
+  created: string | null;
+  modified: string | null;
+}
+
+/** What opening an attachment did: a PDF to open in a tab, a file handed to
+ * its app, or a file that could run, which is only offered for saving. */
+export type OpenedAttachment = { kind: "pdf"; path: string } | { kind: "external" } | { kind: "refused" };
+
+export const attachmentApi = {
+  list: (doc: DocId) => invoke<Attachment[]>("attachments", { doc }),
+  save: (doc: DocId, index: number, path: string) => invoke<void>("save_attachment", { doc, index, path }),
+  add: (doc: DocId, path: string) => invoke<Edited<Attachment>>("add_attachment", { doc, path }),
+  remove: (doc: DocId, index: number) => invoke<DocState>("delete_attachment", { doc, index }),
+  open: (doc: DocId, index: number) => invoke<OpenedAttachment>("open_attachment", { doc, index }),
+};
+
 export const editApi = {
   listAnnots: (doc: DocId, page: number) => invoke<PageAnnotations>("list_annots", { doc, page }),
   allAnnots: (doc: DocId) => invoke<PageAnnotations[]>("all_annots", { doc }),

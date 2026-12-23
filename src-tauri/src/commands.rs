@@ -15,7 +15,7 @@ use crate::recent::{Recent, RecentFile};
 use crate::signature::Signature;
 use crate::state::AppState;
 
-async fn on_engine<R, F>(state: State<'_, AppState>, f: F) -> Result<R, Error>
+pub(crate) async fn on_engine<R, F>(state: State<'_, AppState>, f: F) -> Result<R, Error>
 where
     R: Send + 'static,
     F: FnOnce(&Engine) -> Result<R, Error> + Send + 'static,
@@ -67,7 +67,15 @@ pub fn recent_view(recent: State<'_, Recent>, path: String) -> Option<RecentFile
 }
 
 #[tauri::command]
-pub fn remember_file(recent: State<'_, Recent>, entry: RecentFile) {
+pub fn remember_file(
+    recent: State<'_, Recent>,
+    attachments: State<'_, crate::attachments::AttachmentDir>,
+    entry: RecentFile,
+) {
+    // Opened attachments live in a folder emptied at launch.
+    if attachments.holds(&entry.path) {
+        return;
+    }
     recent.remember(entry);
 }
 

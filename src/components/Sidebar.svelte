@@ -2,12 +2,13 @@
   import { editor } from "../lib/editor.svelte";
   import { session } from "../lib/stores.svelte";
   import CommentsPanel from "./CommentsPanel.svelte";
+  import AttachmentsPanel from "./AttachmentsPanel.svelte";
   import OutlineEditor from "./OutlineEditor.svelte";
   import OutlineTree from "./OutlineTree.svelte";
   import Thumbnails from "./Thumbnails.svelte";
   import { t } from "../lib/i18n.svelte";
 
-  type Tab = "thumbnails" | "outline" | "annotations";
+  type Tab = "thumbnails" | "outline" | "annotations" | "files";
   let tab = $state<Tab>("thumbnails");
   let editingOutline = $state(false);
 
@@ -42,12 +43,17 @@
     <button role="tab" aria-selected={tab === "annotations"} class:active={tab === "annotations"} onclick={() => (tab = "annotations")}>
       {t("Comments")}
     </button>
+    <button role="tab" aria-selected={tab === "files"} class:active={tab === "files"} onclick={() => (tab = "files")}>
+      {t("Files")}
+    </button>
   </div>
   <div class="body" role="tabpanel">
     {#if tab === "thumbnails"}
       <Thumbnails />
     {:else if tab === "annotations"}
       <CommentsPanel />
+    {:else if tab === "files"}
+      <AttachmentsPanel />
     {:else if editingOutline}
       <OutlineEditor onDone={() => (editingOutline = false)} />
     {:else if session.outline.length}

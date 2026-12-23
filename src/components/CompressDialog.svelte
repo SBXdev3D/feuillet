@@ -2,7 +2,8 @@
   // Compress: downsample images to what their printed size needs.
   import { contentApi } from "../lib/api";
   import { editor } from "../lib/editor.svelte";
-  import { num, t, tn } from "../lib/i18n.svelte";
+  import { t, tn } from "../lib/i18n.svelte";
+  import { formatSize } from "../lib/format";
 
   let { onClose }: { onClose: () => void } = $props();
 
@@ -14,8 +15,7 @@
   let level = $state("standard");
   let busy = $state(false);
 
-  const mb = (n: number) =>
-    n >= 1e6 ? t("{size} MB", { size: num(n / 1e6, 1, true) }) : t("{size} KB", { size: Math.max(1, Math.round(n / 1e3)) });
+  const mb = (n: number) => (n < 1e3 ? t("{size} KB", { size: 1 }) : formatSize(n));
 
   async function apply() {
     const l = LEVELS.find((x) => x.id === level)!;

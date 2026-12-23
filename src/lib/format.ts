@@ -1,5 +1,5 @@
 import type { PageSize } from "./api";
-import { t } from "./i18n.svelte";
+import { num, t } from "./i18n.svelte";
 
 const MM_PER_PT = 25.4 / 72;
 
@@ -31,6 +31,12 @@ export function pageSizeSummary(pages: PageSize[]): [string, number][] {
     counts.set(label, (counts.get(label) ?? 0) + 1);
   }
   return [...counts.entries()].sort((a, b) => b[1] - a[1]);
+}
+
+/** A file size: "12 KB", "2,5 MB" (French "2,5 Mo"); small files as bytes. */
+export function formatSize(n: number): string {
+  if (n < 1e3) return t("{size} bytes", { size: n });
+  return n >= 1e6 ? t("{size} MB", { size: num(n / 1e6, 1, true) }) : t("{size} KB", { size: Math.round(n / 1e3) });
 }
 
 /** Formats an ISO date for display; returns raw PDF dates unchanged. */

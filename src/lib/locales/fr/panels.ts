@@ -166,5 +166,23 @@ const fr: Record<string, string> = {
   "https://… or mailto:…": "https://… ou mailto:…",
   "Web address": "Adresse Web",
   "Add Link": "Ajouter le lien",
+  Files: "Fichiers",
+  "Attach…": "Joindre…",
+  "No files are attached to this document.": "Aucun fichier n’est joint à ce document.",
+  "Files attached to a PDF can be harmful. Open “{name}” only if you trust where the document came from.":
+    "Les fichiers joints à un PDF peuvent être dangereux. N’ouvrez « {name} » que si vous avez confiance dans la provenance du document.",
+  "Open Attached File?": "Ouvrir le fichier joint ?",
+  "“{name}” could run a program, so Feuillet won't open it. Save it instead if you trust it.":
+    "« {name} » pourrait lancer un programme : Feuillet ne l’ouvre pas. Enregistrez-le plutôt si vous lui faites confiance.",
+  "Save Attached File": "Enregistrer le fichier joint",
+  "Saved {name}": "{name} enregistré",
+  "Removed {name}": "{name} retiré",
+  "Attach Files": "Joindre des fichiers",
+  "Attached {name}": "{name} joint",
+  "Open {name}": "Ouvrir {name}",
+  "Save {name}…": "Enregistrer {name}…",
+  "Remove {name}": "Retirer {name}",
+  "{size} bytes": "{size} octets",
+  "Save…": "Enregistrer…",
 };
 export default fr;
