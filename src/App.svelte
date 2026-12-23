@@ -33,6 +33,7 @@
   import SignaturesBar from "./components/SignaturesBar.svelte";
   import CompareBar from "./components/CompareBar.svelte";
   import { updates } from "./lib/updates.svelte";
+  import { reading, type PageColors } from "./lib/reading.svelte";
   import { compare } from "./lib/compare.svelte";
   import { announcer, contrast } from "./lib/a11y.svelte";
   import { LOCALES, i18n, t, tn } from "./lib/i18n.svelte";
@@ -97,6 +98,7 @@
 
   onMount(() => {
     contrast.start();
+    reading.start();
     updates.start();
     void session.loadRecent();
     void editor.initAuthor();
@@ -196,6 +198,15 @@
         label: l.id === "fr" ? "Interface en français" : "Interface in English",
         run: () => i18n.use(l.id, true),
       })),
+      ...(
+        [
+          ["normal", t("Normal Pages")],
+          ["dark", t("Dark Pages")],
+          ["sepia", t("Sepia Pages")],
+        ] as [PageColors, string][]
+      )
+        .filter(([colors]) => colors !== reading.colors)
+        .map(([colors, label]) => ({ id: `pages:${colors}`, group: "View", label, run: () => reading.set(colors) })),
       {
         id: "high-contrast",
         group: "View",

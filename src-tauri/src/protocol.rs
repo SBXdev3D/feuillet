@@ -72,6 +72,7 @@ fn parse(path: &str, query: &str) -> Option<RenderRequest> {
         scale: 1.0,
         tile: None,
         preview: false,
+        colors: Default::default(),
     };
     let (mut tx, mut ty) = (None, None);
     for pair in query.split('&').filter(|p| !p.is_empty()) {
@@ -82,6 +83,7 @@ fn parse(path: &str, query: &str) -> Option<RenderRequest> {
             "tx" => tx = Some(value.parse().ok()?),
             "ty" => ty = Some(value.parse().ok()?),
             "preview" => req.preview = value == "1",
+            "colors" => req.colors = feuillet_core::PageColors::parse(value)?,
             _ => {} // unknown keys (cache busters, retries) are ignored
         }
     }
@@ -109,5 +111,11 @@ mod tests {
         assert!(parse("/doc/x/page/0", "").is_none());
         assert!(parse("/doc/1/page/0/extra", "").is_none());
         assert!(parse("/doc/1/page/0", "scale=big").is_none());
+        assert_eq!(
+            parse("/doc/1/page/0", "scale=1&colors=sepia").unwrap().colors,
+            feuillet_core::PageColors::Sepia
+        );
+        assert_eq!(parse("/doc/1/page/0", "scale=1").unwrap().colors, feuillet_core::PageColors::Normal);
+        assert!(parse("/doc/1/page/0", "scale=1&colors=pink").is_none());
     }
 }

@@ -41,6 +41,40 @@ pub struct RenderRequest {
     pub tile: Option<(u32, u32)>,
     /// Goes in the preview lane, ahead of sharp renders.
     pub preview: bool,
+    /// The colours to draw text and line art in.
+    #[serde(default)]
+    pub colors: PageColors,
+}
+
+/// Reading colours. Dark and sepia redraw text and line art in the scheme's
+/// colours on its background; images keep theirs.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum PageColors {
+    #[default]
+    Normal,
+    Dark,
+    Sepia,
+}
+
+impl PageColors {
+    /// (background, filled shapes, lines and text), as ARGB.
+    fn scheme(self) -> Option<(u32, u32, u32)> {
+        match self {
+            PageColors::Normal => None,
+            PageColors::Dark => Some((0xFF1E_1E1E, 0xFF2C_2C2C, 0xFFE0_E0E0)),
+            PageColors::Sepia => Some((0xFFF4_ECD8, 0xFFE8_DCC0, 0xFF5B_4636)),
+        }
+    }
+
+    pub fn parse(s: &str) -> Option<PageColors> {
+        match s {
+            "normal" => Some(PageColors::Normal),
+            "dark" => Some(PageColors::Dark),
+            "sepia" => Some(PageColors::Sepia),
+            _ => None,
+        }
+    }
 }
 
 /// An encoded page image.
@@ -121,6 +155,10 @@ fn draw(ws: &mut Workspace<'_>, r: &RenderRequest) -> Result<Bitmap> {
         }
     };
 
+    if let Some(scheme) = r.colors.scheme() {
+        return draw_in_colors(&doc.pdf, &page, (w, h), (ox, oy, bw, bh), scheme);
+    }
+
     let mut bitmap = PdfBitmap::empty(bw as i32, bh as i32, PdfBitmapFormat::BGRA)?;
     let config = PdfRenderConfig::new()
         .set_fixed_size(w as i32, h as i32)
@@ -132,6 +170,135 @@ fn draw(ws: &mut Workspace<'_>, r: &RenderRequest) -> Result<Bitmap> {
     page.render_into_bitmap_with_config(&mut bitmap, &config)?;
 
     Ok(Bitmap { rgba: bitmap.as_rgba_bytes(), width: bw, height: bh })
+}
+
+/// Renders through PDFium's colour scheme: the background is filled with the
+/// scheme's colour, then text and paths are drawn in its colours while
+/// images keep their own. Annotations are drawn too, and form fields keep
+/// their usual look so their values stay readable.
+fn draw_in_colors(
+    pdf: &pdfium_render::prelude::PdfDocument<'_>,
+    page: &pdfium_render::prelude::PdfPage<'_>,
+    (w, h): (u32, u32),
+    (ox, oy, bw, bh): (u32, u32, u32, u32),
+    (background, fill, ink): (u32, u32, u32),
+) -> Result<Bitmap> {
+    use pdfium_render::raw::{
+        FPDF_ANNOT, FPDF_COLORSCHEME, FPDF_LCD_TEXT, FPDF_RENDER_TOBECONTINUED, IFSDK_PAUSE,
+    };
+    // PDFium refuses a colour-scheme render without a pause callback; this
+    // one never asks to pause.
+    unsafe extern "C" fn never(_: *mut IFSDK_PAUSE) -> pdfium_render::raw::FPDF_BOOL {
+        0
+    }
+    let mut pause = IFSDK_PAUSE { version: 1, NeedToPauseNow: Some(never), user: std::ptr::null_mut() };
+    let raw = crate::ffi::RawPage::new(pdf, page);
+    let b = raw.b;
+    let bitmap = unsafe { b.FPDFBitmap_Create(bw as i32, bh as i32, 0) };
+    if bitmap.is_null() {
+        return Err(Error::Pdfium("could not allocate a page image".into()));
+    }
+    let (fill, ink) = (u64::from(fill), u64::from(ink));
+    let scheme = FPDF_COLORSCHEME {
+        path_fill_color: fill,
+        path_stroke_color: ink,
+        text_fill_color: ink,
+        text_stroke_color: ink,
+    };
+    unsafe {
+        b.FPDFBitmap_FillRect(bitmap, 0, 0, bw as i32, bh as i32, u64::from(background));
+        let flags = (FPDF_ANNOT | FPDF_LCD_TEXT) as i32;
+        let mut status = b.FPDF_RenderPageBitmapWithColorScheme_Start(
+            bitmap,
+            raw.page,
+            -(ox as i32),
+            -(oy as i32),
+            w as i32,
+            h as i32,
+            0,
+            flags,
+            &scheme,
+            &mut pause,
+        );
+        // The callback never pauses, so the render finishes in one call; the
+        // loop is a guard in case PDFium reports it as still running.
+        let mut guard = 0;
+        while status == FPDF_RENDER_TOBECONTINUED as i32 && guard < 1000 {
+            status = b.FPDF_RenderPage_Continue(raw.page, &mut pause);
+            guard += 1;
+        }
+        b.FPDF_RenderPage_Close(raw.page);
+        // Form fields, with their values, as the normal render draws them.
+        // Their text is usually black, so on a dark page each visible field
+        // gets a light backing first, like a field on a paper form.
+        if let Some(form) = pdfium_render::raw::form(pdf) {
+            if background & 0xFF < 0x80 {
+                light_fields(&raw, bitmap, (ox, oy), (w, h));
+            }
+            b.FPDF_FFLDraw(form, bitmap, raw.page, -(ox as i32), -(oy as i32), w as i32, h as i32, 0, flags);
+        }
+    }
+    let stride = unsafe { b.FPDFBitmap_GetStride(bitmap) }.max(0) as usize;
+    let data = unsafe { b.FPDFBitmap_GetBuffer(bitmap) } as *const u8;
+    let mut rgba = Vec::with_capacity(bw as usize * bh as usize * 4);
+    for row in 0..bh as usize {
+        let line = unsafe { std::slice::from_raw_parts(data.add(row * stride), bw as usize * 4) };
+        for px in line.chunks_exact(4) {
+            // BGRx to RGBA.
+            rgba.extend_from_slice(&[px[2], px[1], px[0], 0xFF]);
+        }
+    }
+    unsafe { b.FPDFBitmap_Destroy(bitmap) };
+    Ok(Bitmap { rgba, width: bw, height: bh })
+}
+
+/// Fills each visible form field's rectangle with white in `bitmap`.
+fn light_fields(
+    raw: &crate::ffi::RawPage<'_>,
+    bitmap: pdfium_render::raw::FPDF_BITMAP,
+    (ox, oy): (u32, u32),
+    (w, h): (u32, u32),
+) {
+    use pdfium_render::raw::{
+        FPDF_ANNOT_FLAG_HIDDEN, FPDF_ANNOT_FLAG_NOVIEW, FPDF_ANNOT_WIDGET, FPDF_ANNOT_XFAWIDGET,
+    };
+    let b = raw.b;
+    for i in 0..raw.annot_count() {
+        let Ok(annot) = raw.annot(i) else { continue };
+        if !matches!(annot.subtype(), FPDF_ANNOT_WIDGET | FPDF_ANNOT_XFAWIDGET) {
+            continue;
+        }
+        let flags = unsafe { b.FPDFAnnot_GetFlags(annot.raw()) } as u32;
+        if flags & (FPDF_ANNOT_FLAG_HIDDEN | FPDF_ANNOT_FLAG_NOVIEW) != 0 {
+            continue;
+        }
+        let Some(r) = annot.rect() else { continue };
+        let corner = |x: f32, y: f32| {
+            let (mut dx, mut dy) = (0, 0);
+            unsafe {
+                b.FPDF_PageToDevice(
+                    raw.page,
+                    -(ox as i32),
+                    -(oy as i32),
+                    w as i32,
+                    h as i32,
+                    0,
+                    f64::from(x),
+                    f64::from(y),
+                    &mut dx,
+                    &mut dy,
+                )
+            };
+            (dx, dy)
+        };
+        let (ax, ay) = corner(r.left, r.top);
+        let (bx, by) = corner(r.right, r.bottom);
+        let (x0, y0) = (ax.min(bx), ay.min(by));
+        let (fw, fh) = ((ax - bx).abs(), (ay - by).abs());
+        if fw > 0 && fh > 0 {
+            unsafe { b.FPDFBitmap_FillRect(bitmap, x0, y0, fw, fh, 0xFFFF_FFFF) };
+        }
+    }
 }
 
 /// Pages are opaque, so drop alpha and encode RGB with fast compression.
@@ -164,6 +331,7 @@ pub(crate) struct TileKey {
     /// Scale in thousandths, so nearly equal floats share an entry.
     scale_milli: u32,
     tile: Option<(u32, u32)>,
+    colors: PageColors,
 }
 
 impl TileKey {
@@ -174,6 +342,7 @@ impl TileKey {
             page: r.page,
             scale_milli: (r.scale * 1000.0).round() as u32,
             tile: r.tile,
+            colors: r.colors,
         }
     }
 }
@@ -230,7 +399,7 @@ mod tests {
     }
 
     fn key(doc: DocId, page: u32) -> TileKey {
-        TileKey { doc, rev: 0, page, scale_milli: 1000, tile: None }
+        TileKey { doc, rev: 0, page, scale_milli: 1000, tile: None, colors: PageColors::Normal }
     }
 
     #[test]

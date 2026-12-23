@@ -1,6 +1,7 @@
 <script lang="ts">
   import { PREVIEW_SCALE, pageImageUrl } from "../lib/api";
   import { viewer } from "../lib/viewer.svelte";
+  import { reading } from "../lib/reading.svelte";
   import { t } from "../lib/i18n.svelte";
   import TileGrid from "./TileGrid.svelte";
   import TextLayer from "./TextLayer.svelte";
@@ -21,7 +22,7 @@
   const tiled = $derived(viewer.isTiled(index));
 
   const previewUrl = $derived(
-    pageImageUrl({ doc: doc.id, page: index, rev: viewer.pageRev(index), scale: PREVIEW_SCALE, preview: true }),
+    pageImageUrl({ doc: doc.id, page: index, rev: viewer.pageRev(index), scale: PREVIEW_SCALE, preview: true, colors: reading.colors }),
   );
 
   // The sharp image. A new one loads hidden and replaces the old one only once
@@ -29,7 +30,7 @@
   const sharpScale = $derived(viewer.renderScale);
   const wantSharp = $derived(
     shown && !tiled && sharpScale > PREVIEW_SCALE * 1.05
-      ? pageImageUrl({ doc: doc.id, page: index, rev: viewer.pageRev(index), scale: sharpScale })
+      ? pageImageUrl({ doc: doc.id, page: index, rev: viewer.pageRev(index), scale: sharpScale, colors: reading.colors })
       : null,
   );
   let displayed = $state<string | null>(null);
@@ -99,7 +100,7 @@
 <style>
   .page {
     position: absolute;
-    background: #fff;
+    background: var(--page-bg, #fff);
     box-shadow:
       0 0 0 1px var(--page-edge),
       0 1px 3px rgba(0, 0, 0, 0.08);

@@ -412,7 +412,15 @@ fn rc4_40_entries(password: &str, file_id: &[u8]) -> (Vec<u8>, Vec<u8>) {
 pub fn render_rgb(doc: feuillet_core::DocId, page: u32, scale: f32) -> (u32, u32, Vec<u8>) {
     // The current revision, so images from before an edit are never reused.
     let rev = engine().doc_state(doc).expect("document is open").rev;
-    let req = feuillet_core::RenderRequest { doc, page, rev, scale, tile: None, preview: false };
+    let req = feuillet_core::RenderRequest {
+        doc,
+        page,
+        rev,
+        scale,
+        tile: None,
+        preview: false,
+        colors: Default::default(),
+    };
     let tile = engine().render(&req).expect("page renders");
     let decoder = png::Decoder::new(std::io::Cursor::new(tile.png.as_slice()));
     let mut reader = decoder.read_info().unwrap();

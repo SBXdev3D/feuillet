@@ -68,6 +68,7 @@ import { finder } from "./finder.svelte";
 import { content } from "./content.svelte";
 import { forms, pages } from "./pages.svelte";
 import { editor } from "./editor.svelte";
+import { reading } from "./reading.svelte";
 import { matches, threads, toCsv, toMarkdown } from "./comments";
 import { session } from "./stores.svelte";
 import { links } from "./links.svelte";
@@ -99,6 +100,7 @@ export async function runSmoke(mode: string, log: Log) {
   if (mode.startsWith("french")) return runFrench(log);
   if (mode.startsWith("opened")) return runOpened(log);
   if (mode.startsWith("updates")) return runUpdates(log);
+  if (mode === "colors") return runColors(log);
   return runViewer(log);
 }
 
@@ -1522,6 +1524,55 @@ async function runOpened(log: Log) {
     await wait(1500);
     const img = document.querySelector<HTMLImageElement>('[data-page="1"] img');
     step(`pages ${viewer.doc.pageCount}, repaired ${viewer.doc.repaired}, notice: ${editor.notice ?? "none"}; page 1 image ${!!img?.complete && (img?.naturalWidth ?? 0) > 0}`);
+    step("done");
+  } catch (err) {
+    step(`FAILED: ${err instanceof Error ? err.stack : String(err)}`);
+  }
+}
+
+/** Dark and sepia pages from the palette: the page images are fetched
+ * again in the new colours, and the choice is remembered. */
+async function runColors(log: Log) {
+  const step = (msg: string) => log("smoke", `${(performance.now() / 1000).toFixed(1)}s ${msg}`);
+  const corner = async () => {
+    // Wait for the page's image to follow the setting.
+    let img: HTMLImageElement | null = null;
+    for (let i = 0; i < 100; i++) {
+      img = [...document.querySelectorAll<HTMLImageElement>('[data-page="1"] img')].pop() ?? null;
+      const want = reading.colors === "normal" ? !img?.src.includes("colors=") : img?.src.includes(`colors=${reading.colors}`);
+      if (img && want && img.complete && img.naturalWidth > 0) break;
+      await wait(100);
+    }
+    const blob = await (await fetch(img!.src)).blob();
+    const bitmap = await createImageBitmap(blob);
+    const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
+    const ctx = canvas.getContext("2d")!;
+    ctx.drawImage(bitmap, 0, 0);
+    const [r, g, b] = ctx.getImageData(2, 2, 1, 1).data;
+    return `${img!.src.match(/colors=\w+/)?.[0] ?? "no colors"} corner rgb(${r}, ${g}, ${b})`;
+  };
+  const choose = async (label: string) => {
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "k", metaKey: true, ctrlKey: true, bubbles: true }));
+    await tick();
+    const pal = document.querySelector<HTMLInputElement>(".palette input")!;
+    pal.value = label;
+    pal.dispatchEvent(new Event("input", { bubbles: true }));
+    await tick();
+    const option = [...document.querySelectorAll<HTMLElement>(".palette [role=option]")].find((o) => o.textContent?.includes(label));
+    if (!option) throw new Error(`no palette entry "${label}"`);
+    option.click();
+    await tick();
+  };
+  try {
+    while (!viewer.doc) await wait(100);
+    await wait(1000);
+    step(`normal: ${await corner()}`);
+    await choose("Dark Pages");
+    step(`dark: ${await corner()}; saved ${localStorage.getItem("feuillet.pageColors")}; announced "${announcer.message}"`);
+    await choose("Sepia Pages");
+    step(`sepia: ${await corner()}; thumbnail ${document.querySelector<HTMLImageElement>(".thumbs img")?.src.includes("colors=sepia") ?? "not shown"}`);
+    await choose("Normal Pages");
+    step(`normal again: ${await corner()}; saved ${localStorage.getItem("feuillet.pageColors")}`);
     step("done");
   } catch (err) {
     step(`FAILED: ${err instanceof Error ? err.stack : String(err)}`);

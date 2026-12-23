@@ -5,6 +5,7 @@
   import { pageImageUrl } from "../lib/api";
   import { session } from "../lib/stores.svelte";
   import { viewer } from "../lib/viewer.svelte";
+  import { reading } from "../lib/reading.svelte";
   import { compare } from "../lib/compare.svelte";
   import { t } from "../lib/i18n.svelte";
   import CompareMarks from "./CompareMarks.svelte";
@@ -104,7 +105,7 @@
           <div class="page" style:top="{b.top}px" style:width="{b.width}px" style:height="{b.height}px" data-beside-page={i + 1}>
             <img
               alt={t("Page {n}", { n: i + 1 })}
-              src={pageImageUrl({ doc: tab.doc.id, page: i, rev: tab.state?.rev ?? tab.doc.rev, scale: b.scale * dpr })}
+              src={pageImageUrl({ doc: tab.doc.id, page: i, rev: tab.state?.rev ?? tab.doc.rev, scale: b.scale * dpr, colors: reading.colors })}
               draggable="false"
             />
             {#if compare.shown}<CompareMarks side="new" page={i} scale={b.scale} />{/if}
