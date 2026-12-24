@@ -104,6 +104,31 @@ pub struct SignOptions {
     pub reason: Option<String>,
     pub location: Option<String>,
     pub contact: Option<String>,
+    /// The visible signature's wording in the interface's language; English
+    /// when absent, or when a line would not fit the appearance's WinAnsi
+    /// font.
+    #[serde(default)]
+    pub labels: Option<SignLabels>,
+}
+
+/// Lines of the visible signature, with `{name}`, `{date}` and `{reason}`
+/// filled in by the engine.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SignLabels {
+    pub signed_by: String,
+    pub date: String,
+    pub reason: String,
+}
+
+impl Default for SignLabels {
+    fn default() -> Self {
+        SignLabels {
+            signed_by: "Digitally signed by {name}".into(),
+            date: "Date: {date}".into(),
+            reason: "Reason: {reason}".into(),
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -524,7 +549,15 @@ fn sign_pdf(
             changed.insert(font_id, Object::Dictionary(font));
             changed.insert(
                 ap_id,
-                appearance(&rect, rotation, &summary.name, now, options.reason.as_deref(), font_id),
+                appearance(
+                    &rect,
+                    rotation,
+                    &summary.name,
+                    now,
+                    options.reason.as_deref(),
+                    options.labels.as_ref(),
+                    font_id,
+                ),
             );
             let mut ap = Dictionary::new();
             ap.set("N", Object::Reference(ap_id));
@@ -626,6 +659,7 @@ fn appearance(
     name: &str,
     now: &str,
     reason: Option<&str>,
+    labels: Option<&SignLabels>,
     font: ObjectId,
 ) -> Object {
     let (w, h) = (rect.right - rect.left, rect.top - rect.bottom);
@@ -633,10 +667,20 @@ fn appearance(
     let date = crate::document::parse_pdf_date(now)
         .map(|d| format!("{} {} UTC", &d[..10], &d[11..16]))
         .unwrap_or_default();
-    let mut lines = vec![format!("Digitally signed by {name}"), format!("Date: {date}")];
-    if let Some(r) = reason.map(str::trim).filter(|r| !r.is_empty()) {
-        lines.push(format!("Reason: {r}"));
-    }
+    let lines_in = |l: &SignLabels| {
+        let mut lines = vec![l.signed_by.replace("{name}", name), l.date.replace("{date}", &date)];
+        if let Some(r) = reason.map(str::trim).filter(|r| !r.is_empty()) {
+            lines.push(l.reason.replace("{reason}", r));
+        }
+        lines
+    };
+    // The wording falls back to English when the translation needs
+    // characters the WinAnsi font lacks; the name and reason are as typed.
+    let english = SignLabels::default();
+    let lines = match labels {
+        Some(l) if [&l.signed_by, &l.date, &l.reason].iter().all(|s| in_win_ansi(s)) => lines_in(l),
+        _ => lines_in(&english),
+    };
     let longest = lines.iter().map(|l| l.chars().count()).max().unwrap_or(1) as f32;
     let size = (h * 0.85 / (lines.len() as f32 * 1.2)).min((w - 8.0) / (longest * 0.52)).clamp(2.0, 14.0);
     let mut content = format!("q 0.13 0.36 0.72 RG 0.75 w 0.5 0.5 {:.2} {:.2} re S Q\nBT /F1 {size:.2} Tf 0.1 0.1 0.12 rg {:.2} TL\n", w - 1.0, h - 1.0, size * 1.2)
@@ -670,6 +714,11 @@ fn appearance(
 }
 
 /// `s` in WinAnsi encoding; characters it lacks become '?'.
+/// Whether every character of `s` has a WinAnsi code.
+fn in_win_ansi(s: &str) -> bool {
+    s.chars().zip(win_ansi(s)).all(|(c, b)| b != b'?' || c == '?')
+}
+
 fn win_ansi(s: &str) -> Vec<u8> {
     s.chars()
         .map(|c| match c as u32 {

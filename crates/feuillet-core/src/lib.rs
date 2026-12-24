@@ -72,7 +72,9 @@ pub use render::{DEFAULT_CACHE_BYTES, PREVIEW_SCALE, PageColors, RenderRequest, 
 pub use sanitize::{Sanitize, SanitizeReport};
 pub use search::{MAX_HITS, SearchHit, SearchOptions, SearchResults};
 pub use security::{Allowed, MAX_PASSWORD_BYTES, Protection, Security};
-pub use signing::{DigitalId, IdSummary, SignOptions, SignatureInfo, SignatureStatus, verify_pdf};
+pub use signing::{
+    DigitalId, IdSummary, SignLabels, SignOptions, SignatureInfo, SignatureStatus, verify_pdf,
+};
 pub use text::{PageText, TextRun, WordBox};
 
 /// File name of the PDFium shared library on this platform

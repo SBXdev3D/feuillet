@@ -43,6 +43,20 @@ fn reports_pages_version_and_metadata() {
 }
 
 #[test]
+fn reports_the_declared_language() {
+    let e = engine();
+    let ja = e.open_bytes(PdfBuilder::new().page(612.0, 792.0).lang("ja-JP").build(), None).unwrap();
+    assert_eq!(ja.language.as_deref(), Some("ja-JP"));
+    let none = e.open_bytes(PdfBuilder::new().page(612.0, 792.0).build(), None).unwrap();
+    assert_eq!(none.language, None);
+    let junk = e.open_bytes(PdfBuilder::new().page(612.0, 792.0).lang("<script>").build(), None).unwrap();
+    assert_eq!(junk.language, None);
+    for d in [ja.id, none.id, junk.id] {
+        e.close(d).unwrap();
+    }
+}
+
+#[test]
 fn rotated_pages_report_their_displayed_size() {
     let pdf = PdfBuilder::new().rotated_page(A4.0, A4.1, 90).page(A4.0, A4.1).build();
     let info = engine().open_bytes(pdf, None).unwrap();

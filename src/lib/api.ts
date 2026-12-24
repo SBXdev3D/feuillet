@@ -83,6 +83,8 @@ export interface DocInfo {
   /** Set when the file was damaged and had to be repaired to open: how many
    * pages could be read. */
   repaired: number | null;
+  /** The language the document declares (/Lang), such as "ja" or "en-US". */
+  language: string | null;
 }
 
 export interface OutlineItem {
@@ -389,6 +391,9 @@ export interface SignOptions {
   reason: string | null;
   location: string | null;
   contact: string | null;
+  /** The visible signature's lines, with {name}, {date} and {reason} left
+   * for the engine to fill; English when absent. */
+  labels?: { signedBy: string; date: string; reason: string };
 }
 
 export interface SignatureInfo {

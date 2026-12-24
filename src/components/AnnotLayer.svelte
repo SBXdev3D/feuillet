@@ -180,8 +180,9 @@
       if (moved < 4) editor.prompt = { page: index, x: start.x / scale, y: start.y / scale, mode: tool, initial: "" };
     } else if (tool === "stamp") {
       const at = toPdf(start);
-      if (at && editor.stampLabel.trim()) {
-        void editor.add(index, { kind: "stamp", label: editor.stampLabel.trim(), at, size: 20, color: editor.stampColor });
+      const label = editor.stampText();
+      if (at && label) {
+        void editor.add(index, { kind: "stamp", label, at, size: 20, color: editor.stampColor });
       }
     } else if (tool === "sign") {
       // A click places it 180 × 60 pt from there; a drag sets its box.

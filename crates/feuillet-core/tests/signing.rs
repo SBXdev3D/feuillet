@@ -4,7 +4,8 @@ use std::sync::OnceLock;
 
 use common::{PdfBuilder, TempDir, count_in, engine, inked, render_rgb};
 use feuillet_core::{
-    AnnotSpec, Color, DigitalId, FieldKind, Point, Rect, SignOptions, SignatureStatus, ViewRect, verify_pdf,
+    AnnotSpec, Color, DigitalId, FieldKind, Point, Rect, SignLabels, SignOptions, SignatureStatus, ViewRect,
+    verify_pdf,
 };
 
 /// One digital ID for every test: making an RSA key takes a moment.
@@ -26,6 +27,7 @@ fn invisible(page: u32) -> SignOptions {
         reason: Some("Approved".into()),
         location: Some("Paris".into()),
         contact: None,
+        labels: None,
     }
 }
 
@@ -85,6 +87,46 @@ fn signing_adds_a_valid_signature() {
     if let Some(dir) = std::env::var_os("FEUILLET_SIGNED_OUT") {
         std::fs::write(std::path::Path::new(&dir).join("signed.pdf"), &signed).unwrap();
     }
+}
+
+#[test]
+fn a_visible_signature_is_worded_in_the_interface_language() {
+    let e = engine();
+    let rect = ViewRect { x: 100.0, y: 100.0, width: 240.0, height: 60.0 };
+    let sign = |labels: SignLabels| {
+        let doc = e.open_bytes(PdfBuilder::new().page(595.0, 842.0).build(), None).unwrap().id;
+        let options = SignOptions {
+            page: 0,
+            rect: Some(rect),
+            reason: Some("Accord".into()),
+            labels: Some(labels),
+            ..Default::default()
+        };
+        let signed = e.sign(doc, &id(), options).unwrap();
+        e.close(doc).unwrap();
+        assert_eq!(verify_pdf(&signed)[0].status, SignatureStatus::Valid);
+        signed
+    };
+    let has = |pdf: &[u8], needle: &[u8]| pdf.windows(needle.len()).any(|w| w == needle);
+    let french = sign(SignLabels {
+        signed_by: "Signé numériquement par {name}".into(),
+        date: "Date : {date}".into(),
+        reason: "Motif : {reason}".into(),
+    });
+    // Literal strings hold the WinAnsi bytes, raw or as octal escapes.
+    assert!(
+        has(&french, b"(Sign\xe9 num\xe9riquement par ") || has(&french, br"(Sign\351 num\351riquement par "),
+        "French wording"
+    );
+    assert!(has(&french, b"(Motif : Accord)"));
+    // Words the WinAnsi font can't show fall back to English.
+    let japanese = sign(SignLabels {
+        signed_by: "デジタル署名者: {name}".into(),
+        date: "日付: {date}".into(),
+        reason: "Reason: {reason}".into(),
+    });
+    assert!(has(&japanese, b"(Digitally signed by "), "English wording");
+    assert!(has(&japanese, b"(Reason: Accord)"));
 }
 
 #[test]
