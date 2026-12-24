@@ -48,6 +48,7 @@ All PDF work happens in `feuillet-core` on one dedicated engine thread, because 
 | --- | --- |
 | `engine` | Owns PDFium and all open documents; runs jobs in order; drops render jobs for pages that scrolled away |
 | `document` | Open (from bytes, with password), metadata, page sizes, outline, revision counter |
+| `images` | Pages from images: JPEG passed through (DCTDecode) and turned upright by matrix for EXIF orientations, other formats decoded; page sizes, fit or fill, margins. HEIC is converted by the app (`sips` on macOS) |
 | `crop` | CropBox edits: margins from the MediaBox, trimming to the non-white area found by drawing each page small, resetting |
 | `security` | What a file's encryption allows; protection chosen for the next save (AES-256 via lopdf), unlocking with the permissions password |
 | `render` | Page or tile to bitmap at a given zoom, with annotations and form data drawn |

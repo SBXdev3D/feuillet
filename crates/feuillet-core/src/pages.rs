@@ -18,7 +18,7 @@ use crate::error::{Error, Result};
 use crate::history::{DocState, write_atomic};
 
 /// The largest page PDF allows, in points (200 inches).
-const MAX_PAGE_SIDE: f32 = 14_400.0;
+pub(crate) const MAX_PAGE_SIDE: f32 = 14_400.0;
 
 /// Size of a new blank page, in points.
 #[derive(Debug, Clone, Copy, PartialEq, Deserialize)]

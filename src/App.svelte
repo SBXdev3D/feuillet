@@ -4,7 +4,7 @@
   import { getCurrentWindow } from "@tauri-apps/api/window";
   import { listen } from "@tauri-apps/api/event";
   import { ask } from "@tauri-apps/plugin-dialog";
-  import { api, editApi } from "./lib/api";
+  import { IMAGE_EXTENSIONS, api, editApi } from "./lib/api";
   import { session, setTitle } from "./lib/stores.svelte";
   import { viewer, type Spreads } from "./lib/viewer.svelte";
   import { TOOL_LABELS, editor, type Tool } from "./lib/editor.svelte";
@@ -29,6 +29,8 @@
   import RedactFinder from "./components/RedactFinder.svelte";
   import SanitizeDialog from "./components/SanitizeDialog.svelte";
   import ProtectDialog from "./components/ProtectDialog.svelte";
+  import ImagesDialog from "./components/ImagesDialog.svelte";
+  import { open as openDialog } from "@tauri-apps/plugin-dialog";
   import PageMarksDialog from "./components/PageMarksDialog.svelte";
   import CompressDialog from "./components/CompressDialog.svelte";
   import SplitDialog from "./components/SplitDialog.svelte";
@@ -53,6 +55,18 @@
   let infoOpen = $state(false);
   let sanitizeOpen = $state(false);
   let protectOpen = $state(false);
+  let imagesDialog = $state<{ mode: "new" | "insert"; files: string[] } | null>(null);
+
+  // Scripted runs open the dialog without the file picker.
+  if (import.meta.env.DEV)
+    window.addEventListener("feuillet-smoke-images", (e) => (imagesDialog = (e as CustomEvent).detail));
+
+  /** Picks images, then opens the dialog that lays them out. */
+  async function chooseImages(mode: "new" | "insert") {
+    const picked = await openDialog({ multiple: true, directory: false, filters: [{ name: t("Images"), extensions: IMAGE_EXTENSIONS }] });
+    const files = Array.isArray(picked) ? picked : typeof picked === "string" ? [picked] : [];
+    if (files.length) imagesDialog = { mode, files };
+  }
   let marksOpen = $state(false);
   let compressOpen = $state(false);
   let printOpen = $state(false);
@@ -306,6 +320,7 @@
       { id: "sidebar", group: "View", label: sidebarOpen ? t("Hide Sidebar") : t("Show Sidebar"), enabled: doc, run: () => (sidebarOpen = !sidebarOpen) },
       { id: "first", group: "Go", label: t("First Page"), enabled: doc, run: () => viewer.goToPage(0) },
       { id: "last", group: "Go", label: t("Last Page"), enabled: doc, run: () => viewer.goToPage((viewer.doc?.pageCount ?? 1) - 1) },
+      { id: "images-insert", group: "Pages", label: t("Insert Images…"), enabled: doc, run: () => void chooseImages("insert") },
       { id: "crop", group: "Pages", label: t("Crop Pages…"), enabled: doc, run: () => void crop.start() },
       { id: "rot-left", group: "Pages", label: t("Rotate Left"), enabled: doc, run: () => pages.rotate(-90) },
       { id: "rot-right", group: "Pages", label: t("Rotate Right"), enabled: doc, run: () => pages.rotate(90) },
@@ -318,6 +333,7 @@
         run: () => (marksOpen = true),
       },
       { id: "split", group: "Pages", label: t("Split into Files…"), enabled: doc, run: () => (splitOpen = true) },
+      { id: "images-new", group: "File", label: t("New PDF from Images…"), run: () => void chooseImages("new") },
       { id: "protect", group: "File", label: t("Password Protection…"), enabled: doc, run: () => (protectOpen = true) },
       { id: "compress", group: "File", label: t("Compress…"), enabled: doc, run: () => (compressOpen = true) },
       { id: "print", group: "File", label: t("Print…"), keys: `${modKey}P`, enabled: doc, run: () => (printOpen = true) },
@@ -592,6 +608,7 @@
         <p>{t("Drop a PDF here, or")}</p>
         <button class="primary" onclick={() => session.chooseFile()} disabled={session.busy}>{t("Open a PDF…")}</button>
         <kbd>{modKey}O</kbd>
+        <button class="link" onclick={() => chooseImages("new")} disabled={session.busy}>{t("New PDF from Images…")}</button>
         <RecentFiles />
       </div>
     {/if}
@@ -624,6 +641,9 @@
   {/if}
   {#if marksOpen && session.doc}
     <PageMarksDialog onClose={() => (marksOpen = false)} />
+  {/if}
+  {#if imagesDialog && (imagesDialog.mode === "new" || session.doc)}
+    <ImagesDialog mode={imagesDialog.mode} files={imagesDialog.files} onClose={() => (imagesDialog = null)} />
   {/if}
   {#if protectOpen && session.doc}
     <ProtectDialog doc={session.doc.id} onClose={() => (protectOpen = false)} />
@@ -704,6 +724,15 @@
   }
   .empty p {
     margin: 6px 0 0;
+  }
+  .empty .link {
+    border: none;
+    background: none;
+    color: var(--accent);
+    padding: 2px 4px;
+  }
+  .empty .link:hover {
+    text-decoration: underline;
   }
   .banner {
     display: flex;

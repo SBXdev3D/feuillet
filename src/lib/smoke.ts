@@ -64,6 +64,10 @@
 //                                by its handle, this page cropped, a range,
 //                                white margins trimmed on every page, the
 //                                whole page shown again, undo, Escape
+//   FEUILLET_SMOKE=images:<dir>  with wide.png, wide.jpg and tall.heic in <dir>:
+//                                New PDF from Images (A4, fit, reordered), then
+//                                Insert Images after page 1 at their own size,
+//                                undo
 //   FEUILLET_SMOKE=speech        Read Aloud, silent: from the shortcut, word
 //                                highlighting, pause and resume, a click on a
 //                                word, a selection read to its end, speed,
@@ -120,6 +124,7 @@ export async function runSmoke(mode: string, log: Log) {
   if (mode === "spreads") return runSpreads(log);
   if (mode === "speech") return runSpeech(log);
   if (mode === "crop") return runCrop(log);
+  if (mode.startsWith("images:")) return runImages(log, mode.slice("images:".length));
   if (mode.startsWith("protect:")) return runProtect(log, mode.slice("protect:".length));
   if (mode.startsWith("attachments:")) return runAttachments(log, mode.slice("attachments:".length));
   return runViewer(log);
@@ -2135,6 +2140,68 @@ async function runCrop(log: Log) {
     document.querySelector<HTMLElement>(".crop .box")!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
     await tick();
     step(`escape: bar ${!!bar()}, box ${!!document.querySelector(".crop")}`);
+    step("done");
+  } catch (err) {
+    step(`FAILED: ${err instanceof Error ? err.stack : String(err)}`);
+  }
+}
+
+async function runImages(log: Log, dir: string) {
+  const step = (msg: string) => log("smoke", `${(performance.now() / 1000).toFixed(1)}s ${msg}`);
+  const dialog = () => document.querySelector<HTMLElement>('.sheet[role=dialog]');
+  const sizes = () => session.doc!.pages.map((p) => `${Math.round(p.width)}×${Math.round(p.height)}`).join(" ");
+  const pick = (sel: string, value: string) => {
+    const el = dialog()!.querySelector<HTMLSelectElement>(sel)!;
+    el.value = value;
+    el.dispatchEvent(new Event("change", { bubbles: true }));
+  };
+  const button = (text: string) => [...dialog()!.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent?.trim() === text);
+  // Opens the dialog the way the palette does after the file picker.
+  const show = async (mode: "new" | "insert", files: string[]) => {
+    window.dispatchEvent(new CustomEvent("feuillet-smoke-images", { detail: { mode, files } }));
+    await wait(500);
+    if (!dialog()) throw new Error("no images dialog");
+  };
+  try {
+    while (!viewer.doc) await wait(100);
+    await openedFresh();
+    await wait(600);
+    const files = ["wide.png", "tall.heic", "wide.jpg"].map((f) => `${dir}/${f}`);
+    await show("new", files);
+    pick("#img-size", "a4");
+    await tick();
+    pick("#img-margin", "36");
+    // Move the JPEG up one place: png, jpg, heic.
+    dialog()!.querySelector<HTMLButtonElement>('button[aria-label="Move wide.jpg up"]')!.click();
+    await tick();
+    const order = [...dialog()!.querySelectorAll(".files .name")].map((n) => n.textContent).join(", ");
+    step(`dialog: ${order}`);
+    const tabs = session.tabs.length;
+    button("Create PDF")!.click();
+    for (let i = 0; i < 100 && session.tabs.length === tabs; i++) await wait(100);
+    await wait(800);
+    step(`new tab: ${session.tabs.length - tabs} more, "${session.doc?.fileName ?? "untitled"}", dirty ${session.dirty}, ${session.doc!.pageCount} pages: ${sizes()}; "${editor.notice}"`);
+    if (sizes() !== "842×595 842×595 595×842") throw new Error("expected two landscape A4 pages and a portrait one");
+
+    // Back to the PDF: insert the PNG and the HEIC after page 1 at their own size.
+    await session.activate(session.tabs[0]!.doc.id);
+    await wait(800);
+    const before = session.doc!.pageCount;
+    await show("insert", [files[0]!, files[1]!]);
+    pick("#img-size", "image");
+    await tick();
+    const after = dialog()!.querySelector<HTMLInputElement>("#img-after")!;
+    after.value = "1";
+    after.dispatchEvent(new Event("input", { bubbles: true }));
+    await tick();
+    button("Insert")!.click();
+    await wait(1500);
+    await editor.settle();
+    step(`inserted: ${before} → ${session.doc!.pageCount} pages; pages 1-4 ${sizes().split(" ").slice(0, 4).join(" ")}; "${editor.notice}"`);
+    editor.undo();
+    await editor.settle();
+    await wait(500);
+    step(`undone: ${session.doc!.pageCount} pages`);
     step("done");
   } catch (err) {
     step(`FAILED: ${err instanceof Error ? err.stack : String(err)}`);

@@ -755,3 +755,21 @@ export const cropApi = {
   contentBox: (doc: DocId, page: number) => invoke<Rect | null>("content_box", { doc, page }),
   boxes: (doc: DocId, page: number) => invoke<{ geometry: PageGeometry; media: Rect }>("page_boxes", { doc, page }),
 };
+
+// ---- Pages from images ------------------------------------------------------------------
+
+export interface ImageLayout {
+  /** Portrait page size in points, or null for each image's own size. */
+  page: { width: number; height: number } | null;
+  autoRotate: boolean;
+  fit: "fit" | "fill";
+  margin: number;
+}
+
+export const IMAGE_EXTENSIONS = ["jpg", "jpeg", "png", "gif", "webp", "heic", "heif", "avif"];
+
+export const imagesApi = {
+  toPdf: (paths: string[], layout: ImageLayout) => invoke<DocInfo>("images_to_pdf", { paths, layout }),
+  insert: (doc: DocId, at: number, paths: string[], layout: ImageLayout) =>
+    invoke<DocState>("insert_images", { doc, at, paths, layout }),
+};
