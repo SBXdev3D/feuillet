@@ -24,6 +24,10 @@
 		<string>da</string>
 		<string>nb</string>
 		<string>fi</string>
+		<string>pl</string>
+		<string>ru</string>
+		<string>uk</string>
+		<string>cs</string>
 	</array>
 	<key>CFBundleAllowMixedLocalizations</key>
 	<true/>
