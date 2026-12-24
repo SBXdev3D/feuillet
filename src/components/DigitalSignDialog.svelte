@@ -7,7 +7,7 @@
   import { editor } from "../lib/editor.svelte";
   import { session } from "../lib/stores.svelte";
   import { viewer } from "../lib/viewer.svelte";
-  import { t } from "../lib/i18n.svelte";
+  import { dateTime, t } from "../lib/i18n.svelte";
 
   let { onClose }: { onClose: () => void } = $props();
 
@@ -28,7 +28,7 @@
   let error = $state<string | null>(null);
 
   const fileName = (p: string) => p.split(/[\\/]/).pop() ?? p;
-  const day = (iso: string) => new Date(iso).toLocaleDateString(undefined, { dateStyle: "medium" });
+  const day = (iso: string) => dateTime(iso, false);
 
   onMount(async () => {
     idPath = await editApi.digitalIdLast().catch(() => null);

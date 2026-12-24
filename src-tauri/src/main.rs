@@ -108,6 +108,7 @@ fn main() {
             commands::remove_page_marks,
             commands::bates_files,
             commands::page_scales,
+            commands::native_language,
             commands::add_signature,
             commands::add_reply,
             commands::print,

@@ -7,7 +7,7 @@
   import { editor } from "../lib/editor.svelte";
   import { parsePageRanges } from "../lib/ranges";
   import { session } from "../lib/stores.svelte";
-  import { t, tn } from "../lib/i18n.svelte";
+  import { i18n, t, tn } from "../lib/i18n.svelte";
 
   let { onClose }: { onClose: () => void } = $props();
 
@@ -40,7 +40,7 @@
   /** Fills the tokens the app knows; the engine fills {page} and {pages}. */
   function fill(s: string): string {
     const doc = session.doc;
-    const date = new Date().toLocaleDateString();
+    const date = new Date().toLocaleDateString(i18n.locale);
     return s
       .replaceAll("{date}", date)
       .replaceAll("{file}", doc?.fileName ?? t("Untitled"))
@@ -101,7 +101,7 @@
 
   async function runBatch(inputs: string[], folder: string) {
     // Each file fills {file} itself; the date is today's for all of them.
-    const date = new Date().toLocaleDateString();
+    const date = new Date().toLocaleDateString(i18n.locale);
     const dated = (b: Band): Band => ({ left: b.left.replaceAll("{date}", date), center: b.center.replaceAll("{date}", date), right: b.right.replaceAll("{date}", date) });
     // Without {bates} anywhere, put it at the bottom right.
     const foot = usesBates || footer.right.trim() ? footer : { ...footer, right: "{bates}" };

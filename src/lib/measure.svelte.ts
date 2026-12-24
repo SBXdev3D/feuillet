@@ -5,7 +5,7 @@
 
 import { measureApi, type MeasureMode, type PageScale, type Point, type Scale } from "./api";
 import { editor } from "./editor.svelte";
-import { i18n, t } from "./i18n.svelte";
+import { decimalComma, t } from "./i18n.svelte";
 import { viewer } from "./viewer.svelte";
 
 export type MeasureTool = MeasureMode | "calibrate";
@@ -154,7 +154,7 @@ class Measure {
     const mode = this.tool;
     const scale = this.scaleFor(page, points[0]);
     this.reset();
-    await editor.add(page, { kind: "measure", mode, points, scale, color: COLOR, width: 1.5, comma: i18n.locale === "fr" }, false);
+    await editor.add(page, { kind: "measure", mode, points, scale, color: COLOR, width: 1.5, comma: decimalComma() }, false);
   }
 
   /** The known length the calibration line stands for. */
@@ -201,7 +201,7 @@ class Measure {
 export function formatMeasure(mode: MeasureMode, value: number, unit: string): string {
   const decimals = value >= 100 ? 1 : value >= 10 ? 2 : 3;
   let n = value.toFixed(decimals);
-  if (i18n.locale === "fr") n = n.replace(".", ",");
+  if (decimalComma()) n = n.replace(".", ",");
   return mode === "area" ? `${n} ${unit}²` : `${n} ${unit}`;
 }
 

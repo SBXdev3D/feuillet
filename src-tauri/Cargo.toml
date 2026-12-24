@@ -25,6 +25,6 @@ ureq = { version = "3", default-features = false, features = ["native-tls"] }
 # Printing goes through PDFKit on macOS, as in Preview.
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = "0.6"
-objc2-foundation = { version = "0.3", features = ["NSData", "NSString", "NSURL", "NSDictionary", "NSObject"] }
+objc2-foundation = { version = "0.3", features = ["NSArray", "NSData", "NSString", "NSURL", "NSDictionary", "NSObject", "NSUserDefaults"] }
 objc2-app-kit = { version = "0.3", features = ["NSPrintOperation", "NSPrintInfo", "NSWindow", "NSResponder", "NSView"] }
 objc2-pdf-kit = { version = "0.3", features = ["PDFDocument", "objc2-app-kit"] }

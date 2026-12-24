@@ -5,7 +5,7 @@
   import { editor } from "../lib/editor.svelte";
   import { session } from "../lib/stores.svelte";
   import { viewer } from "../lib/viewer.svelte";
-  import { t, tn } from "../lib/i18n.svelte";
+  import { dateTime, t, tn } from "../lib/i18n.svelte";
 
   /** The engine's reason a signature can't be checked, in the interface's
    * language, as a sentence. */
@@ -56,7 +56,7 @@
   const tone = $derived(invalid ? "bad" : unknown ? "warn" : "good");
 
   const when = (iso: string | null) =>
-    iso ? new Date(iso).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }) : null;
+    iso ? dateTime(iso) : null;
   const heading = (s: SignatureInfo) =>
     s.status === "valid" ? t("Valid signature") : s.status === "invalid" ? t("Invalid signature") : t("Couldn't check this signature");
 </script>

@@ -17,11 +17,8 @@ import "./app.css";
 import App from "./App.svelte";
 import { i18n } from "./lib/i18n.svelte";
 
-i18n.start();
-
-const app = mount(App, { target: document.getElementById("app")! });
-
-export default app;
+// The interface waits for its language's strings (a moment, from the bundle).
+void i18n.start().finally(() => mount(App, { target: document.getElementById("app")! }));
 
 // Debug builds: scripted QA walk-through when FEUILLET_SMOKE is set.
 invoke<string | null>("smoke_mode")

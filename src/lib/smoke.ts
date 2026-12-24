@@ -84,7 +84,6 @@ import { securityApi, attachmentApi, contentApi, editApi, formApi, pageApi, rece
 import { compare, describe } from "./compare.svelte";
 import { announcer, contrast } from "./a11y.svelte";
 import { i18n, t } from "./i18n.svelte";
-import { fr } from "./locales/fr";
 import { finder } from "./finder.svelte";
 import { content } from "./content.svelte";
 import { forms, pages } from "./pages.svelte";
@@ -103,7 +102,7 @@ type Log = (level: string, value: unknown) => void;
 
 export async function runSmoke(mode: string, log: Log) {
   // The steps find controls by their English names.
-  i18n.use("en");
+  await i18n.use("en");
   if (mode.startsWith("edit")) return runEdit(mode.slice("edit:".length), log);
   if (mode.startsWith("forms")) return runForms(mode.slice("forms:".length), log);
   if (mode.startsWith("content")) return runContent(mode.slice("content:".length), log);
@@ -121,7 +120,8 @@ export async function runSmoke(mode: string, log: Log) {
   if (mode.startsWith("pdfa")) return runPdfa(mode.slice("pdfa:".length), log);
   if (mode.startsWith("compare")) return runCompare(mode.slice("compare:".length), log);
   if (mode.startsWith("a11y")) return runA11y(log);
-  if (mode.startsWith("french")) return runFrench(log);
+  if (mode.startsWith("french")) return runLanguage(log, "fr");
+  if (mode.startsWith("lang:")) return runLanguage(log, mode.slice("lang:".length));
   if (mode.startsWith("opened")) return runOpened(log);
   if (mode.startsWith("updates")) return runUpdates(log);
   if (mode === "colors") return runColors(log);
@@ -1475,8 +1475,14 @@ async function runA11y(log: Log) {
 
 /** English text still shown while the interface is in French: visible text,
  * names and tooltips that have a translation but were not passed through t(). */
+/** English strings still shown in `root`, for the language now in use. */
 function untranslated(root: ParentNode): string[] {
-  const english = new Set(Object.keys(fr).filter((k) => fr[k] !== k && !k.includes("{") && /[a-z]{3}/.test(k)));
+  const dict = i18n.dictionary;
+  const translation = (k: string) => {
+    const e = dict[k];
+    return typeof e === "string" ? e : e?.other;
+  };
+  const english = new Set(Object.keys(dict).filter((k) => translation(k) !== k && !k.includes("{") && /[a-z]{3}/.test(k)));
   const found = new Set<string>();
   const walker = document.createTreeWalker(root as Node, NodeFilter.SHOW_TEXT);
   for (let n = walker.nextNode(); n; n = walker.nextNode()) {
@@ -1492,53 +1498,77 @@ function untranslated(root: ParentNode): string[] {
   return [...found];
 }
 
-async function runFrench(log: Log) {
+/** Visible controls in `root` whose text is cut off. */
+function clipped(root: ParentNode): string[] {
+  const out: string[] = [];
+  for (const el of root.querySelectorAll<HTMLElement>("button, label, legend, h1, h2, .title, .hint, option, th, [role=tab], [role=menuitem]")) {
+    if (el.offsetParent === null || !el.textContent?.trim()) continue;
+    const style = getComputedStyle(el);
+    const hides = style.overflow !== "visible" || style.textOverflow === "ellipsis";
+    if (hides && (el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 2)) {
+      out.push(el.textContent.trim().slice(0, 40));
+    }
+  }
+  return out;
+}
+
+/** Switches to `code`, checks the window and three dialogs for English left
+ * over and cut-off text, checks plurals, numbers and engine errors, then
+ * switches back to English. */
+async function runLanguage(log: Log, code: string) {
   const step = (msg: string) => log("smoke", `${(performance.now() / 1000).toFixed(1)}s ${msg}`);
   const dialog = (name: string) => document.querySelector<HTMLElement>(`[role="dialog"][aria-label="${name}"]`);
   const close = () => window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+  const check = (where: string, root: ParentNode) =>
+    step(`${where}: untranslated ${JSON.stringify(untranslated(root))}, clipped ${JSON.stringify(clipped(root))}`);
   try {
     while (!viewer.doc) await wait(100);
     await openedFresh();
     await wait(600);
-    step(`english window left over: ${JSON.stringify(untranslated(document).slice(0, 5))}`);
-    await palette("Interface en français");
-    await tick();
-    step(`locale ${i18n.locale}, lang ${document.documentElement.lang}, saved ${localStorage.getItem("feuillet.locale")}`);
+    // The palette finds each language by its own name.
+    await palette(i18n.name(code));
+    await wait(300);
+    step(`locale ${i18n.locale}, lang ${document.documentElement.lang}, dir ${document.documentElement.dir}, saved ${localStorage.getItem("feuillet.locale")}`);
+    if (i18n.locale !== code) throw new Error(`the palette did not switch to ${code}`);
     step(`toolbar: ${[...document.querySelectorAll(".toolbar [aria-label]")].slice(0, 6).map((e) => e.getAttribute("aria-label")).join(" | ")}`);
-    step(`window untranslated: ${JSON.stringify(untranslated(document))}`);
+    check("window", document);
 
-    // The palette finds commands by their French names.
-    await palette("Archive PDF/A");
+    await palette(t("PDF/A Archive"));
     const pdfa = dialog(t("PDF/A Archive"));
     step(`PDF/A dialog: ${!!pdfa}`);
     if (pdfa) {
       for (let i = 0; i < 100 && !pdfa.querySelector("li, .ok, .error"); i++) await wait(100);
-      step(`PDF/A text: ${pdfa.textContent?.replace(/\s+/g, " ").trim().slice(0, 300)}`);
-      step(`PDF/A untranslated: ${JSON.stringify(untranslated(pdfa))}`);
+      step(`PDF/A text: ${pdfa.textContent?.replace(/\s+/g, " ").trim().slice(0, 200)}`);
+      check("PDF/A", pdfa);
       close();
       await wait(300);
     }
     await palette(t("Document Info"));
     const info = dialog(t("Document info"));
-    step(`info: ${info?.querySelector("dl")?.textContent?.replace(/\s+/g, " ").trim().slice(0, 200)}`);
-    if (info) step(`info untranslated: ${JSON.stringify(untranslated(info))}`);
+    step(`info: ${info?.querySelector("dl")?.textContent?.replace(/\s+/g, " ").trim().slice(0, 160)}`);
+    if (info) check("info", info);
     close();
     await wait(300);
     await palette(t("Print…"));
     const print = dialog(t("Print"));
-    if (print) step(`print untranslated: ${JSON.stringify(untranslated(print))}`);
+    if (print) check("print", print);
+    close();
+    await wait(300);
+    await palette(t("Headers, Footers & Watermark…"));
+    const marks = dialog(t("Headers, footers and watermark"));
+    if (marks) check("marks", marks);
     close();
     await wait(300);
 
-    const { tn } = await import("./i18n.svelte");
-    step(`plurals: ${[0, 1, 2, 1450].map((n) => tn(n, "{n} character", "{n} characters")).join(" / ")}`);
+    const { tn, num } = await import("./i18n.svelte");
+    step(`plurals: ${[0, 1, 2, 5, 22, 1450].map((n) => tn(n, "{n} character", "{n} characters")).join(" / ")}`);
     step(`range error: ${(await import("./ranges")).parsePageRanges("9-2", 3)}`);
     const { errorMessage } = await import("./api");
-    step(`numbers: ${t("{size} point", { size: 11.7 })} / ${t("{size} MB", { size: (await import("./i18n.svelte")).num(2.5, 1, true) })}`);
+    step(`numbers: ${t("{size} point", { size: 11.7 })} / ${t("{size} MB", { size: num(2.5, 1, true) })}`);
     step(`engine error: ${errorMessage({ kind: "unremovable", message: "x", params: { reason: "characters", count: 3 } })} | ${errorMessage({ kind: "pageOutOfRange", message: "x", params: { page: 9, count: 3 } })}`);
 
-    await palette("Interface in English");
-    await tick();
+    await palette("English");
+    await wait(300);
     step(`back: locale ${i18n.locale}, lang ${document.documentElement.lang}, toolbar ${document.querySelector(".toolbar [aria-label]")?.getAttribute("aria-label")}`);
     localStorage.removeItem("feuillet.locale");
     step("done");
