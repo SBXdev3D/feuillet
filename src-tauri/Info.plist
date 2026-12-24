@@ -11,6 +11,10 @@
 	<array>
 		<string>en</string>
 		<string>fr</string>
+		<string>de</string>
+		<string>es</string>
+		<string>it</string>
+		<string>pt-BR</string>
 	</array>
 	<key>CFBundleAllowMixedLocalizations</key>
 	<true/>
