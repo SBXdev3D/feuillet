@@ -617,7 +617,13 @@ fn stamp(
     color: Color,
     rotation: u16,
 ) -> Result<()> {
-    let text = raw.new_text("Helvetica-Bold", size, &label.trim().to_uppercase(), color)?;
+    // Helvetica Bold when the label is in WinAnsi; otherwise an installed
+    // font that has its characters (a stamp in Japanese, say).
+    let label = label.trim().to_uppercase();
+    let text = match crate::fonts::pick(&label)? {
+        crate::fonts::FontChoice::Standard => raw.new_text("Helvetica-Bold", size, &label, color)?,
+        choice => raw.new_text_in(&raw.font(&choice)?, size, &label, color)?,
+    };
     let tw = text.bounds().map_or(size * label.len() as f32 * 0.6, |b| b.right - b.left);
     let (pad_x, pad_y) = (size * 0.45, size * 0.3);
     let line = (size / 10.0).clamp(1.0, 6.0);

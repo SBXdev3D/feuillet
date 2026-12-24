@@ -112,7 +112,14 @@
     error = null;
     await editor.settle();
     try {
-      const options = { page, rect: rect(), reason: reason.trim() || null, location: location.trim() || null, contact: null };
+      const options = {
+        page,
+        rect: rect(),
+        reason: reason.trim() || null,
+        location: location.trim() || null,
+        contact: null,
+        labels: { signedBy: t("Digitally signed by {name}"), date: t("Date: {date}"), reason: t("Reason: {reason}") },
+      };
       await editApi.signDocument(doc.id, idPath, password, options, out);
       onClose();
       await session.openPath(out);

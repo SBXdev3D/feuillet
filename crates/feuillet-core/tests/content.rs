@@ -1171,6 +1171,35 @@ fn split_writes_each_range_to_its_own_file() {
 }
 
 #[test]
+fn stamps_in_other_scripts_use_a_font_that_has_them() {
+    use feuillet_core::AnnotSpec;
+    let e = engine();
+    let doc = e.open_bytes(PdfBuilder::new().page(595.0, 842.0).build(), None).unwrap().id;
+    let green = Color { r: 0, g: 150, b: 60 };
+    let spec = AnnotSpec::Stamp {
+        label: "承認済み".into(),
+        at: Point { x: 60.0, y: 780.0 },
+        size: 24.0,
+        color: green,
+        rotation: None,
+    };
+    let i = match e.add_annotation(doc, 0, spec) {
+        Ok(r) => r.value,
+        Err(Error::InvalidRequest(m)) => return eprintln!("skipped: {m}"),
+        Err(err) => panic!("{err}"),
+    };
+    let a = e.annotations(doc, 0).unwrap().annotations.into_iter().find(|a| a.index == i).unwrap();
+    let img = render_rgb(doc, 0, 1.0);
+    let greenish = |p: &[u8]| p[1] > 100 && p[0] < 80 && p[2] < 120;
+    // The border alone is about 2 × (width + height) pixels; the four
+    // characters add well over that.
+    let border = 2.0 * ((a.rect.right - a.rect.left) + (a.rect.top - a.rect.bottom)) * 1.5;
+    let ink = count_in(&img, a.rect, greenish);
+    assert!(ink as f32 > border + 150.0, "ink {ink}, border about {border}");
+    e.close(doc).unwrap();
+}
+
+#[test]
 fn stamps_and_signatures() {
     use feuillet_core::{AnnotEdit, AnnotSpec};
     let e = engine();

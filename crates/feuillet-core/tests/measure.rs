@@ -145,3 +145,39 @@ fn scales_come_from_the_page_viewports() {
     assert!(engine().page_scales(plain, 0).unwrap().is_empty());
     engine().close(plain).unwrap();
 }
+
+#[test]
+fn labels_in_other_scripts_use_a_font_that_has_them() {
+    // The same distance, labelled in feet and in a Japanese unit. The label's
+    // white card breaks the line; with a font that has the characters, the
+    // Japanese label's card is the wider one.
+    let card = |unit: &str| {
+        let doc = engine().open_bytes(PdfBuilder::new().pages(1, 612.0, 792.0).build(), None).unwrap().id;
+        let scale = Scale { factor: 10.0 / 72.0, unit: unit.into() };
+        let added = engine().add_annotation(
+            doc,
+            0,
+            spec(MeasureMode::Distance, &[(100.0, 400.0), (500.0, 400.0)], scale),
+        );
+        let added = match added {
+            Ok(_) => true,
+            Err(feuillet_core::Error::InvalidRequest(m)) => {
+                eprintln!("skipped: {m}");
+                false
+            }
+            Err(err) => panic!("{err}"),
+        };
+        let (w, _, rgb) = render_rgb(doc, 0, 1.0);
+        engine().close(doc).unwrap();
+        added.then(|| {
+            let y = 792 - 400;
+            (110..490)
+                .filter(|&x| {
+                    rgb[((y * w + x) * 3) as usize] > 200 && rgb[((y * w + x) * 3 + 1) as usize] > 200
+                })
+                .count()
+        })
+    };
+    let (Some(feet), Some(japanese)) = (card("ft"), card("メートル")) else { return };
+    assert!(feet > 5 && japanese > feet + 15, "feet {feet}, japanese {japanese}");
+}

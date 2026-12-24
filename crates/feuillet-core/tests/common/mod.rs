@@ -72,11 +72,17 @@ pub struct PdfBuilder {
     extra: Vec<String>,
     /// Tokens of the terminal form fields listed in /AcroForm /Fields.
     fields: Vec<String>,
+    /// The catalog's /Lang.
+    lang: Option<&'static str>,
 }
 
 impl PdfBuilder {
     pub fn new() -> Self {
         PdfBuilder { version: Some("1.7"), ..Default::default() }
+    }
+    pub fn lang(mut self, tag: &'static str) -> Self {
+        self.lang = Some(tag);
+        self
     }
     pub fn version(mut self, v: &'static str) -> Self {
         self.version = Some(v);
@@ -256,6 +262,9 @@ impl PdfBuilder {
                 " /AcroForm << /Fields [{}] /DR << /Font << /Helv {helv} 0 R >> >> /DA (/Helv 0 Tf 0 g) >>",
                 self.fields.join(" ")
             ));
+        }
+        if let Some(tag) = self.lang {
+            catalog_extra.push_str(&format!(" /Lang ({tag})"));
         }
         objs[catalog - 1] = format!("<< /Type /Catalog /Pages {pages_root} 0 R{catalog_extra} >>");
 

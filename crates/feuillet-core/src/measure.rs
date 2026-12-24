@@ -187,7 +187,12 @@ pub(crate) fn draw(
 
     // The label, centred on its anchor, on a white card.
     let anchor = label_anchor(mode, points);
-    let text = raw.new_text("Helvetica-Bold", LABEL_SIZE, label, color)?;
+    // Helvetica Bold when the label is in WinAnsi; otherwise an installed
+    // font that has its characters (a unit in Japanese, say).
+    let text = match crate::fonts::pick(label)? {
+        crate::fonts::FontChoice::Standard => raw.new_text("Helvetica-Bold", LABEL_SIZE, label, color)?,
+        choice => raw.new_text_in(&raw.font(&choice)?, LABEL_SIZE, label, color)?,
+    };
     let tw = text.bounds().map_or(LABEL_SIZE * label.len() as f32 * 0.55, |b| b.right - b.left);
     let (pad_x, pad_y) = (3.0, 2.0);
     let (w, h) = (tw + 2.0 * pad_x, LABEL_SIZE * 0.72 + 2.0 * pad_y);

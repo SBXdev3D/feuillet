@@ -120,9 +120,10 @@ Today the interface is in English and French. Strings are written in English and
   - Arabic, Hebrew, Hindi, Thai and the other scripts that join letters or read right to left are put in display order line by line (`unicode-bidi`) and shaped (`rustybuzz`), and the shaped glyphs are written as they are, since PDFium on its own writes characters one by one. Copying the text back gives what was typed in Arabic and Hebrew.
   - Limits: Hindi conjuncts display right but copy as private-use characters (no ToUnicode entry for glyphs the font maps to no character), and editing a run that is already in the document in these scripts is not shaped.
   - Search, selection and read aloud already work in these scripts through PDFium and the system voices.
-- **Words written into documents.**
-  - Labels Feuillet writes into PDFs follow the interface language: stamp presets (APPROVED, DRAFT…), the default watermark, header and footer presets, measurement labels, and the headings of exported comments.
-  - Read Aloud picks a voice for the document's language when the PDF declares one.
+- **Words written into documents** (done).
+  - Labels Feuillet writes into PDFs follow the interface language: stamp presets (APPROVED, DRAFT…), the default watermark, header and footer presets, measurement labels, the headings of exported comments, and the wording of a visible digital signature. Stamps and measurement labels outside WinAnsi use an installed font that has their characters.
+  - Limit: the visible signature is drawn in Helvetica, so in Chinese, Japanese and Korean its wording stays English (the name and reason as typed).
+  - Read Aloud picks a voice for the document's language when the PDF declares one and no voice is chosen.
 - **OCR beyond the Latin alphabet.** Models for Chinese, Japanese, Korean, Cyrillic and Arabic, downloaded only for the languages chosen (see Open decisions).
 - **Glossary and review.**
   - Keep one glossary of PDF terms per language (annotation, redact, flatten, bookmark, crop) so the same word is used everywhere.

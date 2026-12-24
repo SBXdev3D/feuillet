@@ -62,15 +62,32 @@ class Speech {
     speechSynthesis.addEventListener("voiceschanged", load);
   }
 
-  /** Voices, those for the interface's language first. */
+  /** Voices, those for the document's language first, then those for the
+   * interface's. */
   sortedVoices(): SpeechSynthesisVoice[] {
-    const lang = i18n.locale.split("-")[0]!;
-    const mine = (v: SpeechSynthesisVoice) => (v.lang.toLowerCase().startsWith(lang) ? 0 : 1);
-    return [...this.voices].sort((a, b) => mine(a) - mine(b) || a.lang.localeCompare(b.lang) || a.name.localeCompare(b.name));
+    const doc = documentLanguage();
+    const ui = i18n.locale.split("-")[0]!.toLowerCase();
+    const rank = (v: SpeechSynthesisVoice) => {
+      const base = baseOf(v.lang);
+      return doc && base === doc ? 0 : base === ui ? 1 : 2;
+    };
+    return [...this.voices].sort((a, b) => rank(a) - rank(b) || a.lang.localeCompare(b.lang) || a.name.localeCompare(b.name));
   }
 
+  /** The voice chosen in the bar; with none chosen, one for the language the
+   * document declares, if the system has one (else the system's voice). */
   private voice(): SpeechSynthesisVoice | undefined {
-    return this.voices.find((v) => v.voiceURI === this.voiceURI);
+    if (this.voiceURI) {
+      const chosen = this.voices.find((v) => v.voiceURI === this.voiceURI);
+      if (chosen) return chosen;
+    }
+    const tag = viewer.doc?.language?.toLowerCase();
+    if (!tag) return undefined;
+    const base = baseOf(tag);
+    const exact = this.voices.filter((v) => v.lang.toLowerCase().replace("_", "-") === tag);
+    const near = this.voices.filter((v) => baseOf(v.lang) === base);
+    const pick = (list: SpeechSynthesisVoice[]) => list.find((v) => v.default) ?? list.find((v) => v.localService) ?? list[0];
+    return pick(exact) ?? pick(near);
   }
 
   setVoice(uri: string) {
@@ -330,3 +347,12 @@ export function wordAt(words: WordBox[], x: number, y: number): number {
 }
 
 export const speech = new Speech();
+
+/** "pt-BR" → "pt". */
+const baseOf = (lang: string) => lang.toLowerCase().split(/[-_]/)[0]!;
+
+/** The base language the open document declares, if any. */
+function documentLanguage(): string | null {
+  const tag = viewer.doc?.language;
+  return tag ? baseOf(tag) : null;
+}

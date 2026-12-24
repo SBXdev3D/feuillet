@@ -53,6 +53,9 @@ pub struct DocInfo {
     /// Set when the file was damaged and Feuillet rebuilt it to open it:
     /// how many pages could be read. Saving writes the repaired file.
     pub repaired: Option<u32>,
+    /// The document's language as its catalog declares it (/Lang, such as
+    /// "ja" or "en-US"); `None` when it says nothing usable.
+    pub language: Option<String>,
 }
 
 /// One bookmark. `page` is a 0-based index, `None` when the bookmark does not
@@ -185,7 +188,19 @@ pub(crate) fn doc_info(id: DocId, doc: &OpenDocument<'_>) -> Result<DocInfo> {
         can_undo: doc.history.can_undo(),
         can_redo: doc.history.can_redo(),
         repaired: doc.repaired,
+        language: language(pdf),
     })
+}
+
+/// /Lang, kept only when it looks like a language tag.
+fn language(pdf: &PdfDocument<'_>) -> Option<String> {
+    let tag = pdf.catalog().get_language().ok()?;
+    let tag = tag.trim();
+    let ok = !tag.is_empty()
+        && tag.len() <= 35
+        && tag.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+        && tag.chars().next().is_some_and(|c| c.is_ascii_alphabetic());
+    ok.then(|| tag.replace('_', "-"))
 }
 
 fn version_string(version: PdfDocumentVersion) -> Option<String> {
