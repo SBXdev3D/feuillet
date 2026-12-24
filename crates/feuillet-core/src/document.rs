@@ -119,7 +119,17 @@ impl Engine {
             };
             let history = crate::history::History::new();
             let signed_base = signed_base.filter(|_| repaired.is_none());
-            let id = ws.insert(OpenDocument { pdf, path, password, rev: 0, history, signed_base, repaired });
+            let id = ws.insert(OpenDocument {
+                pdf,
+                path,
+                password,
+                rev: 0,
+                history,
+                signed_base,
+                repaired,
+                protection: None,
+                protection_saved: false,
+            });
             doc_info(id, ws.doc(id)?)
         })
     }
@@ -159,7 +169,7 @@ pub(crate) fn doc_info(id: DocId, doc: &OpenDocument<'_>) -> Result<DocInfo> {
         pages,
         metadata: metadata(pdf),
         has_outline: pdf.bookmarks().root().is_some(),
-        dirty: doc.history.dirty(),
+        dirty: doc.dirty(),
         can_undo: doc.history.can_undo(),
         can_redo: doc.history.can_redo(),
         repaired: doc.repaired,

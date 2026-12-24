@@ -713,3 +713,32 @@ export interface PageAreas {
   page: number;
   rects: Rect[];
 }
+
+// ---- Password protection --------------------------------------------------------------
+
+export type Protection =
+  | { kind: "remove" }
+  | {
+      kind: "set";
+      openPassword: string | null;
+      permissionsPassword: string | null;
+      allowPrint: boolean;
+      allowCopy: boolean;
+      allowChanges: boolean;
+    };
+
+export interface Security {
+  encrypted: boolean;
+  method: string | null;
+  openPassword: boolean;
+  allowed: { print: boolean; copy: boolean; changes: boolean };
+  canChange: boolean;
+  signed: boolean;
+  pending: "set" | "remove" | null;
+}
+
+export const securityApi = {
+  security: (doc: DocId) => invoke<Security>("security", { doc }),
+  unlock: (doc: DocId, password: string) => invoke<Security>("unlock_permissions", { doc, password }),
+  setProtection: (doc: DocId, protection: Protection) => invoke<DocState>("set_protection", { doc, protection }),
+};

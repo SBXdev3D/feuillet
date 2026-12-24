@@ -34,6 +34,7 @@ mod render;
 mod repair;
 mod sanitize;
 mod search;
+mod security;
 mod signing;
 mod snapshot;
 mod subset;
@@ -63,6 +64,7 @@ pub use redaction::{Finding, Findings, MAX_FINDINGS, PageAreas, Sought};
 pub use render::{DEFAULT_CACHE_BYTES, PREVIEW_SCALE, PageColors, RenderRequest, TILE_SIZE, Tile};
 pub use sanitize::{Sanitize, SanitizeReport};
 pub use search::{MAX_HITS, SearchHit, SearchOptions, SearchResults};
+pub use security::{Allowed, MAX_PASSWORD_BYTES, Protection, Security};
 pub use signing::{DigitalId, IdSummary, SignOptions, SignatureInfo, SignatureStatus, verify_pdf};
 pub use text::{PageText, TextRun, WordBox};
 

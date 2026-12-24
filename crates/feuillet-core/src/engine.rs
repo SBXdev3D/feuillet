@@ -65,6 +65,17 @@ pub(crate) struct OpenDocument<'p> {
     pub(crate) signed_base: Option<std::sync::Arc<Vec<u8>>>,
     /// The file was damaged and opened after a repair, with this many pages.
     pub(crate) repaired: Option<u32>,
+    /// Protection applied to every save from now on (see `security`).
+    pub(crate) protection: Option<crate::security::Protection>,
+    /// The protection above has been saved.
+    pub(crate) protection_saved: bool,
+}
+
+impl OpenDocument<'_> {
+    /// Unsaved edits, or protection chosen but not saved.
+    pub(crate) fn dirty(&self) -> bool {
+        self.history.dirty() || (self.protection.is_some() && !self.protection_saved)
+    }
 }
 
 impl<'p> Workspace<'p> {

@@ -48,6 +48,7 @@ All PDF work happens in `feuillet-core` on one dedicated engine thread, because 
 | --- | --- |
 | `engine` | Owns PDFium and all open documents; runs jobs in order; drops render jobs for pages that scrolled away |
 | `document` | Open (from bytes, with password), metadata, page sizes, outline, revision counter |
+| `security` | What a file's encryption allows; protection chosen for the next save (AES-256 via lopdf), unlocking with the permissions password |
 | `render` | Page or tile to bitmap at a given zoom, with annotations and form data drawn |
 | `text` | Text runs with positions for the selection layer; text inside a rectangle |
 | `search` | Find text across pages; returns page index and highlight rectangles |
@@ -80,6 +81,8 @@ Dark and sepia pages add `&colors=dark` or `&colors=sepia` to the URL, so each s
 Two-page views only change the computed layout: `spreadRows` groups the pages into rows of one or two (the cover alone on the right when asked), the facing pages meet at a spine in the middle, and rows are top-aligned so `pageAt` can step back to a row's first page. Fitting measures a whole spread.
 
 Presenting (`src/lib/presentation.svelte.ts`, `Presentation.svelte`) lays one page over the whole window and asks for a page image fitted to the screen at the screen's pixel ratio, loading the next and previous pages ahead. The window covers the screen through Tauri's simple full screen: on macOS that is instant and stays on the current display, with no separate Space. Keys go to the presentation first while it is open. In ordinary full screen the toolbar is taken out of the layout and slides in from the top edge.
+
+Password protection is applied on saving. PDFium reads encrypted files but can't write new encryption, so the protection chosen stays with the open document and every save passes its bytes through `security::protect`: lopdf decrypts them and, unless protection is being removed, encrypts them again with AES-256 (revision 6, with Adobe's extension level 3 for 1.7 readers). The document in memory and its undo steps keep the encryption the file was opened with. lopdf decrypts RC4 and AES-128 files correctly only with the open password, so when a file was opened with its owner password `lowlevel::load` first recovers the open password from it (PDF 2.0, algorithm 7).
 
 Read aloud (`src/lib/speech.svelte.ts`) uses the web view's speech synthesis, which speaks with the system's voices (AVSpeechSynthesizer on macOS, the Windows voices in WebView2). The engine's `page_words` gives each page's words in reading order with their boxes in view space (the same words Compare uses, grouped in unrotated space so turned pages hold together). The reader sends a few sentences at a time as one utterance, keeping where each word starts in its text; the voice's word boundaries map back to a word and its box, which `ReadAloudLayer.svelte` highlights and which a click on the page looks up. A counter on every start and stop drops events from cancelled utterances.
 

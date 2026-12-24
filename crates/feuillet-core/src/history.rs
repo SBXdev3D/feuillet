@@ -109,7 +109,7 @@ impl OpenDocument<'_> {
         DocState {
             rev: self.rev,
             changed,
-            dirty: self.history.dirty(),
+            dirty: self.dirty(),
             can_undo: self.history.can_undo(),
             can_redo: self.history.can_redo(),
         }
@@ -210,13 +210,14 @@ impl Engine {
                 .path
                 .clone()
                 .ok_or_else(|| Error::InvalidRequest("this document has no file yet; use Save As".into()))?;
-            Ok((saved_bytes(ws.pdfium, d)?, path, d.history.state))
+            Ok((protected_bytes(ws.pdfium, d)?, path, d.history.state))
         })?;
         // Write on the calling thread, so the engine keeps rendering meanwhile.
         write_atomic(&path, &bytes)?;
         self.call(move |ws| {
             let d = ws.doc_mut(doc)?;
             d.history.saved = Some(state);
+            d.protection_saved = true;
             rebase(d, bytes);
             Ok(d.state(Some(vec![])))
         })
@@ -227,13 +228,14 @@ impl Engine {
         let path = path.as_ref().to_path_buf();
         let (bytes, state) = self.call(move |ws| {
             let d = ws.doc(doc)?;
-            Ok((saved_bytes(ws.pdfium, d)?, d.history.state))
+            Ok((protected_bytes(ws.pdfium, d)?, d.history.state))
         })?;
         write_atomic(&path, &bytes)?;
         self.call(move |ws| {
             let d = ws.doc_mut(doc)?;
             d.path = Some(path);
             d.history.saved = Some(state);
+            d.protection_saved = true;
             rebase(d, bytes);
             crate::document::doc_info(doc, d)
         })
@@ -241,7 +243,7 @@ impl Engine {
 
     /// Open documents with unsaved changes.
     pub fn dirty_documents(&self) -> Result<Vec<DocId>> {
-        self.call(|ws| Ok(ws.docs.iter().filter(|(_, d)| d.history.dirty()).map(|(id, _)| *id).collect()))
+        self.call(|ws| Ok(ws.docs.iter().filter(|(_, d)| d.dirty()).map(|(id, _)| *id).collect()))
     }
 
     /// Memory held by the document's undo and redo steps, in bytes. For
@@ -268,6 +270,15 @@ fn saved_bytes(pdfium: &pdfium_render::prelude::Pdfium, d: &OpenDocument<'_>) ->
         return Ok(bytes);
     }
     Ok(crate::lowlevel::cleaned(pdfium, current, d.password.as_deref()))
+}
+
+/// What Save writes: the saved bytes with the chosen protection applied.
+fn protected_bytes(pdfium: &pdfium_render::prelude::Pdfium, d: &OpenDocument<'_>) -> Result<Vec<u8>> {
+    let bytes = saved_bytes(pdfium, d)?;
+    match &d.protection {
+        Some(p) => crate::security::protect(&bytes, d.password.as_deref(), p),
+        None => Ok(bytes),
+    }
 }
 
 /// After saving a signed file, later saves are appended to what was written.

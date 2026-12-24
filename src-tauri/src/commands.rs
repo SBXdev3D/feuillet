@@ -4,8 +4,8 @@
 use feuillet_core::{
     AnnotEdit, AnnotSpec, BlankPage, Bookmark, Color, Compress, CompressReport, DocId, DocInfo, DocState,
     Edited, Engine, Error, FieldValue, Findings, FormFields, LineCount, LinkTarget, OutlineItem,
-    PageAnnotations, PageAreas, PageContent, PageLinks, PageMarks, PageText, Paragraph, Point, Rect,
-    RedactReport, Sanitize, SanitizeReport, SearchOptions, SearchResults, Sought, WordBox,
+    PageAnnotations, PageAreas, PageContent, PageLinks, PageMarks, PageText, Paragraph, Point, Protection,
+    Rect, RedactReport, Sanitize, SanitizeReport, SearchOptions, SearchResults, Security, Sought, WordBox,
 };
 use std::sync::Arc;
 use tauri::{Manager, State};
@@ -798,4 +798,27 @@ pub async fn redact_as_image(
     rects: Vec<Rect>,
 ) -> Result<Edited<RedactReport>, Error> {
     on_engine(state, move |e| e.redact_as_image(doc, page, rects)).await
+}
+
+#[tauri::command]
+pub async fn security(state: State<'_, AppState>, doc: DocId) -> Result<Security, Error> {
+    on_engine(state, move |e| e.security(doc)).await
+}
+
+#[tauri::command]
+pub async fn unlock_permissions(
+    state: State<'_, AppState>,
+    doc: DocId,
+    password: String,
+) -> Result<Security, Error> {
+    on_engine(state, move |e| e.unlock_permissions(doc, password)).await
+}
+
+#[tauri::command]
+pub async fn set_protection(
+    state: State<'_, AppState>,
+    doc: DocId,
+    protection: Protection,
+) -> Result<DocState, Error> {
+    on_engine(state, move |e| e.set_protection(doc, protection)).await
 }
