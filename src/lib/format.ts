@@ -1,5 +1,5 @@
 import type { PageSize } from "./api";
-import { num, t } from "./i18n.svelte";
+import { dateTime, num, t } from "./i18n.svelte";
 
 const MM_PER_PT = 25.4 / 72;
 
@@ -43,7 +43,7 @@ export function formatSize(n: number): string {
 export function formatDate(value: string): string {
   const date = new Date(value);
   if (!/^\d{4}-\d{2}-\d{2}T/.test(value) || Number.isNaN(date.getTime())) return value;
-  return date.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+  return dateTime(date);
 }
 
 export const isMac = /Mac|iPhone|iPad/.test(navigator.platform);

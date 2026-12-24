@@ -882,3 +882,25 @@ pub async fn content_box(state: State<'_, AppState>, doc: DocId, page: u32) -> R
 pub async fn page_boxes(state: State<'_, AppState>, doc: DocId, page: u32) -> Result<PageBoxes, Error> {
     on_engine(state, move |e| e.page_boxes(doc, page)).await
 }
+
+/// Makes the system's panels and standard menu items use `code` from the
+/// next launch on (macOS reads the app's AppleLanguages setting at start).
+/// Scripted runs, which have their own settings folder, leave it alone.
+#[tauri::command]
+pub fn native_language(code: String) -> Result<(), Error> {
+    let valid = (2..=12).contains(&code.len()) && code.chars().all(|c| c.is_ascii_alphanumeric() || c == '-');
+    if !valid {
+        return Err(Error::InvalidRequest(format!("{code} is not a language code")));
+    }
+    if std::env::var_os("FEUILLET_CONFIG_DIR").is_some() {
+        return Ok(());
+    }
+    #[cfg(target_os = "macos")]
+    {
+        use objc2_foundation::{NSArray, NSString, NSUserDefaults};
+        let defaults = NSUserDefaults::standardUserDefaults();
+        let languages = NSArray::from_retained_slice(&[NSString::from_str(&code)]);
+        unsafe { defaults.setObject_forKey(Some(&languages), &NSString::from_str("AppleLanguages")) };
+    }
+    Ok(())
+}

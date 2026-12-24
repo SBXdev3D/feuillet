@@ -231,7 +231,8 @@
       ...LOCALES.filter((l) => l.id !== i18n.locale).map((l) => ({
         id: `language:${l.id}`,
         group: "View",
-        label: l.id === "fr" ? "Interface en français" : "Interface in English",
+        // The language's own name first, so it can be found from any language.
+        label: `${l.name} · ${t("Interface language")}`,
         run: () => i18n.use(l.id, true),
       })),
       ...(

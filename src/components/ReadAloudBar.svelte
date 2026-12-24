@@ -2,7 +2,7 @@
   // Read Aloud controls, under the toolbar while reading: pause, voice,
   // speed and stop. Clicking a word on a page reads from there.
   import { RATES, speech } from "../lib/speech.svelte";
-  import { t } from "../lib/i18n.svelte";
+  import { num, t } from "../lib/i18n.svelte";
 
   const voices = $derived(speech.sortedVoices());
   const status = $derived(
@@ -60,7 +60,7 @@
     onchange={(e) => speech.setRate(Number((e.currentTarget as HTMLSelectElement).value))}
   >
     {#each RATES as r (r)}
-      <option value={String(r)}>{r.toLocaleString(undefined, { maximumFractionDigits: 2 })}×</option>
+      <option value={String(r)}>{num(r, 2)}×</option>
     {/each}
   </select>
   <span class="status" aria-live="polite">{status}</span>

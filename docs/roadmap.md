@@ -94,13 +94,13 @@ Today the interface is in English and French. Strings are written in English and
 - Wave 3, scripts written right to left or needing shaping: Arabic, Hebrew, Persian, Hindi and Thai.
 
 **Work**
-- **Foundations for many languages.**
+- **Foundations for many languages.** (done: `Intl.PluralRules` with every form, `Intl` dates and numbers, no code tied to French.)
   - Plurals with every form a language has, through `Intl.PluralRules`: one, few, many and other (Polish, Russian and Arabic need more than two; Chinese and Japanese need one).
   - Numbers, sizes and dates through `Intl` for every language.
   - Typography rules for each language: French spaces before : ; ? !, «» and „“ quotes, no spaces in Chinese and Japanese.
   - Placeholders that translators can reorder.
   - Nothing in the code tied to one language. For example, the decimal comma in measurement labels is chosen by name for French today.
-- **Translation files and checks in the repository.**
+- **Translation files and checks in the repository.** (done: `src/lib/locales/<code>.json` and `scripts/check-i18n.mjs`, run by `npm run check`.)
   - Move the dictionaries to a format translators and their tools know (JSON or XLIFF), one file per language.
   - Add a check that runs with the tests and lists missing, unused and duplicated strings, plus placeholders that don't match the English.
   - Today this check is a script outside the repository.
@@ -108,7 +108,7 @@ Today the interface is in English and French. Strings are written in English and
   - German and Finnish run 30–40 % longer than English; Chinese and Japanese are shorter and taller.
   - Toolbars, bars and dialogs wrap or shorten instead of cutting text off.
   - A smoke mode per language, like today's `french` mode, checks that no English is left and that no control's text is clipped.
-- **Choosing the language.**
+- **Choosing the language.** (done: the palette lists each language by its own name; system language with fallbacks; macOS panels follow from the next launch.)
   - The picker lists each language in its own name.
   - The system language is followed, with sensible fallbacks: Portuguese from Portugal or Brazil, and Traditional Chinese for Taiwan and Hong Kong.
   - The macOS menu bar, the system's Open and Save panels and the Windows and Linux installers follow the language too (declared localizations in the app bundle).
@@ -136,7 +136,7 @@ Goal: round off what 2.3 and 2.4 started, and fix the limits their release notes
 - **Measurements other apps understand.** Save measurements as standard line, polyline and polygon annotations with a /Measure dictionary, so Acrobat and other viewers show them as measurements, not only as stamps. Show each segment's length on a path, and let a measurement's points be dragged after it is placed.
 - **Keep the scale with the file.** Save Set Scale… on the page as a viewport (/VP), so the scale is there the next time the file opens, in Feuillet or elsewhere. Today it lasts only until the document is closed.
 - **One page at a time.** A single-page view that moves a page (or a two-page spread) at a time with the arrow keys and Page Down, without scrolling. Today only Present does this.
-- **Dates in Feuillet's language.** Dates in the Files tab, Document Info and comments follow the language chosen in Feuillet, not the system's.
+- **Dates in Feuillet's language.** (done with Phase 14's foundations.) Dates in the Files tab, Document Info and comments follow the language chosen in Feuillet, not the system's.
 - **Bates follow-through.** After numbering the open file, the next number moves on as it does for several files, and the dialog remembers the whole setup (bands, size, margin) as well as the counter.
 - **HEIC everywhere.** Read HEIC and AVIF photos on Windows and Linux as well, with a decoder built in (libheif or a Rust crate), instead of relying on macOS's `sips`.
 
