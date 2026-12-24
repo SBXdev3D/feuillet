@@ -40,6 +40,7 @@ const KIND_NAMES: Record<string, string> = {
   line: "Line",
   stamp: "Stamp",
   signature: "Signature",
+  measure: "Measurement",
 };
 
 const COLOR_NAMES: Record<string, string> = {

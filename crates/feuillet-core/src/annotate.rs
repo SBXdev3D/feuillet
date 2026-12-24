@@ -118,6 +118,24 @@ pub enum AnnotSpec {
     Signature {
         rect: Rect,
     },
+    /// A distance, perimeter or area with its value drawn on the page.
+    /// `value` and `label` are worked out when it is made; `comma` writes
+    /// the decimal separator as a comma. `rotation` as for text boxes.
+    Measure {
+        mode: crate::measure::MeasureMode,
+        points: Vec<Point>,
+        scale: crate::measure::Scale,
+        color: Color,
+        width: f32,
+        #[serde(default)]
+        comma: bool,
+        #[serde(default)]
+        value: f64,
+        #[serde(default)]
+        label: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        rotation: Option<u16>,
+    },
 }
 
 /// A change to an existing annotation.
@@ -405,8 +423,15 @@ fn list(raw: &RawPage<'_>) -> Vec<Annotation> {
 }
 
 fn create(raw: &RawPage<'_>, geometry: &PageGeometry, mut spec: AnnotSpec) -> Result<u32> {
-    if let AnnotSpec::TextBox { rotation, .. } | AnnotSpec::Stamp { rotation, .. } = &mut spec {
+    if let AnnotSpec::TextBox { rotation, .. }
+    | AnnotSpec::Stamp { rotation, .. }
+    | AnnotSpec::Measure { rotation, .. } = &mut spec
+    {
         rotation.get_or_insert(geometry.rotation);
+    }
+    if let AnnotSpec::Measure { mode, points, scale, comma, value, label, .. } = &mut spec {
+        *value = crate::measure::measure(*mode, points, scale);
+        *label = crate::measure::format_measure(*mode, *value, &scale.unit, *comma);
     }
     let annot = match &spec {
         AnnotSpec::Markup { style, quads, color } => {
@@ -458,6 +483,13 @@ fn create(raw: &RawPage<'_>, geometry: &PageGeometry, mut spec: AnnotSpec) -> Re
         }
         AnnotSpec::Signature { .. } => {
             return Err(Error::InvalidRequest("signatures are placed with their image".into()));
+        }
+        AnnotSpec::Measure { mode, points, color, width, label, rotation, .. } => {
+            let a = raw.create_annot(FPDF_ANNOT_STAMP)?;
+            crate::measure::draw(raw, &a, *mode, points, label, *color, *width, rotation.unwrap_or(0))?;
+            a.set_string("Contents", label)?;
+            a.set_string("Subj", "Measurement")?;
+            a
         }
         AnnotSpec::Shape { shape, rect, color, width } => {
             let subtype = match shape {
@@ -779,6 +811,7 @@ impl AnnotSpec {
             AnnotSpec::Arrow { .. } => "arrow",
             AnnotSpec::Stamp { .. } => "stamp",
             AnnotSpec::Signature { .. } => "signature",
+            AnnotSpec::Measure { .. } => "measure",
         }
     }
 
@@ -790,7 +823,8 @@ impl AnnotSpec {
             | AnnotSpec::Ink { color, .. }
             | AnnotSpec::Shape { color, .. }
             | AnnotSpec::Arrow { color, .. }
-            | AnnotSpec::Stamp { color, .. } => *color,
+            | AnnotSpec::Stamp { color, .. }
+            | AnnotSpec::Measure { color, .. } => *color,
             AnnotSpec::Signature { .. } => Color { r: 0, g: 0, b: 0 },
         }
     }
@@ -836,6 +870,19 @@ impl AnnotSpec {
                 AnnotSpec::Stamp { label, at: p(at), size, color, rotation }
             }
             AnnotSpec::Signature { rect } => AnnotSpec::Signature { rect: rect.translate(dx, dy) },
+            AnnotSpec::Measure { mode, points, scale, color, width, comma, value, label, rotation } => {
+                AnnotSpec::Measure {
+                    mode,
+                    points: points.into_iter().map(p).collect(),
+                    scale,
+                    color,
+                    width,
+                    comma,
+                    value,
+                    label,
+                    rotation,
+                }
+            }
         }
     }
 
@@ -917,6 +964,16 @@ impl AnnotSpec {
                 }
                 if !width_ok(*width) {
                     return bad("the stroke width must be between 0.1 and 100");
+                }
+            }
+            AnnotSpec::Measure { mode, points, scale, width, rotation, .. } => {
+                crate::measure::check_points(*mode, points)?;
+                scale.check()?;
+                if !width_ok(*width) {
+                    return bad("the stroke width must be between 0.1 and 100");
+                }
+                if rotation.is_some_and(|r| r % 90 != 0 || r >= 360) {
+                    return bad("rotation must be 0, 90, 180 or 270");
                 }
             }
         }

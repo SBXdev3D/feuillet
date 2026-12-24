@@ -426,6 +426,15 @@ pub async fn bates_files(
 }
 
 #[tauri::command]
+pub async fn page_scales(
+    state: State<'_, AppState>,
+    doc: DocId,
+    page: u32,
+) -> Result<Vec<feuillet_core::PageScale>, Error> {
+    on_engine(state, move |e| e.page_scales(doc, page)).await
+}
+
+#[tauri::command]
 pub async fn remove_page_marks(state: State<'_, AppState>, doc: DocId) -> Result<Edited<u32>, Error> {
     on_engine(state, move |e| e.remove_page_marks(doc)).await
 }

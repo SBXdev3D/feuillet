@@ -107,6 +107,7 @@ fn main() {
             commands::add_page_marks,
             commands::remove_page_marks,
             commands::bates_files,
+            commands::page_scales,
             commands::add_signature,
             commands::add_reply,
             commands::print,

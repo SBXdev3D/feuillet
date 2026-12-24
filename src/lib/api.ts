@@ -314,7 +314,33 @@ export type AnnotSpec =
   | { kind: "shape"; shape: ShapeKind; rect: Rect; color: Color; width: number }
   | { kind: "arrow"; from: Point; to: Point; color: Color; width: number }
   | { kind: "stamp"; label: string; at: Point; size: number; color: Color; rotation?: number }
-  | { kind: "signature"; rect: Rect };
+  | { kind: "signature"; rect: Rect }
+  | {
+      kind: "measure";
+      mode: MeasureMode;
+      points: Point[];
+      scale: Scale;
+      color: Color;
+      width: number;
+      comma?: boolean;
+      /** Worked out by the engine. */
+      value?: number;
+      label?: string;
+      rotation?: number;
+    };
+
+export type MeasureMode = "distance" | "perimeter" | "area";
+/** Real units per PDF point. */
+export interface Scale {
+  factor: number;
+  unit: string;
+}
+export interface PageScale {
+  rect: Rect;
+  scale: Scale;
+  ratio: string | null;
+  name: string | null;
+}
 
 export type AnnotEdit =
   | { op: "replace"; spec: AnnotSpec }
@@ -331,6 +357,7 @@ export type AnnotKind =
   | "freeText"
   | "stamp"
   | "signature"
+  | "measure"
   | "line"
   | "other";
 
@@ -790,4 +817,8 @@ export const imagesApi = {
   toPdf: (paths: string[], layout: ImageLayout) => invoke<DocInfo>("images_to_pdf", { paths, layout }),
   insert: (doc: DocId, at: number, paths: string[], layout: ImageLayout) =>
     invoke<DocState>("insert_images", { doc, at, paths, layout }),
+};
+
+export const measureApi = {
+  pageScales: (doc: DocId, page: number) => invoke<PageScale[]>("page_scales", { doc, page }),
 };
