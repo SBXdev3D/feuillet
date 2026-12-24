@@ -68,7 +68,7 @@ A Rust core (`feuillet-core`) owns every PDF operation through [PDFium](https://
 
 ### Language
 
-- The interface is in English, French, German, Spanish, Italian and Portuguese (Brazil), with more languages coming (see the roadmap). It follows the system's language the first time; each language is listed in the command palette under its own name (Français, English…) and switching is immediate and remembered. On macOS, the system's Open and Save panels follow the choice from the next launch.
+- The interface is in English, French, German, Spanish, Italian, Portuguese (Brazil), Chinese (Simplified and Traditional), Japanese and Korean, with more languages coming (see the roadmap). It follows the system's language the first time; each language is listed in the command palette under its own name (Français, English…) and switching is immediate and remembered. On macOS, the system's Open and Save panels follow the choice from the next launch.
 - Numbers and dates are written the way the chosen language writes them (2,5 Mo; 1 450 pages; 24 déc. 2026). Engine messages are translated, including those with details such as a page out of range or why a redaction or a signature check failed; only rare technical errors (file system and PDFium failures) stay in English. Comments exported to Markdown or CSV use the interface's language for their headings and file name.
 
 ### Known limits

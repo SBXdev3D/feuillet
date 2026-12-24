@@ -15,6 +15,10 @@
 		<string>es</string>
 		<string>it</string>
 		<string>pt-BR</string>
+		<string>zh-Hans</string>
+		<string>zh-Hant</string>
+		<string>ja</string>
+		<string>ko</string>
 	</array>
 	<key>CFBundleAllowMixedLocalizations</key>
 	<true/>
