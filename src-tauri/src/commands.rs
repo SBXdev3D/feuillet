@@ -2,10 +2,11 @@
 //! which waits on the engine, so the async runtime never stalls.
 
 use feuillet_core::{
-    AnnotEdit, AnnotSpec, BlankPage, Bookmark, Color, Compress, CompressReport, DocId, DocInfo, DocState,
-    Edited, Engine, Error, FieldValue, Findings, FormFields, LineCount, LinkTarget, OutlineItem,
-    PageAnnotations, PageAreas, PageContent, PageLinks, PageMarks, PageText, Paragraph, Point, Protection,
-    Rect, RedactReport, Sanitize, SanitizeReport, SearchOptions, SearchResults, Security, Sought, WordBox,
+    AnnotEdit, AnnotSpec, BlankPage, Bookmark, Color, Compress, CompressReport, Crop, DocId, DocInfo,
+    DocState, Edited, Engine, Error, FieldValue, Findings, FormFields, LineCount, LinkTarget, OutlineItem,
+    PageAnnotations, PageAreas, PageBoxes, PageContent, PageLinks, PageMarks, PageText, Paragraph, Point,
+    Protection, Rect, RedactReport, Sanitize, SanitizeReport, SearchOptions, SearchResults, Security, Sought,
+    WordBox,
 };
 use std::sync::Arc;
 use tauri::{Manager, State};
@@ -821,4 +822,24 @@ pub async fn set_protection(
     protection: Protection,
 ) -> Result<DocState, Error> {
     on_engine(state, move |e| e.set_protection(doc, protection)).await
+}
+
+#[tauri::command]
+pub async fn crop_pages(
+    state: State<'_, AppState>,
+    doc: DocId,
+    pages: Vec<u32>,
+    crop: Crop,
+) -> Result<DocState, Error> {
+    on_engine(state, move |e| e.crop_pages(doc, pages, crop)).await
+}
+
+#[tauri::command]
+pub async fn content_box(state: State<'_, AppState>, doc: DocId, page: u32) -> Result<Option<Rect>, Error> {
+    on_engine(state, move |e| e.content_box(doc, page)).await
+}
+
+#[tauri::command]
+pub async fn page_boxes(state: State<'_, AppState>, doc: DocId, page: u32) -> Result<PageBoxes, Error> {
+    on_engine(state, move |e| e.page_boxes(doc, page)).await
 }

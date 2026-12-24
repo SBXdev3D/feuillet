@@ -742,3 +742,16 @@ export const securityApi = {
   unlock: (doc: DocId, password: string) => invoke<Security>("unlock_permissions", { doc, password }),
   setProtection: (doc: DocId, protection: Protection) => invoke<DocState>("set_protection", { doc, protection }),
 };
+
+// ---- Cropping ---------------------------------------------------------------------------
+
+export type Crop =
+  | { kind: "margins"; left: number; bottom: number; right: number; top: number }
+  | { kind: "trim"; padding: number }
+  | { kind: "reset" };
+
+export const cropApi = {
+  crop: (doc: DocId, pages: number[], crop: Crop) => invoke<DocState>("crop_pages", { doc, pages, crop }),
+  contentBox: (doc: DocId, page: number) => invoke<Rect | null>("content_box", { doc, page }),
+  boxes: (doc: DocId, page: number) => invoke<{ geometry: PageGeometry; media: Rect }>("page_boxes", { doc, page }),
+};
