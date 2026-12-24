@@ -89,7 +89,7 @@ Today the interface is in English and French. Strings are written in English and
 
 **Languages**, in three waves. 3.0 ships when the first wave is complete and reviewed; the others follow in 3.x releases, alongside Phases 15–17, whose new strings are translated as they come.
 - Already there: English and French. French gets a review pass against the glossary below.
-- Wave 1: German, Spanish, Italian, Portuguese (Brazil), Chinese (Simplified), Chinese (Traditional), Japanese and Korean.
+- Wave 1: German, Spanish, Italian, Portuguese (Brazil), Chinese (Simplified), Chinese (Traditional), Japanese and Korean (done: German, Spanish, Italian and Portuguese (Brazil), awaiting native review).
 - Wave 2: Dutch, Polish, Russian, Ukrainian, Turkish, Swedish, Danish, Norwegian, Finnish, Czech, Portuguese (Portugal), Indonesian and Vietnamese.
 - Wave 3, scripts written right to left or needing shaping: Arabic, Hebrew, Persian, Hindi and Thai.
 
