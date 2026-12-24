@@ -79,7 +79,7 @@ Goal: the everyday jobs people still open another app for.
 - **Images to PDF.** Build a PDF from images (JPEG, PNG, HEIC) or add them as new pages, with page size and fit options. Insert Blank Page and Insert Pages from PDF already exist; this adds images. (done: New PDF from Images and Insert Images; HEIC on macOS.)
 - **Bates numbering.** Number pages across several files with a prefix and running counter (ABC000123), for legal work, using the existing headers and footers. (done: `{bates}` with prefix, digits, start and suffix; Number Several Files… writes numbered copies to a folder.)
 - **Measure.** Distance, perimeter and area on drawings and plans, with a scale taken from the document or set by measuring a known length. Measurements are saved as annotations. (done: Measure… with Distance, Perimeter and Area; scales from the drawing's viewports, Set Scale… or actual size.)
-- **More in the command line.** Add `ocr`, `pdfa`, `compare` (a text report), `marks` (headers, footers and watermarks), `protect` and `images` to `feuillet-cli`, so the app's main jobs can run on many files at once.
+- **More in the command line.** Add `ocr`, `pdfa`, `compare` (a text report), `marks` (headers, footers and watermarks), `protect` and `images` to `feuillet-cli`, so the app's main jobs can run on many files at once. (done: all six, with tests; `marks` numbers several files into a folder.)
 
 ## Open decisions
 

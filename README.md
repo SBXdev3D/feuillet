@@ -150,9 +150,18 @@ feuillet-cli rotate scan.pdf 90 --pages 2-4 --in-place
 feuillet-cli redact contract.pdf --text "Project Falcon" --emails --phones -o public.pdf
 feuillet-cli flatten form.pdf -o filled.pdf
 feuillet-cli compress big.pdf --dpi 150 -o smaller.pdf
+feuillet-cli ocr scan.pdf -o searchable.pdf             # pages that already have text are left alone
+feuillet-cli pdfa report.pdf --check                    # or -o archive.pdf to convert to PDF/A-2b
+feuillet-cli compare v1.pdf v2.pdf --text-only          # what changed, page by page
+feuillet-cli marks report.pdf --footer-center "Page {page} of {pages}" --watermark DRAFT -o marked.pdf
+feuillet-cli marks a.pdf b.pdf c.pdf --bates ACME- --bates-start 990 --output-dir numbered/
+feuillet-cli protect report.pdf --open-password - --permissions-password - --no-print -o locked.pdf
+feuillet-cli images IMG_01.heic IMG_02.jpg --page a4 --margin 18 -o photos.pdf   # or --into doc.pdf --after 3
 ```
 
 Pages are counted from 1; `10-` runs to the end and `last` is the last page. Every command writes a new file with `-o` (and refuses to replace one without `--force`) or changes the input with `--in-place`. `redact --dry-run` lists what would be removed and writes nothing; redaction removes the text and what lies under it for good. Protected files take `--password`. The tool looks for PDFium in `--pdfium`, `FEUILLET_PDFIUM`, next to itself, in `/Applications/Feuillet.app` on a Mac, and in the repository's `vendor/pdfium/`. `feuillet-cli help <command>` lists each command's options.
+
+`ocr` uses the models the app downloads on first use (Recognize Text); point it at another copy with `--models` or `FEUILLET_OCR_MODELS`. `pdfa --check` exits with an error when the file does not conform. `marks` fills `{page}`, `{pages}`, `{date}`, `{file}`, `{title}` and `{bates}`; with several files it writes copies to `--output-dir` and the Bates counter runs on from one file to the next. A password given to `protect` as `-` is read from standard input, so it stays out of the shell history. HEIC photos are converted with macOS's `sips`.
 
 ## Building installers
 
