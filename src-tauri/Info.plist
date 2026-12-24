@@ -19,6 +19,11 @@
 		<string>zh-Hant</string>
 		<string>ja</string>
 		<string>ko</string>
+		<string>nl</string>
+		<string>sv</string>
+		<string>da</string>
+		<string>nb</string>
+		<string>fi</string>
 	</array>
 	<key>CFBundleAllowMixedLocalizations</key>
 	<true/>
