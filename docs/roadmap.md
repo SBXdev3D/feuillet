@@ -81,10 +81,94 @@ Goal: the everyday jobs people still open another app for.
 - **Measure.** Distance, perimeter and area on drawings and plans, with a scale taken from the document or set by measuring a known length. Measurements are saved as annotations. (done: Measure… with Distance, Perimeter and Area; scales from the drawing's viewports, Set Scale… or actual size.)
 - **More in the command line.** Add `ocr`, `pdfa`, `compare` (a text report), `marks` (headers, footers and watermarks), `protect` and `images` to `feuillet-cli`, so the app's main jobs can run on many files at once. (done: all six, with tests; `marks` numbers several files into a folder.)
 
+## Phase 14 · 3.0 International release
+
+Goal: Feuillet in the main languages of its users, with the formats, scripts and writing directions they expect, released as 3.0. It comes before Phases 15–17, so their features are translated once, as they are built.
+
+Today the interface is in English and French. Strings are written in English and looked up in one dictionary per language (about 700 entries). Plurals have two forms only, and a few things are tied to French by name.
+
+**Languages**, in three waves. 3.0 ships when the first wave is complete and reviewed; the others follow in 3.x releases, alongside Phases 15–17, whose new strings are translated as they come.
+- Already there: English and French. French gets a review pass against the glossary below.
+- Wave 1: German, Spanish, Italian, Portuguese (Brazil), Chinese (Simplified), Chinese (Traditional), Japanese and Korean.
+- Wave 2: Dutch, Polish, Russian, Ukrainian, Turkish, Swedish, Danish, Norwegian, Finnish, Czech, Portuguese (Portugal), Indonesian and Vietnamese.
+- Wave 3, scripts written right to left or needing shaping: Arabic, Hebrew, Persian, Hindi and Thai.
+
+**Work**
+- **Foundations for many languages.**
+  - Plurals with every form a language has, through `Intl.PluralRules`: one, few, many and other (Polish, Russian and Arabic need more than two; Chinese and Japanese need one).
+  - Numbers, sizes and dates through `Intl` for every language.
+  - Typography rules for each language: French spaces before : ; ? !, «» and „“ quotes, no spaces in Chinese and Japanese.
+  - Placeholders that translators can reorder.
+  - Nothing in the code tied to one language. For example, the decimal comma in measurement labels is chosen by name for French today.
+- **Translation files and checks in the repository.**
+  - Move the dictionaries to a format translators and their tools know (JSON or XLIFF), one file per language.
+  - Add a check that runs with the tests and lists missing, unused and duplicated strings, plus placeholders that don't match the English.
+  - Today this check is a script outside the repository.
+- **Layouts that fit every language.**
+  - German and Finnish run 30–40 % longer than English; Chinese and Japanese are shorter and taller.
+  - Toolbars, bars and dialogs wrap or shorten instead of cutting text off.
+  - A smoke mode per language, like today's `french` mode, checks that no English is left and that no control's text is clipped.
+- **Choosing the language.**
+  - The picker lists each language in its own name.
+  - The system language is followed, with sensible fallbacks: Portuguese from Portugal or Brazil, and Traditional Chinese for Taiwan and Hong Kong.
+  - The macOS menu bar, the system's Open and Save panels and the Windows and Linux installers follow the language too (declared localizations in the app bundle).
+- **Right-to-left interface** (wave 3).
+  - The layout mirrors: sidebar, toolbar, arrows and the order of the Previous and Next buttons. It uses CSS logical properties throughout.
+  - Two-page view follows a document that reads right to left (/Direction /R2L in the PDF).
+- **Typing in every script.**
+  - New text in text boxes, headers and footers, stamps and edited paragraphs comes out right in Chinese, Japanese and Korean, which need fonts for those scripts.
+  - Arabic, Hebrew, Hindi and Thai text also needs shaping and bidirectional ordering (a shaper such as `rustybuzz`), because PDFium writes characters one by one.
+  - Search, selection and read aloud already work in these scripts through PDFium and the system voices.
+- **Words written into documents.**
+  - Labels Feuillet writes into PDFs follow the interface language: stamp presets (APPROVED, DRAFT…), the default watermark, header and footer presets, measurement labels, and the headings of exported comments.
+  - Read Aloud picks a voice for the document's language when the PDF declares one.
+- **OCR beyond the Latin alphabet.** Models for Chinese, Japanese, Korean, Cyrillic and Arabic, downloaded only for the languages chosen (see Open decisions).
+- **Glossary and review.**
+  - Keep one glossary of PDF terms per language (annotation, redact, flatten, bookmark, crop) so the same word is used everywhere.
+  - Each language is reviewed by a native speaker before its release.
+  - The README, release notes and update notes are translated for wave 1.
+- **The command line stays in English**, so scripts that read its output keep working; only its help text could be translated later.
+
+## Phase 15 · 3.1 Finishing touches
+
+Goal: round off what 2.3 and 2.4 started, and fix the limits their release notes list.
+
+- **Measurements other apps understand.** Save measurements as standard line, polyline and polygon annotations with a /Measure dictionary, so Acrobat and other viewers show them as measurements, not only as stamps. Show each segment's length on a path, and let a measurement's points be dragged after it is placed.
+- **Keep the scale with the file.** Save Set Scale… on the page as a viewport (/VP), so the scale is there the next time the file opens, in Feuillet or elsewhere. Today it lasts only until the document is closed.
+- **One page at a time.** A single-page view that moves a page (or a two-page spread) at a time with the arrow keys and Page Down, without scrolling. Today only Present does this.
+- **Dates in Feuillet's language.** Dates in the Files tab, Document Info and comments follow the language chosen in Feuillet, not the system's.
+- **Bates follow-through.** After numbering the open file, the next number moves on as it does for several files, and the dialog remembers the whole setup (bands, size, margin) as well as the counter.
+- **HEIC everywhere.** Read HEIC and AVIF photos on Windows and Linux as well, with a decoder built in (libheif or a Rust crate), instead of relying on macOS's `sips`.
+
+## Phase 16 · 3.2 Forms and repeated work
+
+Goal: fill, collect and process many documents without doing each by hand.
+
+- **Form data in and out.** Export a form's values to FDF, XFDF, JSON or CSV, and import them back, so answers can be moved between copies of a form or loaded into a spreadsheet.
+- **Fill from a spreadsheet.** Choose a form and a CSV: Feuillet writes one filled copy per row, named from a column, the way a mail merge works. Also in the command line as `feuillet-cli fill`.
+- **Field checks and totals.** Number, date and email formats; required fields marked and checked before saving; simple totals and sums between fields, without running JavaScript from the file.
+- **Saved action lists.** Record a list of steps (OCR, compress, headers and footers, protect, PDF/A…), give it a name and run it on a folder of files, from the app or with `feuillet-cli run <list>`.
+- **Page labels.** Show and edit page labels (i, ii, iii, then 1, 2, 3; or A-1, A-2), use them in Go to Page and in the thumbnails, and write them into the file.
+- **Custom redaction patterns.** Search for and redact text by a pattern the user writes (case numbers, client codes), saved for reuse beside the built-in emails, phone numbers, cards and IBANs.
+
+## Phase 17 · 3.3 Sharing and printing
+
+Goal: get documents out of Feuillet in the shape others need.
+
+- **Export pages as images.** Save the chosen pages as PNG or JPEG at a chosen resolution, or copy a page or an area to the clipboard as a picture.
+- **Export text.** Save a document's text as plain text or Markdown, in reading order, with OCR text included.
+- **Booklets and several pages per sheet.** Print or save 2, 4 or 6 pages per sheet, and booklets that fold in the middle (pages put in order for double-sided printing), from the Print dialog and the command line.
+- **A comparison report.** Save Compare's result as a PDF: both versions side by side with the changes marked, and a list of them, to send to someone without Feuillet.
+- **Trusted signing times.** Add a time-stamp from a time-stamping server to digital signatures, and the information needed to check them years later (long-term validation), so they stay valid after the certificate expires.
+- **Accessibility check.** List what stands in the way of an accessible PDF: no tags, images without alternative text, no document language or title. Let alternative text be added to images, and the language and title set.
+
 ## Open decisions
 
 - **Builds for Windows and Linux.** There is no CI, so these need a Windows and a Linux machine, or CI later with a token that has the `workflow` scope.
 - **Signing.** macOS notarization needs an Apple Developer account. Windows needs a code-signing certificate, or SmartScreen warns on install. Updates also need an updater key pair.
-- **More OCR languages.** The current models read the Latin alphabet only. Other scripts depend on models being available for `ocrs`, or a second engine.
+- **Time-stamping servers.** Trusted signing times need a time-stamping server. Pick a free default (several certificate authorities run one) and let it be changed, or leave the choice to the user.
+- **More OCR languages.** The current models read the Latin alphabet only. Other scripts (Phase 14) depend on models being available for `ocrs`, or a second engine such as Tesseract or the system's own OCR (Vision on macOS, Windows.Media.Ocr on Windows).
+- **Who translates.** Machine drafts reviewed by native speakers, a paid translation service, or volunteers on a platform such as Weblate or Crowdin (free for open-source projects). The choice decides how fast waves 2 and 3 can come.
+- **Translating new features.** From Phase 15 on, each feature's strings go to translators with it, so a release never ships with untranslated text in the wave-1 languages.
 - **Full paragraph reflow.** Still a research item, beyond the block editing in Phase 7.
 - **A commercial edition.** The license allows one. If it is planned, decide which features it holds.
