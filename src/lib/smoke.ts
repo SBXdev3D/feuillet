@@ -60,6 +60,10 @@
 //                                open password and no printing, Save As to
 //                                <path>, reopened (the password prompt), then
 //                                unlocked and removed
+//   FEUILLET_SMOKE=crop          Crop Pages from the palette: the box resized
+//                                by its handle, this page cropped, a range,
+//                                white margins trimmed on every page, the
+//                                whole page shown again, undo, Escape
 //   FEUILLET_SMOKE=speech        Read Aloud, silent: from the shortcut, word
 //                                highlighting, pause and resume, a click on a
 //                                word, a selection read to its end, speed,
@@ -79,6 +83,7 @@ import { editor } from "./editor.svelte";
 import { reading } from "./reading.svelte";
 import { presentation } from "./presentation.svelte";
 import { speech } from "./speech.svelte";
+import { crop } from "./crop.svelte";
 import { matches, threads, toCsv, toMarkdown } from "./comments";
 import { session } from "./stores.svelte";
 import { links } from "./links.svelte";
@@ -114,6 +119,7 @@ export async function runSmoke(mode: string, log: Log) {
   if (mode === "present") return runPresent(log);
   if (mode === "spreads") return runSpreads(log);
   if (mode === "speech") return runSpeech(log);
+  if (mode === "crop") return runCrop(log);
   if (mode.startsWith("protect:")) return runProtect(log, mode.slice("protect:".length));
   if (mode.startsWith("attachments:")) return runAttachments(log, mode.slice("attachments:".length));
   return runViewer(log);
@@ -2036,6 +2042,99 @@ async function runProtect(log: Log, savePath: string) {
     await editApi.save(viewer.doc!.id);
     const after = await securityApi.security(viewer.doc!.id);
     step(`removed and saved: encrypted ${after.encrypted}, pending ${after.pending}`);
+    step("done");
+  } catch (err) {
+    step(`FAILED: ${err instanceof Error ? err.stack : String(err)}`);
+  }
+}
+
+async function runCrop(log: Log) {
+  const step = (msg: string) => log("smoke", `${(performance.now() / 1000).toFixed(1)}s ${msg}`);
+  const size = (i: number) => {
+    const p = session.doc!.pages[i]!;
+    return `${Math.round(p.width)}×${Math.round(p.height)}`;
+  };
+  const sizes = () => [0, 1, 2, 3].map(size).join(" ");
+  const bar = () => document.querySelector<HTMLElement>('[role=toolbar][aria-label="Crop Pages"]');
+  const button = (text: string) => {
+    const b = [...bar()!.querySelectorAll<HTMLButtonElement>("button")].find((x) => x.textContent?.trim() === text);
+    if (!b) throw new Error(`no button "${text}"`);
+    return b;
+  };
+  const settle = async () => {
+    await wait(300);
+    await editor.settle();
+    await wait(500);
+  };
+  try {
+    while (!viewer.doc) await wait(100);
+    await openedFresh();
+    await wait(800);
+    const original = sizes();
+    step(`pages 1-4: ${original}`);
+    await palette("Crop Pages");
+    await wait(800);
+    const box = document.querySelector<HTMLElement>(".crop .box");
+    const r0 = { ...crop.rect };
+    step(`bar ${!!bar()}, box ${!!box} on page ${crop.page + 1}: ${Math.round(r0.width)}×${Math.round(r0.height)} at ${Math.round(r0.x)},${Math.round(r0.y)} (starts at the content)`);
+
+    // Drag the bottom-right handle 40 points up and left.
+    const grip = box!.querySelector<HTMLElement>(".grip.se")!;
+    const g = grip.getBoundingClientRect();
+    const scale = viewer.layout.scale;
+    const at = (dx: number, dy: number) => ({ clientX: g.left + 5 + dx * scale, clientY: g.top + 5 + dy * scale, bubbles: true, button: 0, pointerId: 1 });
+    grip.dispatchEvent(new PointerEvent("pointerdown", at(0, 0)));
+    const layer = document.querySelector<HTMLElement>(".crop")!;
+    layer.dispatchEvent(new PointerEvent("pointermove", at(-20, -20)));
+    layer.dispatchEvent(new PointerEvent("pointermove", at(-40, -40)));
+    layer.dispatchEvent(new PointerEvent("pointerup", at(-40, -40)));
+    await tick();
+    step(`resized by the handle: ${Math.round(crop.rect.width)}×${Math.round(crop.rect.height)} (was ${Math.round(r0.width)}×${Math.round(r0.height)})`);
+    const want = `${Math.round(crop.rect.width)}×${Math.round(crop.rect.height)}`;
+    button("Crop").click();
+    await settle();
+    step(`cropped this page: ${sizes()}; bar ${!!bar()}; "${editor.notice}"`);
+    if (size(0) !== want || size(1) !== original.split(" ")[1]) throw new Error("only page 1 should be cropped to the box");
+
+    // The same box on pages 2-3.
+    await crop.start(0);
+    await wait(500);
+    crop.scope = "range";
+    crop.range = "2-3";
+    await tick();
+    button("Crop").click();
+    await settle();
+    step(`cropped pages 2-3 with the starting box: ${sizes()}`);
+    if (size(1) === original.split(" ")[1] || size(3) !== original.split(" ")[3]) throw new Error("pages 2-3, and only they, should be cropped");
+    const t0 = performance.now();
+
+    // Trim every page, then show the whole pages again.
+    await crop.start(0);
+    await wait(400);
+    crop.scope = "all";
+    await tick();
+    button("Trim White Margins").click();
+    await settle();
+    step(`trimmed all ${session.doc!.pageCount} pages in ${((performance.now() - t0) / 1000).toFixed(1)}s: ${sizes()}; "${editor.notice}"`);
+    await crop.start(0);
+    await wait(400);
+    crop.scope = "all";
+    await tick();
+    button("Show Whole Page").click();
+    await settle();
+    step(`whole pages: ${sizes()}`);
+    if (sizes() !== original) throw new Error("Show Whole Page should restore every page");
+
+    for (let i = 0; i < 4; i++) {
+      editor.undo();
+      await settle();
+    }
+    step(`undone four times: ${sizes()}; can undo ${editor.docState?.canUndo}`);
+    await crop.start(0);
+    await wait(300);
+    document.querySelector<HTMLElement>(".crop .box")!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    await tick();
+    step(`escape: bar ${!!bar()}, box ${!!document.querySelector(".crop")}`);
     step("done");
   } catch (err) {
     step(`FAILED: ${err instanceof Error ? err.stack : String(err)}`);

@@ -17,6 +17,8 @@
   import Viewer from "./components/Viewer.svelte";
   import SearchBar from "./components/SearchBar.svelte";
   import ReadAloudBar from "./components/ReadAloudBar.svelte";
+  import CropBar from "./components/CropBar.svelte";
+  import { crop } from "./lib/crop.svelte";
   import { speech } from "./lib/speech.svelte";
   import DocumentInfo from "./components/DocumentInfo.svelte";
   import PasswordDialog from "./components/PasswordDialog.svelte";
@@ -84,6 +86,7 @@
     void session.doc?.id;
     finder.close();
     speech.stop();
+    crop.stop();
   });
 
   // Edits change the words Read Aloud reads.
@@ -303,6 +306,7 @@
       { id: "sidebar", group: "View", label: sidebarOpen ? t("Hide Sidebar") : t("Show Sidebar"), enabled: doc, run: () => (sidebarOpen = !sidebarOpen) },
       { id: "first", group: "Go", label: t("First Page"), enabled: doc, run: () => viewer.goToPage(0) },
       { id: "last", group: "Go", label: t("Last Page"), enabled: doc, run: () => viewer.goToPage((viewer.doc?.pageCount ?? 1) - 1) },
+      { id: "crop", group: "Pages", label: t("Crop Pages…"), enabled: doc, run: () => void crop.start() },
       { id: "rot-left", group: "Pages", label: t("Rotate Left"), enabled: doc, run: () => pages.rotate(-90) },
       { id: "rot-right", group: "Pages", label: t("Rotate Right"), enabled: doc, run: () => pages.rotate(90) },
       { id: "blank", group: "Pages", label: t("Insert Blank Page"), enabled: doc, run: () => pages.insertBlank() },
@@ -498,6 +502,10 @@
 
   {#if viewer.doc && speech.active}
     <ReadAloudBar />
+  {/if}
+
+  {#if viewer.doc && crop.active}
+    <CropBar />
   {/if}
 
   {#if session.error}

@@ -7,6 +7,7 @@
   import TextLayer from "./TextLayer.svelte";
   import SearchLayer from "./SearchLayer.svelte";
   import ReadAloudLayer from "./ReadAloudLayer.svelte";
+  import CropLayer from "./CropLayer.svelte";
   import CompareMarks from "./CompareMarks.svelte";
   import { compare } from "../lib/compare.svelte";
   import AnnotLayer from "./AnnotLayer.svelte";
@@ -96,6 +97,7 @@
     <FieldBuilderLayer {index} />
     <ContentLayer {index} />
     <AnnotLayer {index} />
+    <CropLayer {index} />
   {/if}
 </div>
 

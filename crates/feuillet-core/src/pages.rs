@@ -195,7 +195,7 @@ impl Engine {
         Ok(files.len() as u32)
     }
 
-    fn page_edit(
+    pub(crate) fn page_edit(
         &self,
         doc: DocId,
         f: impl for<'d, 'p> FnOnce(&'d mut OpenDocument<'p>) -> Result<()> + Send + 'static,
