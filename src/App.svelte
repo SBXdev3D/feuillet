@@ -26,6 +26,7 @@
   import RecentFiles from "./components/RecentFiles.svelte";
   import RedactFinder from "./components/RedactFinder.svelte";
   import SanitizeDialog from "./components/SanitizeDialog.svelte";
+  import ProtectDialog from "./components/ProtectDialog.svelte";
   import PageMarksDialog from "./components/PageMarksDialog.svelte";
   import CompressDialog from "./components/CompressDialog.svelte";
   import SplitDialog from "./components/SplitDialog.svelte";
@@ -49,6 +50,7 @@
   let dragging = $state(false);
   let infoOpen = $state(false);
   let sanitizeOpen = $state(false);
+  let protectOpen = $state(false);
   let marksOpen = $state(false);
   let compressOpen = $state(false);
   let printOpen = $state(false);
@@ -74,7 +76,7 @@
 
   $effect(() => {
     viewer.setDoc(session.doc);
-    if (!session.doc) infoOpen = sanitizeOpen = marksOpen = compressOpen = splitOpen = printOpen = ocrOpen = digitalSignOpen = pdfaOpen = false;
+    if (!session.doc) infoOpen = sanitizeOpen = protectOpen = marksOpen = compressOpen = splitOpen = printOpen = ocrOpen = digitalSignOpen = pdfaOpen = false;
   });
 
   // Find and Redact and reading aloud belong to the open document.
@@ -312,6 +314,7 @@
         run: () => (marksOpen = true),
       },
       { id: "split", group: "Pages", label: t("Split into Files…"), enabled: doc, run: () => (splitOpen = true) },
+      { id: "protect", group: "File", label: t("Password Protection…"), enabled: doc, run: () => (protectOpen = true) },
       { id: "compress", group: "File", label: t("Compress…"), enabled: doc, run: () => (compressOpen = true) },
       { id: "print", group: "File", label: t("Print…"), keys: `${modKey}P`, enabled: doc, run: () => (printOpen = true) },
       { id: "digital-sign", group: "File", label: t("Sign with Digital ID…"), enabled: doc, run: () => (digitalSignOpen = true) },
@@ -613,6 +616,9 @@
   {/if}
   {#if marksOpen && session.doc}
     <PageMarksDialog onClose={() => (marksOpen = false)} />
+  {/if}
+  {#if protectOpen && session.doc}
+    <ProtectDialog doc={session.doc.id} onClose={() => (protectOpen = false)} />
   {/if}
   {#if sanitizeOpen && session.doc}
     <SanitizeDialog doc={session.doc.id} onClose={() => (sanitizeOpen = false)} />

@@ -56,6 +56,10 @@
 //                                them, edits and deletes one, undoes
 //   FEUILLET_SMOKE=sanitize:<path>  Remove Hidden Data from the palette, then
 //                                Save As to <path>
+//   FEUILLET_SMOKE=protect:<path>  Password Protection from the palette: an
+//                                open password and no printing, Save As to
+//                                <path>, reopened (the password prompt), then
+//                                unlocked and removed
 //   FEUILLET_SMOKE=speech        Read Aloud, silent: from the shortcut, word
 //                                highlighting, pause and resume, a click on a
 //                                word, a selection read to its end, speed,
@@ -63,7 +67,7 @@
 // Each step logs a line; screenshots are taken from outside on a timer.
 
 import { tick } from "svelte";
-import { attachmentApi, contentApi, editApi, formApi, pageApi, recentApi, viewerApi } from "./api";
+import { securityApi, attachmentApi, contentApi, editApi, formApi, pageApi, recentApi, viewerApi } from "./api";
 import { compare, describe } from "./compare.svelte";
 import { announcer, contrast } from "./a11y.svelte";
 import { i18n, t } from "./i18n.svelte";
@@ -110,6 +114,7 @@ export async function runSmoke(mode: string, log: Log) {
   if (mode === "present") return runPresent(log);
   if (mode === "spreads") return runSpreads(log);
   if (mode === "speech") return runSpeech(log);
+  if (mode.startsWith("protect:")) return runProtect(log, mode.slice("protect:".length));
   if (mode.startsWith("attachments:")) return runAttachments(log, mode.slice("attachments:".length));
   return runViewer(log);
 }
@@ -1956,6 +1961,81 @@ async function runSpeech(log: Log) {
     key({ key: "Escape" });
     await wait(300);
     step(`escape: active ${speech.active}, bar ${!!document.querySelector('[role=toolbar][aria-label="Read Aloud"]')}, speaking ${speechSynthesis.speaking}`);
+    step("done");
+  } catch (err) {
+    step(`FAILED: ${err instanceof Error ? err.stack : String(err)}`);
+  }
+}
+
+async function runProtect(log: Log, savePath: string) {
+  const step = (msg: string) => log("smoke", `${(performance.now() / 1000).toFixed(1)}s ${msg}`);
+  const dialog = () => document.querySelector<HTMLElement>('[aria-label="Password Protection"]');
+  const fill = (label: string, value: string) => {
+    const input = dialog()!.querySelector<HTMLInputElement>(`input[aria-label="${label}"]`);
+    if (!input) throw new Error(`no field "${label}"`);
+    input.value = value;
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  };
+  const tickBox = (text: string, on: boolean) => {
+    const label = [...dialog()!.querySelectorAll("label")].find((l) => l.textContent?.trim() === text);
+    const box = label?.querySelector<HTMLInputElement>("input[type=checkbox]");
+    if (!box) throw new Error(`no checkbox "${text}"`);
+    if (box.checked !== on) box.click();
+  };
+  const button = (text: string) => {
+    const b = [...dialog()!.querySelectorAll<HTMLButtonElement>("button")].find((x) => x.textContent?.trim() === text);
+    if (!b) throw new Error(`no button "${text}"`);
+    return b;
+  };
+  try {
+    while (!viewer.doc) await wait(100);
+    await openedFresh();
+    await wait(800);
+    await palette("Password Protection");
+    await wait(600);
+    step(`dialog: ${dialog()?.querySelector(".lede")?.textContent?.trim()}`);
+    tickBox("Require a password to open", true);
+    await tick();
+    fill("Open password", "smoke-open");
+    fill("Open password again", "smoke-opex");
+    await tick();
+    step(`mismatch: Protect ${button("Protect").disabled ? "disabled" : "enabled"}; ${dialog()!.querySelector(".problem")?.textContent}`);
+    fill("Open password again", "smoke-open");
+    tickBox("Limit printing, copying and changes", true);
+    await tick();
+    fill("Permissions password", "smoke-owner");
+    fill("Permissions password again", "smoke-owner");
+    tickBox("Allow printing", false);
+    await tick();
+    button("Protect").click();
+    await wait(800);
+    await editor.settle();
+    step(`chosen: dialog ${!!dialog()}, dirty ${editor.docState?.dirty}, notice "${editor.notice}"`);
+    const info = await editApi.saveAs(viewer.doc!.id, savePath);
+    step(`saved as ${info.fileName}`);
+
+    // Reopened: the password prompt comes up, then the file opens.
+    await session.openPath(savePath);
+    await wait(500);
+    step(`reopen asks for a password: ${!!session.password}`);
+    await session.openPath(savePath, "smoke-open");
+    await wait(800);
+    const s = await securityApi.security(viewer.doc!.id);
+    step(`reopened with the password: ${s.method}, open password ${s.openPassword}, print ${s.allowed.print}, copy ${s.allowed.copy}, can change ${s.canChange}`);
+    if (!s.encrypted || s.allowed.print || s.canChange) throw new Error("the protection did not hold");
+
+    await palette("Password Protection");
+    await wait(600);
+    fill("Permissions password", "smoke-owner");
+    await tick();
+    button("Unlock").click();
+    await wait(800);
+    button("Remove Protection").click();
+    await wait(800);
+    await editor.settle();
+    await editApi.save(viewer.doc!.id);
+    const after = await securityApi.security(viewer.doc!.id);
+    step(`removed and saved: encrypted ${after.encrypted}, pending ${after.pending}`);
     step("done");
   } catch (err) {
     step(`FAILED: ${err instanceof Error ? err.stack : String(err)}`);

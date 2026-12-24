@@ -40,8 +40,88 @@ pub(crate) fn rewrite<R>(
 
 /// Reads `pdf`'s objects, decrypted.
 pub(crate) fn load(pdf: &[u8], password: Option<&str>) -> Result<Document> {
-    let options = LoadOptions::with_password(password.unwrap_or(""));
+    let password = password.unwrap_or("");
+    let user = open_password_of(pdf, password);
+    let options = LoadOptions::with_password(user.as_deref().unwrap_or(password));
     Document::load_mem_with_options(pdf, options).map_err(low)
+}
+
+/// The padding of PDF passwords (PDF 2.0, 7.6.4.3.2).
+const PAD: [u8; 32] = [
+    0x28, 0xBF, 0x4E, 0x5E, 0x4E, 0x75, 0x8A, 0x41, 0x64, 0x00, 0x4E, 0x56, 0xFF, 0xFA, 0x01, 0x08, 0x2E,
+    0x2E, 0x00, 0xB6, 0xD0, 0x68, 0x3E, 0x80, 0x2F, 0x0C, 0xA9, 0xFE, 0x64, 0x53, 0x69, 0x7A,
+];
+
+/// When `password` is the owner (permissions) password of an RC4 or
+/// AES-128 file (revisions 2 to 4), the open password it unlocks. lopdf
+/// decrypts with whichever password it is given as if it were the open
+/// password, which for these revisions gives garbage; the open password is
+/// recovered from the owner password as in PDF 2.0, algorithm 7.
+fn open_password_of(pdf: &[u8], password: &str) -> Option<String> {
+    use md5::{Digest, Md5};
+    if password.is_empty() || memchr::memmem::find(pdf, b"/Encrypt").is_none() {
+        return None;
+    }
+    // Without a password lopdf leaves the objects encrypted but reads the
+    // encryption dictionary.
+    let raw = Document::load_mem(pdf).ok()?;
+    let dict = raw.get_encrypted().ok()?;
+    let revision = dict.get(b"R").and_then(Object::as_i64).ok()?;
+    if !(2..=4).contains(&revision) || raw.authenticate_user_password(password).is_ok() {
+        return None;
+    }
+    raw.authenticate_owner_password(password).ok()?;
+    let owner_value = dict.get(b"O").and_then(Object::as_str).ok()?;
+    let n = if revision == 2 {
+        5
+    } else {
+        (dict.get(b"Length").and_then(Object::as_i64).unwrap_or(40) / 8) as usize
+    };
+    let mut padded: Vec<u8> =
+        password.chars().map(|c| u8::try_from(u32::from(c)).unwrap_or(b'?')).take(32).collect();
+    padded.extend_from_slice(&PAD[..32 - padded.len()]);
+    let mut hash = Md5::digest(&padded).to_vec();
+    if revision >= 3 {
+        for _ in 0..50 {
+            hash = Md5::digest(&hash[..n]).to_vec();
+        }
+    }
+    let key = &hash[..n.min(16)];
+    let mut user = owner_value.to_vec();
+    if revision == 2 {
+        user = rc4(key, &user);
+    } else {
+        for i in (0..=19u8).rev() {
+            let k: Vec<u8> = key.iter().map(|b| b ^ i).collect();
+            user = rc4(&k, &user);
+        }
+    }
+    // The open password is what comes before the padding.
+    if user.len() != 32 {
+        return None;
+    }
+    let len = (0..=32).find(|&i| user[i..] == PAD[..32 - i])?;
+    let open: String = user[..len].iter().map(|&b| char::from(b)).collect();
+    raw.authenticate_user_password(&open).ok()?;
+    Some(open)
+}
+
+fn rc4(key: &[u8], data: &[u8]) -> Vec<u8> {
+    let mut s: Vec<u8> = (0..=255).collect();
+    let mut j = 0u8;
+    for i in 0..256 {
+        j = j.wrapping_add(s[i]).wrapping_add(key[i % key.len()]);
+        s.swap(i, j as usize);
+    }
+    let (mut i, mut j) = (0u8, 0u8);
+    data.iter()
+        .map(|&b| {
+            i = i.wrapping_add(1);
+            j = j.wrapping_add(s[i as usize]);
+            s.swap(i as usize, j as usize);
+            b ^ s[s[i as usize].wrapping_add(s[j as usize]) as usize]
+        })
+        .collect()
 }
 
 /// Runs `f` on the open document's objects, then reloads the document from
