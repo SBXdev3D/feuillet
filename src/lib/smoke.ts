@@ -64,6 +64,8 @@
 //                                by its handle, this page cropped, a range,
 //                                white margins trimmed on every page, the
 //                                whole page shown again, undo, Escape
+//   FEUILLET_SMOKE=measure        Measure: a distance at actual size, an area,
+//                                a scale set from a known length, then undo
 //   FEUILLET_SMOKE=bates:<dir>   with a.pdf, b.pdf and c.pdf in <dir>: a
 //                                Bates number on the open PDF, then the three
 //                                files numbered into <dir>/out (made empty first)
@@ -127,6 +129,7 @@ export async function runSmoke(mode: string, log: Log) {
   if (mode === "spreads") return runSpreads(log);
   if (mode === "speech") return runSpeech(log);
   if (mode === "crop") return runCrop(log);
+  if (mode === "measure") return runMeasure(log);
   if (mode.startsWith("bates:")) return runBates(log, mode.slice("bates:".length));
   if (mode.startsWith("images:")) return runImages(log, mode.slice("images:".length));
   if (mode.startsWith("protect:")) return runProtect(log, mode.slice("protect:".length));
@@ -2253,6 +2256,87 @@ async function runBates(log: Log, dir: string) {
     step(`after: ${[...again.querySelectorAll(".bates .hint")].pop()?.textContent?.trim()}`);
     if (rows.length !== 3) throw new Error("expected three numbered files");
     again.querySelectorAll("button").forEach((b) => b.textContent?.trim() === "Cancel" && b.click());
+    step("done");
+  } catch (err) {
+    step(`FAILED: ${err instanceof Error ? err.stack : String(err)}`);
+  }
+}
+
+async function runMeasure(log: Log) {
+  const step = (msg: string) => log("smoke", `${(performance.now() / 1000).toFixed(1)}s ${msg}`);
+  try {
+    while (!viewer.doc) await wait(100);
+    await openedFresh();
+    await wait(1000);
+    const doc = viewer.doc.id;
+    const page = viewer.currentPage;
+    await palette("measure");
+    await wait(400);
+    const bar = () => document.querySelector<HTMLElement>('[role=toolbar][aria-label="Measure"]');
+    const layer = () => document.querySelector<HTMLElement>(`.page[data-page="${page + 1}"] .measure`)!;
+    if (!bar() || !layer()) throw new Error("no measure bar or layer");
+    // Clicks at page points (x, y from the top left of the page as shown).
+    const scale = viewer.layout.scale;
+    const at = (x: number, y: number, extra: PointerEventInit = {}) => {
+      const r = layer().getBoundingClientRect();
+      const init = { clientX: r.left + x * scale, clientY: r.top + y * scale, bubbles: true, button: 0, pointerId: 1, ...extra };
+      layer().dispatchEvent(new PointerEvent("pointermove", init));
+      layer().dispatchEvent(new PointerEvent("pointerdown", init));
+    };
+    const measures = async () => {
+      await editor.settle();
+      return (await editApi.listAnnots(doc, page)).annotations.filter((a) => a.kind === "measure");
+    };
+    const before = (await measures()).length;
+    step(`bar: ${bar()!.textContent?.replace(/\s+/g, " ").trim()}`);
+
+    // Distance: 144 pt across = 2 in = 50.8 mm.
+    at(100, 100);
+    at(244, 100);
+    await wait(600);
+    let list = await measures();
+    step(`distance: ${list.length - before} added, "${list[list.length - 1]?.contents}"`);
+
+    // Area: a 72 × 72 pt square, the fourth corner closing with Enter.
+    bar()!.querySelectorAll<HTMLButtonElement>("button[role=radio]")[2]!.click();
+    await tick();
+    at(100, 200);
+    at(172, 200);
+    at(172, 272);
+    at(100, 272);
+    await tick();
+    const live = layer().querySelector(".readout")?.textContent;
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    await wait(600);
+    list = await measures();
+    step(`area: live "${live}", saved "${list[list.length - 1]?.contents}"`);
+
+    // Scale: a 72 pt line is 10 ft, then a 144 pt distance is 20 ft.
+    [...bar()!.querySelectorAll("button")].find((b) => b.textContent?.includes("Set Scale"))!.click();
+    await tick();
+    at(100, 400);
+    at(172, 400);
+    await tick();
+    const known = bar()!.querySelector<HTMLInputElement>('input[type=number]')!;
+    known.value = "10";
+    known.dispatchEvent(new Event("input", { bubbles: true }));
+    bar()!.querySelector<HTMLSelectElement>(".calibrate select")!.value = "ft";
+    bar()!.querySelector<HTMLSelectElement>(".calibrate select")!.dispatchEvent(new Event("change", { bubbles: true }));
+    await tick();
+    bar()!.querySelector<HTMLButtonElement>(".calibrate button[type=submit]")!.click();
+    await tick();
+    step(`scale: ${bar()!.querySelector(".source")?.textContent}; ${editor.notice}`);
+    at(100, 450);
+    at(244, 450, { shiftKey: true });
+    await wait(600);
+    list = await measures();
+    step(`scaled distance: "${list[list.length - 1]?.contents}", ${list.length - before} measurements`);
+    editor.undo();
+    await editor.settle();
+    step(`after undo: ${(await measures()).length - before}`);
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    await tick();
+    step(`closed: ${!bar()}`);
     step("done");
   } catch (err) {
     step(`FAILED: ${err instanceof Error ? err.stack : String(err)}`);

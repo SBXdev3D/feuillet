@@ -19,6 +19,8 @@
   import ReadAloudBar from "./components/ReadAloudBar.svelte";
   import CropBar from "./components/CropBar.svelte";
   import { crop } from "./lib/crop.svelte";
+  import MeasureBar from "./components/MeasureBar.svelte";
+  import { measure } from "./lib/measure.svelte";
   import { speech } from "./lib/speech.svelte";
   import DocumentInfo from "./components/DocumentInfo.svelte";
   import PasswordDialog from "./components/PasswordDialog.svelte";
@@ -101,6 +103,7 @@
     finder.close();
     speech.stop();
     crop.stop();
+    measure.forget();
   });
 
   // Edits change the words Read Aloud reads.
@@ -321,6 +324,7 @@
       { id: "first", group: "Go", label: t("First Page"), enabled: doc, run: () => viewer.goToPage(0) },
       { id: "last", group: "Go", label: t("Last Page"), enabled: doc, run: () => viewer.goToPage((viewer.doc?.pageCount ?? 1) - 1) },
       { id: "images-insert", group: "Pages", label: t("Insert Images…"), enabled: doc, run: () => void chooseImages("insert") },
+      { id: "measure", group: "Tool", label: t("Measure…"), enabled: doc, run: () => measure.start() },
       { id: "crop", group: "Pages", label: t("Crop Pages…"), enabled: doc, run: () => void crop.start() },
       { id: "rot-left", group: "Pages", label: t("Rotate Left"), enabled: doc, run: () => pages.rotate(-90) },
       { id: "rot-right", group: "Pages", label: t("Rotate Right"), enabled: doc, run: () => pages.rotate(90) },
@@ -522,6 +526,10 @@
 
   {#if viewer.doc && crop.active}
     <CropBar />
+  {/if}
+
+  {#if viewer.doc && measure.active}
+    <MeasureBar />
   {/if}
 
   {#if session.error}

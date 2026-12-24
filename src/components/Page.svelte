@@ -8,6 +8,7 @@
   import SearchLayer from "./SearchLayer.svelte";
   import ReadAloudLayer from "./ReadAloudLayer.svelte";
   import CropLayer from "./CropLayer.svelte";
+  import MeasureLayer from "./MeasureLayer.svelte";
   import CompareMarks from "./CompareMarks.svelte";
   import { compare } from "../lib/compare.svelte";
   import AnnotLayer from "./AnnotLayer.svelte";
@@ -98,6 +99,7 @@
     <ContentLayer {index} />
     <AnnotLayer {index} />
     <CropLayer {index} />
+    <MeasureLayer {index} />
   {/if}
 </div>
 

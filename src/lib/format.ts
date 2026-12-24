@@ -64,6 +64,7 @@ export const KIND_LABELS: Record<string, string> = {
   freeText: "Text box",
   stamp: "Stamp",
   signature: "Signature",
+  measure: "Measurement",
   line: "Line",
   other: "Annotation",
 };
