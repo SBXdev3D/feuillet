@@ -1369,3 +1369,36 @@ fn ocr_on_a_rotated_page() {
     assert!(r.width > 3.0 * r.height, "runs across the screen: {r:?}");
     e.close(doc).unwrap();
 }
+
+#[test]
+fn a_text_layer_in_other_scripts_is_searchable() {
+    // Words recognized in Cyrillic and Chinese (by the system's engine) are
+    // written in an installed font that has them, not in Helvetica.
+    use feuillet_core::{OcrWord, ViewRect};
+    let e = engine();
+    let doc = e.open_bytes(PdfBuilder::new().page(595.0, 842.0).build(), None).unwrap().id;
+    let word = |text: &str, x: f32, y: f32, width: f32| OcrWord {
+        text: text.into(),
+        rect: ViewRect { x, y, width, height: 20.0 },
+    };
+    let words = vec![
+        word("Счёт", 72.0, 100.0, 60.0),
+        word("48213", 140.0, 100.0, 60.0),
+        word("中", 72.0, 140.0, 20.0),
+        word("文", 92.0, 140.0, 20.0),
+    ];
+    let before = render_rgb(doc, 0, 1.0);
+    assert_eq!(e.add_text_layer(doc, vec![(0, words)]).unwrap().value, 4);
+    for needle in ["Счёт", "48213", "中文"] {
+        let found = e.search(doc, needle, Default::default()).unwrap();
+        assert_eq!(found.hits.len(), 1, "{needle}");
+    }
+    let full = Rect { left: 0.0, bottom: 0.0, right: 595.0, top: 842.0 };
+    let ink = |img: &(u32, u32, Vec<u8>)| count_in(img, full, common::inked);
+    assert_eq!(ink(&before), ink(&render_rgb(doc, 0, 1.0)), "the text layer is invisible");
+    // It survives saving.
+    let copy = e.open_bytes(e.to_bytes(doc).unwrap(), None).unwrap().id;
+    assert_eq!(e.search(copy, "Счёт", Default::default()).unwrap().hits.len(), 1);
+    e.close(copy).unwrap();
+    e.close(doc).unwrap();
+}

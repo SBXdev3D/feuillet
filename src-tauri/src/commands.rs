@@ -724,9 +724,13 @@ pub fn compare_cancel(cancel: State<'_, CompareCancel>) {
     cancel.0.store(true, std::sync::atomic::Ordering::Relaxed);
 }
 
+/// Off the main thread: asking the system which languages it reads can
+/// take a while the first time.
 #[tauri::command]
-pub fn ocr_status(ocr: State<'_, crate::ocr::Ocr>) -> crate::ocr::ModelStatus {
-    ocr.status()
+pub async fn ocr_status(app: tauri::AppHandle) -> Result<crate::ocr::ModelStatus, String> {
+    tauri::async_runtime::spawn_blocking(move || app.state::<crate::ocr::Ocr>().status())
+        .await
+        .map_err(|e| e.to_string())
 }
 
 /// Downloads the OCR models; progress arrives as `feuillet://ocr-progress`.
@@ -745,10 +749,11 @@ pub async fn ocr_run(
     doc: DocId,
     pages: Vec<u32>,
     skip_text: bool,
+    language: Option<String>,
 ) -> Result<crate::ocr::OcrReport, String> {
     let engine = state.engine().map_err(|e| e.to_string())?;
     tauri::async_runtime::spawn_blocking(move || {
-        app.state::<crate::ocr::Ocr>().run(&app, &engine, doc, pages, skip_text)
+        app.state::<crate::ocr::Ocr>().run(&app, &engine, doc, pages, skip_text, language)
     })
     .await
     .map_err(|e| e.to_string())?

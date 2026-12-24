@@ -17,7 +17,8 @@ use crate::annotate::with_raw_page;
 use crate::content;
 use crate::engine::{DocId, Engine};
 use crate::error::{Error, Result};
-use crate::ffi::{Color, RawPage};
+use crate::ffi::{Color, Font, RawPage};
+use crate::fonts;
 use crate::geometry::{PageGeometry, ViewRect};
 use crate::history::Edited;
 
@@ -151,9 +152,10 @@ impl Engine {
                 let written = content::change_pages(d, pdfium, &list, |page, p, raw| {
                     let g = PageGeometry::of(p);
                     let words = &pages.iter().find(|(i, _)| *i == page).expect("listed page").1;
+                    let fonts = PageFonts::new(raw, words);
                     let mut n = 0;
                     for w in words {
-                        if place(raw, &g, w)? {
+                        if place(raw, &g, w, &fonts)? {
                             n += 1;
                         }
                     }
@@ -165,15 +167,44 @@ impl Engine {
     }
 }
 
-/// Writes `w` as an invisible text object filling its box.
-fn place(raw: &RawPage<'_>, g: &PageGeometry, w: &OcrWord) -> Result<bool> {
+/// The fonts for one page's words: Helvetica for the Latin alphabet, and
+/// one installed font, embedded once, for every word in other scripts.
+struct PageFonts<'a> {
+    other: Option<Font<'a>>,
+}
+
+impl<'a> PageFonts<'a> {
+    fn new(raw: &RawPage<'a>, words: &[OcrWord]) -> PageFonts<'a> {
+        let others: Vec<&str> =
+            words.iter().map(|w| w.text.as_str()).filter(|t| !t.chars().all(fonts::win_ansi)).collect();
+        let other = if others.is_empty() {
+            None
+        } else {
+            // A word no installed font can draw is left out (see `place`).
+            fonts::pick(&others.join(" ")).ok().and_then(|choice| raw.font(&choice).ok())
+        };
+        PageFonts { other }
+    }
+}
+
+/// Writes `w` as an invisible text object filling its box. Returns false
+/// when the word was left out: too small, or in a script no font has.
+fn place(raw: &RawPage<'_>, g: &PageGeometry, w: &OcrWord, fonts: &PageFonts<'_>) -> Result<bool> {
     let r = &w.rect;
     if r.width < 0.5 || r.height < 0.5 {
         return Ok(false);
     }
-    // Helvetica spans about 0.93 of its size from descender to ascender.
+    // Helvetica spans about 0.93 of its size from descender to ascender;
+    // close enough for other fonts, as the text is stretched to the box.
     let size = (r.height / 0.93).clamp(1.0, 400.0);
-    let text = raw.new_text("Helvetica", size, &w.text, Color { r: 0, g: 0, b: 0 })?;
+    let black = Color { r: 0, g: 0, b: 0 };
+    let text = if w.text.chars().all(fonts::win_ansi) {
+        raw.new_text("Helvetica", size, &w.text, black)?
+    } else if let Some(font) = &fonts.other {
+        raw.new_text_in(font, size, &w.text, black)?
+    } else {
+        return Ok(false);
+    };
     let natural = text.bounds().map(|b| b.right - b.left).filter(|w| *w > 0.01).unwrap_or(size * 0.5);
     let sx = (r.width / natural).clamp(0.05, 20.0);
     // The baseline's left end, as displayed, then in PDF space; the text runs

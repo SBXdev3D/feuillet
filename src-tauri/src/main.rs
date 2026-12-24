@@ -12,6 +12,7 @@ mod protocol;
 mod recent;
 mod signature;
 mod state;
+mod system_ocr;
 
 use tauri::{Emitter, Manager, RunEvent};
 

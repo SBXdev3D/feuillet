@@ -7,7 +7,7 @@ use std::fs;
 use std::io::{Read, Write};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 
 use feuillet_core::{DocId, DocState, Engine, OcrModels};
 use serde::Serialize;
@@ -25,6 +25,7 @@ const FILES: [(&str, &str, u64); 2] = [
 pub struct Ocr {
     dir: Option<PathBuf>,
     models: Mutex<Option<Arc<OcrModels>>>,
+    languages: OnceLock<Vec<String>>,
     busy: AtomicBool,
     cancel: AtomicBool,
 }
@@ -35,6 +36,8 @@ pub struct ModelStatus {
     pub installed: bool,
     /// Download size of both files.
     pub bytes: u64,
+    /// Languages the system's own engine reads, needing no download.
+    pub languages: Vec<String>,
 }
 
 #[derive(Clone, Serialize)]
@@ -62,7 +65,13 @@ pub struct OcrReport {
 
 impl Ocr {
     pub fn new(dir: Option<PathBuf>) -> Ocr {
-        Ocr { dir, models: Mutex::new(None), busy: AtomicBool::new(false), cancel: AtomicBool::new(false) }
+        Ocr {
+            dir,
+            models: Mutex::new(None),
+            languages: OnceLock::new(),
+            busy: AtomicBool::new(false),
+            cancel: AtomicBool::new(false),
+        }
     }
 
     fn dir(&self) -> Result<&PathBuf, String> {
@@ -73,7 +82,8 @@ impl Ocr {
         let installed = self.dir.as_ref().is_some_and(|d| {
             FILES.iter().all(|(name, _, size)| fs::metadata(d.join(name)).is_ok_and(|m| m.len() == *size))
         });
-        ModelStatus { installed, bytes: FILES.iter().map(|f| f.2).sum() }
+        let languages = self.languages.get_or_init(crate::system_ocr::languages).clone();
+        ModelStatus { installed, bytes: FILES.iter().map(|f| f.2).sum(), languages }
     }
 
     pub fn cancel(&self) {
@@ -142,7 +152,9 @@ impl Ocr {
         Ok(())
     }
 
-    /// Recognizes `pages` of `doc` and lays the text over them, as one edit.
+    /// Recognizes `pages` of `doc` and lays the text over them, as one edit:
+    /// with the system's engine reading `language` when one is given, with
+    /// the downloaded Latin models otherwise.
     pub fn run(
         &self,
         app: &AppHandle,
@@ -150,9 +162,10 @@ impl Ocr {
         doc: DocId,
         pages: Vec<u32>,
         skip_text: bool,
+        language: Option<String>,
     ) -> Result<OcrReport, String> {
         let _guard = self.start()?;
-        let models = self.models()?;
+        let models = if language.is_none() { Some(self.models()?) } else { None };
         let total = pages.len() as u64;
         let mut found = Vec::new();
         let mut skipped = 0;
@@ -169,7 +182,11 @@ impl Ocr {
                 continue;
             }
             let image = engine.ocr_image(doc, page).map_err(|e| e.to_string())?;
-            let words = models.recognize(&image).map_err(|e| e.to_string())?;
+            let words = match (&models, &language) {
+                (Some(models), _) => models.recognize(&image).map_err(|e| e.to_string())?,
+                (None, Some(language)) => crate::system_ocr::recognize(&image, language)?,
+                (None, None) => unreachable!("models are loaded when no language is given"),
+            };
             if !words.is_empty() {
                 found.push((page, words));
             }
