@@ -25,6 +25,12 @@ const PREFERRED: &[&str] = &[
     "PingFang SC",
     "Hiragino Sans",
     "Microsoft YaHei",
+    "Devanagari Sangam MN",
+    "Noto Sans Devanagari",
+    "Nirmala UI",
+    "Thonburi",
+    "Noto Sans Thai",
+    "Leelawadee UI",
     "Yu Gothic",
     "Malgun Gothic",
     "Apple SD Gothic Neo",
@@ -36,8 +42,27 @@ const PREFERRED: &[&str] = &[
 pub(crate) enum FontChoice {
     /// The standard Helvetica.
     Standard,
-    /// A TrueType font to embed.
-    System { family: String, data: Arc<Vec<u8>> },
+    /// A TrueType font to embed, with what shaped text needs (see `shape`).
+    System { family: String, data: Arc<Vec<u8>>, shaping: Option<Arc<Shaping>> },
+}
+
+/// For text that is shaped: the whole font, which `rustybuzz` shapes with,
+/// and the number each of its glyphs has in the embedded subset.
+#[derive(Debug)]
+pub(crate) struct Shaping {
+    pub full: Arc<Vec<u8>>,
+    pub glyphs: std::collections::BTreeMap<u16, u16>,
+}
+
+impl Shaping {
+    /// The subset's glyph numbers for one line, in display order, or `None`
+    /// when a glyph didn't make it into the subset.
+    pub(crate) fn codes(&self, line: &str) -> Option<Vec<u32>> {
+        crate::shape::line_glyphs(&self.full, line)?
+            .into_iter()
+            .map(|g| self.glyphs.get(&g).map(|&n| n as u32))
+            .collect()
+    }
 }
 
 /// Whether `c` is in WinAnsiEncoding, which the standard fonts use.
@@ -50,14 +75,19 @@ pub(crate) fn win_ansi(c: char) -> bool {
 /// characters of `text` (see `subset`), so only what is drawn is embedded.
 pub(crate) fn pick(text: &str) -> Result<FontChoice> {
     match pick_full(text)? {
-        FontChoice::System { family, data } => {
+        FontChoice::System { family, data, .. } => {
             // Spaces are kept even though no font is chosen for them.
             let chars = text.chars().filter(|c| !c.is_control()).chain([' ']);
-            let data = match crate::subset::subset(&data, chars) {
-                Some(small) => Arc::new(small),
-                None => data, // unusual layout: embed it whole
-            };
-            Ok(FontChoice::System { family, data })
+            let shaped =
+                if crate::shape::needs_shaping(text) { crate::shape::all_glyphs(&data, text) } else { None };
+            let (small, glyphs) =
+                match crate::subset::subset_with(&data, chars, shaped.as_deref().unwrap_or(&[])) {
+                    Some((small, glyphs)) => (Arc::new(small), glyphs),
+                    // Unusual layout: embed it whole, glyphs keeping their numbers.
+                    None => (Arc::clone(&data), shaped.iter().flatten().map(|&g| (g, g)).collect()),
+                };
+            let shaping = shaped.map(|_| Arc::new(Shaping { full: data, glyphs }));
+            Ok(FontChoice::System { family, data: small, shaping })
         }
         standard => Ok(standard),
     }
@@ -126,7 +156,7 @@ fn search(needed: &[char]) -> Option<FontChoice> {
     }
     let (_, id, family) = best?;
     let data = db.with_face_data(id, standalone)??;
-    Some(FontChoice::System { family, data: Arc::new(data) })
+    Some(FontChoice::System { family, data: Arc::new(data), shaping: None })
 }
 
 /// The first of `families` installed as a TrueType face in the style asked
@@ -201,7 +231,7 @@ mod tests {
     fn other_scripts_use_a_system_font_that_has_them() {
         // Skipped quietly on machines without such fonts.
         for text in ["Ελληνικά", "Привет", "日本語"] {
-            if let Ok(FontChoice::System { data, family }) = pick(text) {
+            if let Ok(FontChoice::System { data, family, .. }) = pick(text) {
                 let face = ttf_parser::Face::parse(&data, 0).expect("a standalone font");
                 for c in text.chars() {
                     assert!(face.glyph_index(c).is_some(), "{family} lacks {c}");

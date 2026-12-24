@@ -115,9 +115,10 @@ Today the interface is in English and French. Strings are written in English and
 - **Right-to-left interface** (wave 3).
   - The layout mirrors: sidebar, toolbar, arrows and the order of the Previous and Next buttons. It uses CSS logical properties throughout.
   - Two-page view follows a document that reads right to left (/Direction /R2L in the PDF).
-- **Typing in every script.**
-  - New text in text boxes, headers and footers, stamps and edited paragraphs comes out right in Chinese, Japanese and Korean, which need fonts for those scripts.
-  - Arabic, Hebrew, Hindi and Thai text also needs shaping and bidirectional ordering (a shaper such as `rustybuzz`), because PDFium writes characters one by one.
+- **Typing in every script** (done).
+  - New text in text boxes, headers and footers, stamps and edited paragraphs comes out right in Chinese, Japanese and Korean, using an installed TrueType font that has those characters.
+  - Arabic, Hebrew, Hindi, Thai and the other scripts that join letters or read right to left are put in display order line by line (`unicode-bidi`) and shaped (`rustybuzz`), and the shaped glyphs are written as they are, since PDFium on its own writes characters one by one. Copying the text back gives what was typed in Arabic and Hebrew.
+  - Limits: Hindi conjuncts display right but copy as private-use characters (no ToUnicode entry for glyphs the font maps to no character), and editing a run that is already in the document in these scripts is not shaped.
   - Search, selection and read aloud already work in these scripts through PDFium and the system voices.
 - **Words written into documents.**
   - Labels Feuillet writes into PDFs follow the interface language: stamp presets (APPROVED, DRAFT…), the default watermark, header and footer presets, measurement labels, and the headings of exported comments.

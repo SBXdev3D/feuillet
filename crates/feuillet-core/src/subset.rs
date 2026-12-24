@@ -8,6 +8,11 @@
 //! glyphs by number but are not needed to draw them (layout, kerning,
 //! vertical metrics, bitmaps) are dropped.
 //!
+//! Text that has been shaped (see `shape`) can also need glyphs no character
+//! maps to, such as a joined Arabic letter or a Devanagari conjunct. These are
+//! kept too, and mapped to private-use characters (U+F0000 on) so that PDFium,
+//! which lists a width only for the glyphs the font maps, measures them.
+//!
 //! A character the subset lacks is then missing as far as PDFium is concerned,
 //! so a later edit that needs it asks for a replacement font, as with any
 //! other font that lacks a character.
@@ -21,6 +26,16 @@ const KEPT: &[&[u8; 4]] = &[b"head", b"hhea", b"maxp", b"OS/2", b"name", b"cvt "
 /// font cannot be read as a TrueType font. Characters the font lacks are
 /// skipped.
 pub(crate) fn subset(font: &[u8], chars: impl IntoIterator<Item = char>) -> Option<Vec<u8>> {
+    subset_with(font, chars, &[]).map(|(data, _)| data)
+}
+
+/// Like `subset`, also keeping the glyphs `extra` (numbers in `font`).
+/// Returns the font and each kept glyph's new number by its old one.
+pub(crate) fn subset_with(
+    font: &[u8],
+    chars: impl IntoIterator<Item = char>,
+    extra: &[u16],
+) -> Option<(Vec<u8>, BTreeMap<u16, u16>)> {
     let face = ttf_parser::Face::parse(font, 0).ok()?;
     let tables = Tables::read(font)?;
     let head = tables.get(b"head")?;
@@ -56,6 +71,7 @@ pub(crate) fn subset(font: &[u8], chars: impl IntoIterator<Item = char>) -> Opti
     }
     let mut old: Vec<u16> = vec![0];
     old.extend(mapped.values().copied());
+    old.extend(extra.iter().copied().filter(|&g| g != 0 && g < num_glyphs));
     let mut i = 0;
     while i < old.len() {
         for part in components(glyph(old[i])?)? {
@@ -116,13 +132,45 @@ pub(crate) fn subset(font: &[u8], chars: impl IntoIterator<Item = char>) -> Opti
         }
         out_tables.push((**tag, data));
     }
-    let pairs: Vec<(char, u16)> = mapped.iter().map(|(&c, g)| (c, new_of[g])).collect();
+    let mut pairs: Vec<(char, u16)> = mapped.iter().map(|(&c, g)| (c, new_of[g])).collect();
+    // Glyphs only shaping reaches: under a character the font itself maps to
+    // them (as Arabic presentation forms), so copied text stays readable;
+    // otherwise under a private-use character.
+    let reachable: std::collections::BTreeSet<u16> = pairs.iter().map(|&(_, g)| g).collect();
+    let unreached: std::collections::BTreeSet<u16> = new_of
+        .iter()
+        .filter(|&(_, &new)| new != 0 && !reachable.contains(&new))
+        .map(|(&old, _)| old)
+        .collect();
+    let mut own: BTreeMap<u16, char> = BTreeMap::new();
+    if !unreached.is_empty() {
+        for table in face.tables().cmap.iter().flat_map(|c| c.subtables).filter(|t| t.is_unicode()) {
+            table.codepoints(|cp| {
+                if let Some(c) = char::from_u32(cp)
+                    && !mapped.contains_key(&c)
+                    && let Some(g) = table.glyph_index(cp)
+                    && unreached.contains(&g.0)
+                {
+                    own.entry(g.0).or_insert(c);
+                }
+            });
+        }
+    }
+    for old_gid in unreached {
+        let new = new_of[&old_gid];
+        let c = match own.get(&old_gid) {
+            Some(&c) => c,
+            None => char::from_u32(0xF0000 + new as u32)?,
+        };
+        pairs.push((c, new));
+    }
+    pairs.sort_unstable();
     out_tables.push((*b"cmap", cmap(&pairs)));
     out_tables.push((*b"glyf", new_glyf));
     out_tables.push((*b"loca", new_loca));
     out_tables.push((*b"hmtx", new_hmtx));
     out_tables.push((*b"post", post(tables.get(b"post"))));
-    Some(write(out_tables))
+    Some((write(out_tables), new_of))
 }
 
 /// Glyph numbers a composite glyph is made of; empty for a simple glyph.
@@ -333,7 +381,7 @@ mod tests {
     #[test]
     fn subset_keeps_the_glyphs_it_needs() {
         for text in ["Ελληνικά", "Привет мир", "日本語のテキスト", "한국어"] {
-            let Ok(FontChoice::System { data: full, family }) = pick_full(text) else { continue };
+            let Ok(FontChoice::System { data: full, family, .. }) = pick_full(text) else { continue };
             let small = subset(&full, text.chars()).expect("subset");
             let (a, b) =
                 (ttf_parser::Face::parse(&full, 0).unwrap(), ttf_parser::Face::parse(&small, 0).unwrap());
