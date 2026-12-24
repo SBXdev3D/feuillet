@@ -111,8 +111,8 @@ impl<'a> RawPage<'a> {
     /// no loading.
     pub(crate) fn font(&self, choice: &crate::fonts::FontChoice) -> Result<Font<'a>> {
         match choice {
-            crate::fonts::FontChoice::Standard => Ok(Font { b: self.b, h: None }),
-            crate::fonts::FontChoice::System { family, data } => {
+            crate::fonts::FontChoice::Standard => Ok(Font { b: self.b, h: None, shaping: None }),
+            crate::fonts::FontChoice::System { family, data, shaping } => {
                 let h = unsafe {
                     self.b.FPDFText_LoadFont(
                         self.doc,
@@ -125,7 +125,7 @@ impl<'a> RawPage<'a> {
                 if h.is_null() {
                     return Err(Error::Pdfium(format!("could not load the font {family}")));
                 }
-                Ok(Font { b: self.b, h: Some(h) })
+                Ok(Font { b: self.b, h: Some(h), shaping: shaping.clone() })
             }
         }
     }
@@ -139,7 +139,29 @@ impl<'a> RawPage<'a> {
         color: Color,
     ) -> Result<TextObject<'a>> {
         let Some(h) = font.h else { return self.new_text(crate::fonts::STANDARD_FONT, size, text, color) };
+        if let Some(codes) =
+            font.shaping.as_ref().filter(|_| crate::shape::needs_shaping(text)).and_then(|s| s.codes(text))
+        {
+            return self.shaped_text(h, size, &codes, color);
+        }
         self.text_with_handle(h, size, text, color)
+    }
+
+    /// A new text object drawing the glyphs `codes` of `font`, already shaped
+    /// and in display order.
+    fn shaped_text(&self, font: FPDF_FONT, size: f32, codes: &[u32], color: Color) -> Result<TextObject<'a>> {
+        let h = unsafe { self.b.FPDFPageObj_CreateTextObj(self.doc, font, size) };
+        if h.is_null() {
+            return Err(Error::Pdfium("could not create text".into()));
+        }
+        let obj = TextObject { b: self.b, h, owned: true };
+        unsafe {
+            if self.b.FPDFText_SetCharcodes(h, codes.as_ptr(), codes.len()) == 0 {
+                return Err(Error::Pdfium("could not set the text".into()));
+            }
+            self.b.FPDFPageObj_SetFillColor(h, color.r as u32, color.g as u32, color.b as u32, 255);
+        }
+        Ok(obj)
     }
 
     /// A new text object in a font the document already has.
@@ -401,6 +423,7 @@ impl<'a> Annot<'a> {
 pub(crate) struct Font<'a> {
     b: &'a dyn PdfiumLibraryBindings,
     h: Option<FPDF_FONT>,
+    shaping: Option<std::sync::Arc<crate::fonts::Shaping>>,
 }
 
 impl Drop for Font<'_> {

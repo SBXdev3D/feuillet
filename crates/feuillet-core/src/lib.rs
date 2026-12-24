@@ -38,6 +38,7 @@ mod repair;
 mod sanitize;
 mod search;
 mod security;
+mod shape;
 mod signing;
 mod snapshot;
 mod subset;

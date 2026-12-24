@@ -29,6 +29,7 @@ PDFium handles both reading and writing in v1, so one engine covers all edits an
 | PDF engine | PDFium via `pdfium-render` 0.9 | BSD / Apache-2.0 | Chrome's engine: render, text, annotations, forms, page objects, save |
 | Low-level writer (later) | `lopdf` | MIT | Repair, object-level fixes PDFium can't do |
 | Fonts | `fontdb` | MIT | Finds system fonts for new text, including CJK |
+| Shaping | `rustybuzz`, `unicode-bidi` | MIT, MIT/Apache-2.0 | Shapes and orders Arabic, Hebrew, Indic and Thai text |
 | Images | `image` crate | MIT / Apache-2.0 | Decode inserted images, encode page tiles |
 | Cache | `lru` | MIT | Rendered tile cache |
 
@@ -60,7 +61,8 @@ All PDF work happens in `feuillet-core` on one dedicated engine thread, because 
 | `forms` | List fields; set text, checkbox, choice values |
 | `pages` | Rotate, delete, insert blank, reorder, merge, extract |
 | `history` | Undo/redo snapshots and dirty state |
-| `fonts` | Pick a system font that covers the characters typed |
+| `fonts` | Pick a system font that covers the characters typed; for scripts that join letters or read right to left, keep the shaped glyphs in the subset |
+| `shape` | Bidirectional ordering (`unicode-bidi`) and shaping (`rustybuzz`) of a line into glyph IDs |
 
 The core has no Tauri dependency. It can be tested from plain Rust tests or reused in a CLI later.
 
@@ -105,7 +107,7 @@ Every annotation Feuillet creates stores the spec it was built from under a priv
 | Text box | Annotation | Stamp annotation whose appearance holds real text objects, subject "Text box"; size and colour editable. PDFium cannot embed a font in a free-text appearance, and a stamp draws the same in every reader |
 | Freehand drawing | Annotation | Ink annotation; pointer strokes become its ink list, and PDFium draws the appearance |
 | Rectangle, ellipse, arrow | Annotation | Square and circle annotations; an arrow is an ink annotation with two strokes, subject "Arrow", because PDFium cannot create line annotations |
-| Add text | Content | New text object, font from `fonts` (Helvetica for Latin, a system CJK font when needed) |
+| Add text | Content | New text object, font from `fonts` (Helvetica for Latin, otherwise an installed TrueType font that has every character, embedded as a subset). Text in Arabic, Hebrew, Indic, Thai and nearby scripts is reordered per line into visual runs and each run shaped in its direction; the glyph IDs are written with `FPDFText_SetCharcodes` (the font is loaded as Identity CID, so codes are glyph IDs). The subset keeps those glyphs, and gives the ones no character reaches a code point (the font's own, such as Arabic presentation forms, else private use) so PDFium writes their widths |
 | Edit existing text | Content | Click a text run, change its string in place; same font and position |
 | Insert image | Content | PNG/JPEG decoded, placed as an image object, resizable |
 | Whiteout | Content | White filled rectangle drawn over an area |

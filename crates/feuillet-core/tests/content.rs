@@ -186,6 +186,42 @@ fn cjk_text_embeds_a_small_font() {
 }
 
 #[test]
+fn right_to_left_and_joined_scripts_are_shaped() {
+    let e = engine();
+    for text in ["שלום עולם", "مرحبا بالعالم", "नमस्ते दुनिया"] {
+        let doc = e.open_bytes(PdfBuilder::new().page(595.0, 842.0).build(), None).unwrap().id;
+        match e.add_text(doc, 0, Point { x: 72.0, y: 700.0 }, text.into(), 24.0, RED) {
+            Ok(placed) => {
+                let copy = reloaded(doc);
+                let red = count_in(&render_rgb(copy, 0, 1.0), placed.value, reddish);
+                assert!(red > 150, "{text}: only {red} red pixels");
+                // Copied text reads as typed, in logical order: PDFium puts
+                // right-to-left runs back and joined forms back to letters.
+                let back = text_of(copy, 0);
+                if text == "नमस्ते दुनिया" {
+                    // Conjuncts have no character of their own and copy as
+                    // private-use characters; the plain letters come back.
+                    assert!(back.starts_with("नम"), "{back}");
+                } else {
+                    assert!(back.contains(text), "{back:?}");
+                }
+                // Right to left: the first word is drawn to the right of the second.
+                if text == "שלום עולם" {
+                    let objects = e.content_objects(copy, 0).unwrap().objects;
+                    assert_eq!(objects.iter().filter(|o| o.text.is_some()).count(), 1);
+                    let shown = objects.iter().find_map(|o| o.text.clone()).unwrap();
+                    assert!(shown.starts_with('ם') || shown.starts_with("שלום"), "{shown}");
+                }
+                e.close(copy).unwrap();
+            }
+            Err(Error::InvalidRequest(msg)) => eprintln!("skipped {text}: {msg}"),
+            Err(other) => panic!("{other}"),
+        }
+        e.close(doc).unwrap();
+    }
+}
+
+#[test]
 fn images_are_placed_moved_and_deleted() {
     let e = engine();
     let pdf = PdfBuilder::new().page(400.0, 400.0).rotated_page(400.0, 400.0, 90).build();

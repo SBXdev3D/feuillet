@@ -28,7 +28,7 @@ A Rust core (`feuillet-core`) owns every PDF operation through [PDFium](https://
   - save chosen pages as a new file
 - **Edit content.**
   - Change a line of existing text in place. If its embedded font lacks a character, Feuillet offers to redraw the line in a system font.
-  - Add text that is part of the page, not an annotation. Text outside WinAnsi, such as Greek, Cyrillic or CJK, uses an installed font that has those characters, embedded with only the characters used.
+  - Add text that is part of the page, not an annotation. Text outside WinAnsi, such as Greek, Cyrillic or CJK, uses an installed font that has those characters, embedded with only the characters used. Arabic, Hebrew, Hindi, Thai and other scripts that join letters or read right to left are shaped and ordered as they should read.
   - Place, move and resize images (PNG, JPEG, GIF or WebP).
   - White out an area.
   - Headers, footers, page numbers and watermarks (Pages › Headers, Footers & Watermark): text at the left, centre or right of the top and bottom of every page or a range, with `{page}`, `{pages}`, `{date}`, `{file}` and `{title}`, and a rotated, see-through watermark behind or over the content. It is part of the page, so it prints; applying again replaces it, and it can be removed.

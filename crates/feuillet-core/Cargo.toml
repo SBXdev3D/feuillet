@@ -41,6 +41,8 @@ memchr = "2"
 similar = "2"
 flate2 = "1"
 md-5 = "0.11"
+rustybuzz = "0.20.1"
+unicode-bidi = "0.3.18"
 
 [dev-dependencies]
 flate2 = "1"
