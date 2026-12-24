@@ -1,7 +1,9 @@
 <script lang="ts">
   // Headers, footers, page numbers and a watermark, added to every chosen
   // page. Applying again replaces what was added before.
-  import { type Band, type PageMarks, contentApi } from "../lib/api";
+  import { open as openDialog } from "@tauri-apps/plugin-dialog";
+  import { listen } from "@tauri-apps/api/event";
+  import { type Band, type Bates, type BatesDone, type PageMarks, contentApi, errorMessage } from "../lib/api";
   import { editor } from "../lib/editor.svelte";
   import { parsePageRanges } from "../lib/ranges";
   import { session } from "../lib/stores.svelte";
@@ -21,11 +23,18 @@
   let watermark = $state({ text: t("DRAFT"), size: 96, color: "#e5484d", opacity: 0.25, angle: 45, behind: true });
   let error = $state<string | null>(null);
   let busy = $state(false);
+  let bates = $state<Bates>(JSON.parse(localStorage.getItem("feuillet.bates") ?? "null") ?? { prefix: "", suffix: "", digits: 6, start: 1 });
+  const usesBates = $derived([header, footer].some((b) => [b.left, b.center, b.right].some((s) => s.includes("{bates}"))));
+  const batesSample = $derived(`${bates.prefix}${String(Math.max(0, bates.start || 0)).padStart(bates.digits || 1, "0")}${bates.suffix}`);
+  /** Several files: progress, then what each got. */
+  let batch = $state<{ done: number; total: number } | null>(null);
+  let results = $state<BatesDone[] | null>(null);
 
   const presets: [string, () => void][] = [
     ["Page numbers", () => ((footer = { left: "", center: "{page}", right: "" }), (header = blank()))],
     ["Page X of Y", () => ((footer = { left: "", center: t("Page {page} of {pages}"), right: "" }), (header = blank()))],
     ["File and date", () => ((header = { left: "{file}", center: "", right: "{date}" }), (footer = { left: "", center: "", right: "{page}" }))],
+    ["Bates number", () => ((footer = { left: "", center: "", right: "{bates}" }), (header = blank()))],
   ];
 
   /** Fills the tokens the app knows; the engine fills {page} and {pages}. */
@@ -60,7 +69,9 @@
       firstNumber,
       watermark: watermarkOn ? { ...watermark, text: fill(watermark.text) } : null,
       pages,
+      bates: usesBates ? { ...bates } : null,
     };
+    if (usesBates) localStorage.setItem("feuillet.bates", JSON.stringify(bates));
     busy = true;
     error = null;
     await editor.run(async (id) => {
@@ -76,6 +87,61 @@
     if (editor.error) error = editor.error;
     else onClose();
   }
+
+  /** Bates-numbers several PDFs into a folder, the counter running on. */
+  async function numberFiles() {
+    error = null;
+    const picked = await openDialog({ multiple: true, directory: false, filters: [{ name: "PDF", extensions: ["pdf"] }] });
+    const inputs = Array.isArray(picked) ? picked : typeof picked === "string" ? [picked] : [];
+    if (!inputs.length) return;
+    const folder = await openDialog({ directory: true, multiple: false, title: t("Choose a folder for the numbered copies") });
+    if (typeof folder !== "string") return;
+    await runBatch(inputs, folder);
+  }
+
+  async function runBatch(inputs: string[], folder: string) {
+    // Each file fills {file} itself; the date is today's for all of them.
+    const date = new Date().toLocaleDateString();
+    const dated = (b: Band): Band => ({ left: b.left.replaceAll("{date}", date), center: b.center.replaceAll("{date}", date), right: b.right.replaceAll("{date}", date) });
+    // Without {bates} anywhere, put it at the bottom right.
+    const foot = usesBates || footer.right.trim() ? footer : { ...footer, right: "{bates}" };
+    const marks: PageMarks = {
+      header: dated(header),
+      footer: dated(foot),
+      size,
+      color,
+      margin,
+      firstNumber,
+      watermark: watermarkOn ? { ...watermark } : null,
+      pages: [],
+      bates: { ...bates },
+    };
+    localStorage.setItem("feuillet.bates", JSON.stringify(bates));
+    busy = true;
+    batch = { done: 0, total: inputs.length };
+    const stop = await listen<[number, number]>("feuillet://bates-progress", (e) => (batch = { done: e.payload[0], total: e.payload[1] }));
+    try {
+      results = await contentApi.batesFiles(inputs, folder, marks);
+      bates.start += results.reduce((n, r) => n + r.pages, 0);
+      localStorage.setItem("feuillet.bates", JSON.stringify(bates));
+    } catch (err) {
+      error = errorMessage(err);
+    }
+    stop();
+    batch = null;
+    busy = false;
+  }
+
+  // Scripted runs number files without the pickers.
+  $effect(() => {
+    if (!import.meta.env.DEV) return;
+    const run = (e: Event) => {
+      const { inputs, folder } = (e as CustomEvent<{ inputs: string[]; folder: string }>).detail;
+      void runBatch(inputs, folder);
+    };
+    window.addEventListener("feuillet-smoke-bates", run);
+    return () => window.removeEventListener("feuillet-smoke-bates", run);
+  });
 
   async function remove() {
     busy = true;
@@ -102,6 +168,8 @@
       {t("or")}
       <code>{"{title}"}</code>
       {t("in the text.")}
+      <code>{"{bates}"}</code>
+      {t("adds a Bates number.")}
     </p>
     <div class="presets">
       {#each presets as [label, run] (label)}
@@ -125,6 +193,31 @@
       <label>{t("Margin")} <input type="number" min="0" max="300" bind:value={margin} /> pt</label>
       <label>{t("Start at")} <input type="number" min="0" bind:value={firstNumber} /></label>
     </div>
+
+    <fieldset class="bates">
+      <legend>{t("Bates number")}</legend>
+      <div class="row">
+        <label>{t("Prefix")} <input class="short" bind:value={bates.prefix} maxlength="40" /></label>
+        <label>{t("Digits")} <input type="number" min="1" max="12" bind:value={bates.digits} /></label>
+        <label>{t("Start at")} <input class="num" type="number" min="0" bind:value={bates.start} aria-label={t("Bates start")} /></label>
+        <label>{t("Suffix")} <input class="short" bind:value={bates.suffix} maxlength="40" /></label>
+      </div>
+      <p class="hint">
+        {t("First number: {sample}", { sample: batesSample })}
+        <button class="link" onclick={numberFiles} disabled={busy}>{t("Number Several Files…")}</button>
+      </p>
+      {#if batch}
+        <p class="hint" role="status">{t("Numbering file {n} of {total}…", { n: batch.done + 1, total: batch.total })}</p>
+      {/if}
+      {#if results}
+        <ul class="results" aria-label={t("Numbered files")}>
+          {#each results as r (r.output)}
+            <li><span>{r.output.split(/[\\/]/).pop()}</span> <span>{r.first} – {r.last}</span></li>
+          {/each}
+        </ul>
+        <p class="hint">{t("Saved in the chosen folder. The next number is {sample}.", { sample: batesSample })}</p>
+      {/if}
+    </fieldset>
 
     <fieldset>
       <legend><label><input type="checkbox" bind:checked={watermarkOn} /> {t("Watermark")}</label></legend>
@@ -189,6 +282,39 @@
   }
   code {
     font-size: 12px;
+  }
+  .hint {
+    margin: 6px 0 0;
+    color: var(--muted);
+    font-size: 12px;
+  }
+  .short {
+    width: 90px;
+  }
+  .num {
+    width: 110px;
+  }
+  .link {
+    border: none;
+    background: none;
+    color: var(--accent);
+    padding: 0 4px;
+    font-size: 12px;
+  }
+  .results {
+    list-style: none;
+    margin: 8px 0 0;
+    padding: 0;
+    max-height: 140px;
+    overflow: auto;
+    font-size: 12px;
+  }
+  .results li {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 3px 0;
+    border-bottom: 1px solid var(--line);
   }
   .presets {
     display: flex;

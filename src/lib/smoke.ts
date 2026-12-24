@@ -64,6 +64,9 @@
 //                                by its handle, this page cropped, a range,
 //                                white margins trimmed on every page, the
 //                                whole page shown again, undo, Escape
+//   FEUILLET_SMOKE=bates:<dir>   with a.pdf, b.pdf and c.pdf in <dir>: a
+//                                Bates number on the open PDF, then the three
+//                                files numbered into <dir>/out (made empty first)
 //   FEUILLET_SMOKE=images:<dir>  with wide.png, wide.jpg and tall.heic in <dir>:
 //                                New PDF from Images (A4, fit, reordered), then
 //                                Insert Images after page 1 at their own size,
@@ -124,6 +127,7 @@ export async function runSmoke(mode: string, log: Log) {
   if (mode === "spreads") return runSpreads(log);
   if (mode === "speech") return runSpeech(log);
   if (mode === "crop") return runCrop(log);
+  if (mode.startsWith("bates:")) return runBates(log, mode.slice("bates:".length));
   if (mode.startsWith("images:")) return runImages(log, mode.slice("images:".length));
   if (mode.startsWith("protect:")) return runProtect(log, mode.slice("protect:".length));
   if (mode.startsWith("attachments:")) return runAttachments(log, mode.slice("attachments:".length));
@@ -2202,6 +2206,53 @@ async function runImages(log: Log, dir: string) {
     await editor.settle();
     await wait(500);
     step(`undone: ${session.doc!.pageCount} pages`);
+    step("done");
+  } catch (err) {
+    step(`FAILED: ${err instanceof Error ? err.stack : String(err)}`);
+  }
+}
+
+async function runBates(log: Log, dir: string) {
+  const step = (msg: string) => log("smoke", `${(performance.now() / 1000).toFixed(1)}s ${msg}`);
+  try {
+    while (!viewer.doc) await wait(100);
+    await openedFresh();
+    await wait(800);
+    await palette("headers footers");
+    const dialog = document.querySelector<HTMLElement>('[aria-label="Headers, footers and watermark"]')!;
+    const button = (label: string) => [...dialog.querySelectorAll("button")].find((b) => b.textContent?.trim() === label);
+    const field = (label: string) =>
+      [...dialog.querySelectorAll<HTMLLabelElement>(".bates label")].find((l) => l.textContent?.trim().startsWith(label))!.querySelector("input")!;
+    const set = (input: HTMLInputElement, value: string) => {
+      input.value = value;
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    };
+    button("Bates number")!.click();
+    set(field("Prefix"), "ACME-");
+    set(field("Digits"), "5");
+    set(field("Start at"), "990");
+    await tick();
+    step(`sample: ${dialog.querySelector(".bates .hint")?.textContent?.trim()}`);
+    button("Apply")!.click();
+    await wait(300);
+    await editor.settle();
+    const text = async (p: number) => (await viewerApi.pageText(viewer.doc!.id, p)).runs.map((r) => r.text).join(" ");
+    const n = viewer.doc.pageCount;
+    step(`open file: page 1 ${(await text(0)).includes("ACME-00990")}, page ${n} ${(await text(n - 1)).includes(`ACME-${String(989 + n).padStart(5, "0")}`)}; ${editor.notice}`);
+
+    // Several files: the same settings, counter running on.
+    await palette("headers footers");
+    const again = document.querySelector<HTMLElement>('[aria-label="Headers, footers and watermark"]')!;
+    const start = again.querySelector<HTMLElement>(".bates .hint")?.textContent?.trim();
+    window.dispatchEvent(
+      new CustomEvent("feuillet-smoke-bates", { detail: { inputs: ["a", "b", "c"].map((f) => `${dir}/${f}.pdf`), folder: `${dir}/out` } }),
+    );
+    for (let i = 0; i < 100 && !again.querySelector(".results"); i++) await wait(100);
+    const rows = [...again.querySelectorAll(".results li")].map((li) => li.textContent?.replace(/\s+/g, " ").trim());
+    step(`reopened: ${start}; files: ${rows.join(" | ")}; error: ${again.querySelector(".error")?.textContent ?? "none"}`);
+    step(`after: ${[...again.querySelectorAll(".bates .hint")].pop()?.textContent?.trim()}`);
+    if (rows.length !== 3) throw new Error("expected three numbered files");
+    again.querySelectorAll("button").forEach((b) => b.textContent?.trim() === "Cancel" && b.click());
     step("done");
   } catch (err) {
     step(`FAILED: ${err instanceof Error ? err.stack : String(err)}`);

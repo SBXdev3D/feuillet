@@ -59,7 +59,7 @@ pub use geometry::{PageGeometry, Point, Rect, ViewRect};
 pub use history::{DocState, Edited, MAX_UNDO_BYTES, MAX_UNDO_STEPS};
 pub use images::{Fit, IMAGE_PPI, ImageLayout, MAX_IMAGES, PageSize as ImagePageSize};
 pub use links::{Link, LinkTarget, PageLinks};
-pub use marks::{Band, PageMarks, Watermark};
+pub use marks::{Band, Bates, BatesDone, BatesJob, PageMarks, Watermark};
 pub use ocr::{OCR_SCALE, OcrImage, OcrModels, OcrWord};
 pub use pages::BlankPage;
 pub use paragraph::{LineCount, Paragraph};
