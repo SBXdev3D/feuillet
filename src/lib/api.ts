@@ -641,6 +641,8 @@ export const contentApi = {
     invoke<Edited<{ before: number; after: number }>>("edit_paragraph", { doc, page, indices, text, replaceFont }),
   addPageMarks: (doc: DocId, marks: PageMarks) => invoke<Edited<number>>("add_page_marks", { doc, marks }),
   removePageMarks: (doc: DocId) => invoke<Edited<number>>("remove_page_marks", { doc }),
+  batesFiles: (inputs: string[], folder: string, marks: PageMarks) =>
+    invoke<BatesDone[]>("bates_files", { inputs, folder, marks }),
   compress: (doc: DocId, options: { maxDpi: number; quality: number }) =>
     invoke<Edited<{ images: number; streams: number; before: number; after: number }>>("compress", { doc, options }),
   split: (doc: DocId, parts: [number[], string][]) => invoke<number>("split", { doc, parts }),
@@ -665,6 +667,20 @@ export interface Band {
 }
 
 /** Headers, footers and a watermark; `{page}` and `{pages}` are filled in. */
+export interface Bates {
+  prefix: string;
+  suffix: string;
+  digits: number;
+  start: number;
+}
+
+export interface BatesDone {
+  output: string;
+  first: string;
+  last: string;
+  pages: number;
+}
+
 export interface PageMarks {
   header: Band;
   footer: Band;
@@ -672,6 +688,8 @@ export interface PageMarks {
   color: Color;
   margin: number;
   firstNumber: number;
+  /** What {bates} shows: prefix, a counter padded to `digits`, suffix. */
+  bates?: Bates | null;
   watermark: { text: string; size: number; color: Color; opacity: number; angle: number; behind: boolean } | null;
   /** Zero-based; empty for all. */
   pages: number[];

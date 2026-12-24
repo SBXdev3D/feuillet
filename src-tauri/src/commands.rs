@@ -395,6 +395,36 @@ pub async fn add_page_marks(
     on_engine(state, move |e| e.add_page_marks(doc, marks)).await
 }
 
+/// Bates-numbers `inputs` in order into `folder`, under the same names.
+#[tauri::command]
+pub async fn bates_files(
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+    inputs: Vec<String>,
+    folder: String,
+    marks: PageMarks,
+) -> Result<Vec<feuillet_core::BatesDone>, Error> {
+    use tauri::Emitter;
+    let folder = std::path::PathBuf::from(folder);
+    let jobs = inputs
+        .iter()
+        .map(|i| {
+            let input = std::path::PathBuf::from(i);
+            let name =
+                input.file_name().ok_or_else(|| Error::InvalidRequest(format!("{i} is not a file")))?;
+            Ok(feuillet_core::BatesJob { output: folder.join(name), input, password: None })
+        })
+        .collect::<Result<Vec<_>, Error>>()?;
+    if jobs.iter().any(|j| j.output == j.input) {
+        return Err(Error::InvalidRequest("choose a folder other than the files' own".into()));
+    }
+    let total = jobs.len();
+    on_engine(state, move |e| {
+        e.bates_files(jobs, marks, |done| drop(app.emit("feuillet://bates-progress", (done, total))))
+    })
+    .await
+}
+
 #[tauri::command]
 pub async fn remove_page_marks(state: State<'_, AppState>, doc: DocId) -> Result<Edited<u32>, Error> {
     on_engine(state, move |e| e.remove_page_marks(doc)).await

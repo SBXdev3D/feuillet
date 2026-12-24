@@ -77,7 +77,7 @@ Goal: the everyday jobs people still open another app for.
 - **Password protection.** Add a password to open the file, or limits on printing and copying (AES-256), and remove a password from a file you can open. Today Feuillet opens protected files and keeps their protection, but can't add or remove it. (done: Password Protection in the palette; the command line follows with `protect`.)
 - **Crop pages.** Drag a crop box on a page and apply it to one page, a range or all pages, with a margin trim that finds the white border automatically. (done: Crop Pages, with Trim White Margins and Show Whole Page.)
 - **Images to PDF.** Build a PDF from images (JPEG, PNG, HEIC) or add them as new pages, with page size and fit options. Insert Blank Page and Insert Pages from PDF already exist; this adds images. (done: New PDF from Images and Insert Images; HEIC on macOS.)
-- **Bates numbering.** Number pages across several files with a prefix and running counter (ABC000123), for legal work, using the existing headers and footers.
+- **Bates numbering.** Number pages across several files with a prefix and running counter (ABC000123), for legal work, using the existing headers and footers. (done: `{bates}` with prefix, digits, start and suffix; Number Several Files… writes numbered copies to a folder.)
 - **Measure.** Distance, perimeter and area on drawings and plans, with a scale taken from the document or set by measuring a known length. Measurements are saved as annotations.
 - **More in the command line.** Add `ocr`, `pdfa`, `compare` (a text report), `marks` (headers, footers and watermarks), `protect` and `images` to `feuillet-cli`, so the app's main jobs can run on many files at once.
 

@@ -322,5 +322,17 @@ const fr: Record<string, string> = {
   "Small": "Petite",
   "Medium": "Moyenne",
   "Large": "Grande",
+  "Bates number": "Numéro Bates",
+  "Bates start": "Premier numéro Bates",
+  "Choose a folder for the numbered copies": "Choisissez un dossier pour les copies numérotées",
+  "Digits": "Chiffres",
+  "First number: {sample}": "Premier numéro : {sample}",
+  "Number Several Files…": "Numéroter plusieurs fichiers…",
+  "Numbered files": "Fichiers numérotés",
+  "Numbering file {n} of {total}…": "Numérotation du fichier {n} sur {total}…",
+  "Prefix": "Préfixe",
+  "Saved in the chosen folder. The next number is {sample}.": "Enregistrés dans le dossier choisi. Le numéro suivant est {sample}.",
+  "Suffix": "Suffixe",
+  "adds a Bates number.": "ajoute un numéro Bates.",
 };
 export default fr;
