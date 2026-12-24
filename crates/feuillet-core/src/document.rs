@@ -83,6 +83,18 @@ impl Engine {
         self.open_internal(bytes, password, None)
     }
 
+    /// Opens bytes made by the engine as a new document with no file yet:
+    /// it counts as unsaved until it is saved.
+    pub(crate) fn open_new(&self, bytes: Vec<u8>) -> Result<DocInfo> {
+        let info = self.open_internal(bytes, None, None)?;
+        let id = info.id;
+        self.call(move |ws| {
+            let d = ws.doc_mut(id)?;
+            d.history.mark_unsaved();
+            doc_info(id, d)
+        })
+    }
+
     fn open_internal(
         &self,
         bytes: Vec<u8>,

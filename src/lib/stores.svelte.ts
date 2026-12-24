@@ -171,6 +171,27 @@ class Session {
     if (typeof picked === "string") await this.openPath(picked);
   }
 
+  /** Shows a document the engine just opened in a new tab after this one. */
+  private async addTab(doc: DocInfo, outline: OutlineItem[], view: Tab["view"]) {
+    await editor.settle();
+    this.stash();
+    const tab: Tab = { doc, outline, view, state: stateOf(doc) };
+    const at = this.activeIndex + 1;
+    this.tabs = [...this.tabs.slice(0, at || this.tabs.length), tab, ...this.tabs.slice(at || this.tabs.length)];
+    this.password = null;
+    this.show(tab);
+  }
+
+  /** Shows a document made in memory (no file yet) in a new tab. */
+  async openNew(doc: DocInfo) {
+    if (this.tabs.length >= MAX_TABS) {
+      await api.close(doc.id).catch(() => {});
+      this.error = t("Close a tab first: {max} documents can be open at once.", { max: MAX_TABS });
+      return;
+    }
+    await this.addTab(doc, [], null);
+  }
+
   /** Opens `path` in a new tab, or switches to its tab if it is open. */
   async openPath(path: string, password?: string) {
     const open = this.tabs.find((t) => t.doc.path === path);
@@ -199,13 +220,7 @@ class Session {
       // Reopen at the page and zoom the file was left at.
       const view = await recentApi.view(doc.path ?? path).catch(() => null);
       void this.remember(doc.path ?? path, view ?? { page: 0, zoomMode: "auto", zoom: 1 });
-      await editor.settle();
-      this.stash();
-      const tab: Tab = { doc, outline, view, state: stateOf(doc) };
-      const at = this.activeIndex + 1;
-      this.tabs = [...this.tabs.slice(0, at || this.tabs.length), tab, ...this.tabs.slice(at || this.tabs.length)];
-      this.password = null;
-      this.show(tab);
+      await this.addTab(doc, outline, view);
       if (doc.repaired !== null)
         editor.notice = tn(
           doc.repaired,

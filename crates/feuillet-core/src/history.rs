@@ -73,6 +73,11 @@ impl History {
         History { saved: Some(0), next_state: 1, ..Default::default() }
     }
 
+    /// Nothing on disk matches the document (it was made in memory).
+    pub(crate) fn mark_unsaved(&mut self) {
+        self.saved = None;
+    }
+
     pub(crate) fn dirty(&self) -> bool {
         self.saved != Some(self.state)
     }

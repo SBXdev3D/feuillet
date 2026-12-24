@@ -4,6 +4,7 @@
 mod attachments;
 mod commands;
 mod digital_id;
+mod images;
 mod launch;
 mod ocr;
 mod print;
@@ -69,6 +70,8 @@ fn main() {
             commands::crop_pages,
             commands::content_box,
             commands::page_boxes,
+            images::images_to_pdf,
+            images::insert_images,
             commands::search,
             commands::set_wanted_pages,
             commands::list_annots,

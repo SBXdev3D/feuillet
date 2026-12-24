@@ -26,7 +26,7 @@ const MAX_SIZE: f32 = 500.0;
 /// Images larger than this are refused (decoded size, in pixels).
 const MAX_PIXELS: u64 = 60_000_000;
 /// Largest image file read, in bytes.
-const MAX_IMAGE_BYTES: u64 = 100 << 20;
+pub(crate) const MAX_IMAGE_BYTES: u64 = 100 << 20;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -588,7 +588,7 @@ pub(crate) fn decode(bytes: &[u8], format: image::ImageFormat) -> Result<image::
 }
 
 /// JPEG goes in as is (DCTDecode), without re-encoding.
-fn load_jpeg(raw: &RawPage<'_>, obj: &PageObject<'_>, bytes: &[u8]) -> Result<(u32, u32)> {
+pub(crate) fn load_jpeg(raw: &RawPage<'_>, obj: &PageObject<'_>, bytes: &[u8]) -> Result<(u32, u32)> {
     unsafe extern "C" fn get_block(
         param: *mut c_void,
         position: c_ulong,
