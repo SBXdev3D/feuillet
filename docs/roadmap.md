@@ -124,7 +124,7 @@ Today the interface is in English and French. Strings are written in English and
   - Labels Feuillet writes into PDFs follow the interface language: stamp presets (APPROVED, DRAFT…), the default watermark, header and footer presets, measurement labels, the headings of exported comments, and the wording of a visible digital signature. Stamps and measurement labels outside WinAnsi use an installed font that has their characters.
   - Limit: the visible signature is drawn in Helvetica, so in Chinese, Japanese and Korean its wording stays English (the name and reason as typed).
   - Read Aloud picks a voice for the document's language when the PDF declares one and no voice is chosen.
-- **OCR beyond the Latin alphabet.** Models for Chinese, Japanese, Korean, Cyrillic and Arabic, downloaded only for the languages chosen (see Open decisions).
+- **OCR beyond the Latin alphabet.** Done on macOS: the system's own text recognition (Vision) reads Chinese, Japanese, Korean, Cyrillic, Arabic, Thai and more, with nothing to download, and the text layer uses an installed font that has those scripts. Still to do: Windows, through `Windows.Media.Ocr`, which needs a Windows machine to build and test; Linux keeps the Latin models.
 - **Glossary and review.**
   - Keep one glossary of PDF terms per language (annotation, redact, flatten, bookmark, crop) so the same word is used everywhere.
   - Each language is reviewed by a native speaker before its release.
@@ -169,7 +169,7 @@ Goal: get documents out of Feuillet in the shape others need.
 - **Builds for Windows and Linux.** There is no CI, so these need a Windows and a Linux machine, or CI later with a token that has the `workflow` scope.
 - **Signing.** macOS notarization needs an Apple Developer account. Windows needs a code-signing certificate, or SmartScreen warns on install. Updates also need an updater key pair.
 - **Time-stamping servers.** Trusted signing times need a time-stamping server. Pick a free default (several certificate authorities run one) and let it be changed, or leave the choice to the user.
-- **More OCR languages.** The current models read the Latin alphabet only. Other scripts (Phase 14) depend on models being available for `ocrs`, or a second engine such as Tesseract or the system's own OCR (Vision on macOS, Windows.Media.Ocr on Windows).
+- **More OCR languages.** Decided: the system's own OCR (Vision on macOS, done; Windows.Media.Ocr on Windows, to do). Linux has no system engine; it keeps the Latin models unless `ocrs` gains models for other scripts.
 - **Who translates.** Machine drafts reviewed by native speakers, a paid translation service, or volunteers on a platform such as Weblate or Crowdin (free for open-source projects). The choice decides how fast waves 2 and 3 can come.
 - **Translating new features.** From Phase 15 on, each feature's strings go to translators with it, so a release never ships with untranslated text in the wave-1 languages.
 - **Full paragraph reflow.** Still a research item, beyond the block editing in Phase 7.

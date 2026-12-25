@@ -541,9 +541,11 @@ export const editApi = {
   signDocument: (doc: DocId, idPath: string, password: string, options: SignOptions, outPath: string) =>
     invoke<void>("sign_document", { doc, idPath, password, options, outPath }),
   signatures: (doc: DocId) => invoke<SignatureInfo[]>("signatures", { doc }),
-  ocrStatus: () => invoke<{ installed: boolean; bytes: number }>("ocr_status"),
+  ocrStatus: () => invoke<{ installed: boolean; bytes: number; languages: string[] }>("ocr_status"),
   ocrDownload: () => invoke<void>("ocr_download"),
-  ocrRun: (doc: DocId, pages: number[], skipText: boolean) => invoke<OcrReport>("ocr_run", { doc, pages, skipText }),
+  /** `language` reads with the system's engine; null uses the downloaded Latin models. */
+  ocrRun: (doc: DocId, pages: number[], skipText: boolean, language: string | null = null) =>
+    invoke<OcrReport>("ocr_run", { doc, pages, skipText, language }),
   ocrCancel: () => invoke<void>("ocr_cancel"),
   flatten: (doc: DocId, pages: number[]) => invoke<Edited<number>>("flatten", { doc, pages }),
   addReply: (doc: DocId, page: number, parent: number, text: string) =>

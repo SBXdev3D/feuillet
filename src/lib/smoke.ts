@@ -1051,7 +1051,9 @@ async function runTabs(second: string, log: Log) {
   }
 }
 
-async function runOcr(word: string, log: Log) {
+async function runOcr(spec: string, log: Log) {
+  // "word" or "word:lang": the second reads with the system's engine.
+  const [word = "", language] = spec.split(":");
   const step = (msg: string) => log("smoke", `${(performance.now() / 1000).toFixed(1)}s ${msg}`);
   const dialog = () => document.querySelector('[role="dialog"][aria-label="Recognize Text"]');
   const primary = () => dialog()?.querySelector<HTMLButtonElement>("button.primary");
@@ -1070,6 +1072,16 @@ async function runOcr(word: string, log: Log) {
 
     await palette("Recognize Text");
     await until(() => !!primary(), 3000);
+    const select = () => dialog()?.querySelector<HTMLSelectElement>("label.language select");
+    step(`system languages: ${select() ? [...select()!.options].map((o) => o.value).filter(Boolean).join(", ") : "none"}; starts on "${select()?.value ?? ""}"`);
+    if (language) {
+      const s = select();
+      if (!s || ![...s.options].some((o) => o.value === language)) throw new Error(`no system language ${language}`);
+      s.value = language;
+      s.dispatchEvent(new Event("change", { bubbles: true }));
+      await wait(200);
+      step(`language: ${s.value}; button: ${primary()?.textContent}`);
+    }
     if (primary()?.textContent?.startsWith("Download")) {
       step(`models missing; ${primary()!.textContent}`);
       const t = performance.now();
@@ -1090,7 +1102,7 @@ async function runOcr(word: string, log: Log) {
     const t = performance.now();
     primary()!.click();
     await until(() => !dialog(), 120000);
-    step(`run: ${((performance.now() - t) / 1000).toFixed(1)}s; notice: ${editor.notice}; error: ${editor.error}`);
+    step(`run: ${((performance.now() - t) / 1000).toFixed(1)}s; notice: ${editor.notice}; error: ${editor.error ?? dialog()?.querySelector(".error")?.textContent ?? null}`);
     const after = await viewerApi.search(doc, word, { matchCase: false, wholeWord: false });
     step(`after: "${word}" found ${after.hits.length} times, on pages ${[...new Set(after.hits.map((h) => h.page + 1))].join(",")}`);
     const text = await viewerApi.pageText(doc, 0);
@@ -1098,6 +1110,12 @@ async function runOcr(word: string, log: Log) {
 
     // Again: every page now has text.
     await palette("Recognize Text");
+    await until(() => !!primary(), 3000);
+    if (language && select()) {
+      select()!.value = language;
+      select()!.dispatchEvent(new Event("change", { bubbles: true }));
+      await wait(200);
+    }
     await until(() => primary()?.textContent === "Recognize Text", 3000);
     primary()!.click();
     await until(() => !dialog(), 60000);

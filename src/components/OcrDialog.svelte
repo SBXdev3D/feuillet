@@ -1,6 +1,7 @@
 <script lang="ts">
   // Recognize Text (OCR): makes scanned pages searchable and selectable with
-  // an invisible text layer. The models are downloaded the first time.
+  // an invisible text layer. The Latin models are downloaded the first time;
+  // other scripts are read by the system's own engine where there is one.
   import { listen } from "@tauri-apps/api/event";
   import { onMount } from "svelte";
   import { editApi, errorMessage, type OcrProgress } from "../lib/api";
@@ -8,7 +9,7 @@
   import { parsePageRanges } from "../lib/ranges";
   import { session } from "../lib/stores.svelte";
   import { viewer } from "../lib/viewer.svelte";
-  import { num, t, tn } from "../lib/i18n.svelte";
+  import { i18n, num, t, tn } from "../lib/i18n.svelte";
 
   let { onClose }: { onClose: () => void } = $props();
 
@@ -16,6 +17,10 @@
   const current = viewer.currentPage;
   let installed = $state<boolean | null>(null);
   let bytes = $state(0);
+  /** Languages the system reads; "" stands for the downloaded Latin models. */
+  let languages = $state<string[]>([]);
+  let language = $state("");
+  const ready = $derived(language !== "" || installed === true);
   let which = $state<"all" | "current" | "range">("all");
   let range = $state("");
   let skipText = $state(true);
@@ -34,10 +39,47 @@
     void editApi.ocrStatus().then((s) => {
       installed = s.installed;
       bytes = s.bytes;
+      languages = sortLanguages(s.languages);
+      language = preferred(languages);
     });
     const stop = listen<OcrProgress>("feuillet://ocr-progress", (e) => (progress = e.payload));
     return () => void stop.then((f) => f());
   });
+
+  const names = $derived(new Intl.DisplayNames([i18n.locale], { type: "language" }));
+  function nameOf(tag: string): string {
+    try {
+      return names.of(tag) ?? tag;
+    } catch {
+      return tag;
+    }
+  }
+
+  function sortLanguages(tags: string[]): string[] {
+    return [...new Set(tags)].sort((a, b) => nameOf(a).localeCompare(nameOf(b), i18n.locale));
+  }
+
+  /** Language and script, e.g. "zh-Hant" or "ru-Cyrl". */
+  function scriptOf(tag: string): { language: string; script: string } | null {
+    try {
+      const l = new Intl.Locale(tag).maximize();
+      return { language: l.language, script: l.script ?? "" };
+    } catch {
+      return null;
+    }
+  }
+
+  /** The system language matching the document's (or else the interface's)
+   * when it isn't written in the Latin alphabet, which the downloaded models
+   * read; "" otherwise. */
+  function preferred(tags: string[]): string {
+    const want = scriptOf(viewer.doc?.language ?? i18n.locale);
+    if (!want || want.script === "Latn") return "";
+    return tags.find((tag) => {
+      const s = scriptOf(tag);
+      return s?.language === want.language && s.script === want.script;
+    }) ?? "";
+  }
 
   async function download() {
     running = "download";
@@ -63,7 +105,7 @@
     error = null;
     await editor.settle();
     try {
-      const r = await editApi.ocrRun(doc.id, list, skipText);
+      const r = await editApi.ocrRun(doc.id, list, skipText, language || null);
       if (r.state) await editor.apply(r.state);
       const skipped = r.skipped
         ? " " + tn(r.skipped, "{n} page already had text and was left alone.", "{n} pages already had text and were left alone.")
@@ -99,9 +141,20 @@
     <h1>{t("Recognize Text")}</h1>
     <p class="lede">{t("Makes scanned pages searchable and lets you select and copy their text. The pages look the same.")}</p>
 
+    {#if installed !== null && languages.length}
+      <label class="row language">
+        {t("Language of the text")}
+        <select bind:value={language} disabled={!!running}>
+          <option value="">{t("Latin alphabet (downloaded models)")}</option>
+          {#each languages as tag (tag)}<option value={tag}>{nameOf(tag)}</option>{/each}
+        </select>
+      </label>
+      {#if language}<p class="muted small">{t("Read by the system's own text recognition, with nothing to download.")}</p>{/if}
+    {/if}
+
     {#if installed === null}
       <p class="muted">{t("Checking…")}</p>
-    {:else if !installed}
+    {:else if !ready}
       <p>
         {t("Text recognition needs its models ({size}), downloaded once from Feuillet's releases on GitHub. They read the Latin alphabet: English, French, Spanish, German and the like.", { size: mb(bytes) })}
       </p>
@@ -139,9 +192,9 @@
 
     <div class="actions">
       <button onclick={close}>{t("Cancel")}</button>
-      {#if installed === false}
+      {#if installed === false && !language}
         <button class="primary" disabled={!!running} onclick={download}>{t("Download {size}", { size: mb(bytes) })}</button>
-      {:else if installed}
+      {:else if ready}
         <button class="primary" disabled={!!running || typeof pages === "string"} onclick={recognize}>{t("Recognize Text")}</button>
       {/if}
     </div>
@@ -199,6 +252,13 @@
   }
   small {
     color: var(--muted);
+  }
+  .language {
+    margin-bottom: 4px;
+  }
+  .language select {
+    flex: 1;
+    min-width: 0;
   }
   .range {
     flex: 1;
